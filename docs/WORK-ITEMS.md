@@ -15,14 +15,14 @@
 
 | # | Axe | Problème | Preuve | Action concrète |
 |---|---|---|---|---|
-| PUL-P1-5 | Documentation | Écart de comptage des patches libobs : README, `docs/ARCHITECTURE.md` et `docs/README.md` disaient « 52 patches » alors que `patches/` contient **61 fichiers** (0006–0064, deux `0022-` et deux `0046-`) ; `docs/LIBOBS-CHANGES.md` dit 61 et c'est lui qui a raison. Un fichier n'a pas d'entrée dans `LIBOBS-CHANGES.md` : `0046-fix-win-dshow-propagate-runtime-namespace-through-Ch.patch`. | `patches/` (61 fichiers `.patch`), `docs/LIBOBS-CHANGES.md` § inventory (60 entrées), vérifiés 2026-12-08. | Nombres corrigés en 61 dans README / ARCHITECTURE / docs README le 2026-12-08. Reste : ajouter l'entrée manquante du patch 0046 dans `LIBOBS-CHANGES.md`, et documenter que les préfixes numériques ne sont pas uniques (deux `0022-`, deux `0046-` ; 0001–0005 absents). |
+| PUL-P1-5 | Documentation | Écart de comptage des patches libobs : README, `docs/ARCHITECTURE.md` et `docs/README.md` disaient « 52 patches » alors que `patches/` contient **61 fichiers** (0006–0064, deux `0022-` et deux `0046-`) ; `docs/LIBOBS-CHANGES.md` dit 61 et c'est lui qui a raison. | `patches/` (61 fichiers `.patch`), `docs/LIBOBS-CHANGES.md` § inventory (61 entrées depuis le 2026-12-08), vérifiés 2026-12-08. | **Fait le 2026-12-08** : nombres corrigés en 61 partout ; entrée manquante du patch 0046 (`0046-fix-win-dshow-propagate-runtime-namespace-through-Ch.patch`) ajoutée à `LIBOBS-CHANGES.md` ; non-unicité des préfixes documentée (deux `0022-`, deux `0046-` ; 0001–0005 absents). |
 
 ## P1 — à traiter avant toute prétention « production-ready »
 
 | # | Axe | Problème | Preuve | Action concrète |
 |---|---|---|---|---|
 | PUL-P1-1 | Stabilité | Trois chemins de capture qui se chevauchent : legacy `pulsar-scene-source` vs `pulsar-browser` CEF vs `pulsar-capture-effects`. | `docs/ARCHITECTURE.md` (repo) ; README Pulsar § « Two scene-control paths ». | ADR : chemin supporté = CEF + capture-effects ; `pulsar-scene-source` gelé en legacy, documenté, sans nouvelle fonctionnalité. |
-| PUL-P1-2 | Sécurité | Double autorité de switch non tranchée dans la doc : `pulsar.scene-switch.v1` vs `orion.scene-control.v1`. | Les deux contrats existent sans document tranchant (rapport §9.2). | Adopter `architecture/switch-authority.md` : Orion décide, Pulsar exécute ; interdire à Prism tout Take direct contournant Orion ; ADR inter-repos. |
+| PUL-P1-2 | Sécurité | Double autorité de switch — **tranchée en doc le 2026-12-08** : Orion décide, Pulsar exécute, Prism transmet (`architecture/switch-authority.md` ; canonique : Orion). | Décision documentée le 2026-12-08. | Porter en ADR inter-repos ; interdire à Prism tout Take direct contournant Orion (test fail-closed). |
 | PUL-P1-3 | Performance | Aucune preuve publique de performance : latence Take, charge GPU/CPU, stabilité longue durée. | Aucun benchmark cité dans README/CHANGELOG lus. | Publier un protocole de mesure + chiffres rejouables (latence Prepare→Take observée, charge, session longue) ; ne plus affirmer de performance sans mesure. |
 | PUL-P1-4 | Ajustements | CHANGELOG : l'entrée 3.0.0 est détaillée, les notes 3.0.1/3.0.2 ne sont pas tracées au même endroit. | `CHANGELOG.md` lu le 2026-12-08 (démarre à 3.0.0). | Tracer 3.0.1 et 3.0.2 dans le CHANGELOG (contenu, baseline de comparaison). |
 
