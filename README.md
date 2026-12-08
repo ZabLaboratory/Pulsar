@@ -15,8 +15,8 @@
 > proche de la production de l'écosystème ZabLaboratory / Lumencast — ce qui ne
 > veut pas dire sans dette : voir « Risques connus » ci-dessous.
 >
-> Ce fichier est une réécriture préparée localement le 2026-12-08 (docs-rework,
-> non mergée). Elle prolonge le README corrigé le matin même : elle ajoute la
+> Ce fichier est la réécriture mergée le 2026-12-08 (docs-rework). Elle prolonge
+> le README corrigé le matin même : elle ajoute la
 > décision d'autorité de switch, les limites de preuve et les risques connus,
 > sans changer les faits vérifiés.
 
@@ -48,8 +48,7 @@ restent attachés pendant le switch.
 - **Pas le décideur du switch en live.** Pulsar **exécute** le Take à la
   frontière de frame et en est le seul auteur (`TakeCommitted`, `role_map`).
   La **décision** — quelle scène passe à l'antenne, quand — appartient à
-  Orion (`scene-intent` : `take-on-air` / `prepare-preview`). Voir
-  `../SWITCH-AUTHORITY.md`. Pulsar n'accepte pas d'ordre de Take d'une autre
+  Orion (`scene-intent` : `take-on-air` / `prepare-preview`). Voir `docs/architecture/switch-authority.md`. Pulsar n'accepte pas d'ordre de Take d'une autre
   source qu'un hôte authentifié sur sa WebSocket loopback, et Prism ne doit
   pas commander un Take Pulsar en contournant Orion.
 
@@ -71,7 +70,7 @@ Dépôts liés (org `ZabLaboratory`, sauf mention) : Prism, Orion, Solar,
 | Élément | Valeur vérifiée 2026-12-08 |
 |---|---|
 | Pulsar | **3.0.2** (`VERSION`, release v3.0.2) |
-| libobs | fork patché, **52 patches** — voir `docs/LIBOBS-CHANGES.md` |
+| libobs | fork patché, **61 patch files** — voir `docs/LIBOBS-CHANGES.md` |
 | obs-websocket | v5 + vendors Pulsar |
 | Packages npm | `@clodocapeo/pulsar-bundle-full`, `-bundle`, `-client` |
 | Prism (consommateur) | épingle `pulsar-bundle-full@3.0.1` — **en retard d'une version** (voir Risques) |
@@ -122,26 +121,28 @@ ou que Twitch est en direct.
   `pulsar-browser` CEF vs `pulsar-capture-effects` (composition native).
   Un seul chemin doit être le chemin supporté pour une scène composée ;
   les deux autres doivent être documentés legacy ou retirés.
-- **`.secrets.baseline` volumineux à la racine (P1, à vérifier).** Fichier de
-  ~2,3 Mo signalé dans le rapport du 2026-12-08. Vérifier son contenu et sa
-  raison d'être ; un baseline de secrets de cette taille à la racine n'est
-  pas normal et ne doit pas contenir de secret réel.
+- **`.secrets.baseline` volumineux à la racine (vérifié propre le 2026-12-08).**
+  Baseline detect-secrets v1.5.0 de 2 269 349 o : 6 801 findings sur 285 fichiers,
+  tous les `hashed_secret` sont des SHA-1 (aucun secret en clair), 0 entrée
+  `is_secret: true` — la taille vient des digests SHA-256 dans les manifestes
+  `evidence/`. Suivi : exclure `evidence/` du scan ou régénérer un baseline
+  allégé (voir `docs/WORK-ITEMS.md` PUL-P0-2).
 - **Windows-only (limite structurelle, pas un bug).** Aucune preuve publique
   de performance (latence de Take, charge GPU/CPU, stabilité longue durée)
   n'est publiée : les affirmations de production sont rapportées, non
-  vérifiées en live. Voir `WORK-ITEMS.md` (axe Performance).
+  vérifiées en live. Voir `docs/WORK-ITEMS.md` (axe Performance).
 - **Bus factor 1.** Un seul mainteneur, 7 stars, 0 fork. Le fork libobs
-  (52 patches) est une dette de maintenance amont permanente.
+  (61 patch files) est une dette de maintenance amont permanente.
 - **Fork OBS.** Chaque montée de version amont impose de rejouer les
-  52 patches ; aucune politique de rebase documentée n'est visible dans ce
-  README — voir `docs/ADR-INDEX.md`.
+  61 patch files ; aucune politique de rebase documentée n'est visible dans ce
+  README — voir `docs/adr/ADR-INDEX.md`.
 
 ## Docs
 
-- [ARCHITECTURE.md](ARCHITECTURE.md) — frontières, composants, boot, graphe vidéo.
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — frontières, composants, boot, graphe vidéo.
 - [docs/contracts/README.md](docs/contracts/README.md) — contrats versionnés.
 - [docs/runbooks/](docs/runbooks/) — runbooks (Take qui échoue, runtime qui ne démarre pas, drift de version).
-- [docs/ADR-INDEX.md](docs/ADR-INDEX.md) — index ADR, historique conservé.
-- [WORK-ITEMS.md](WORK-ITEMS.md) — problèmes, gravités, actions vers 20/20.
+- [docs/adr/ADR-INDEX.md](docs/adr/ADR-INDEX.md) — index ADR, historique conservé.
+- [docs/WORK-ITEMS.md](docs/WORK-ITEMS.md) — problèmes, gravités, actions vers 20/20.
 - Repo : `docs/PROTOCOL.md`, `docs/PRISM-EMBEDDING.md`,
   `docs/LIBOBS-CHANGES.md`, `CHANGELOG.md`, `packages/*/README.md`.
