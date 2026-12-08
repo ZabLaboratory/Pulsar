@@ -1,6 +1,5 @@
 # Pulsar — runbooks
 
-> Préparés localement le 2026-12-08 (docs-rework, non mergés). Faits vérifiés
 > le 2026-12-08. Version : 3.0.2.
 
 ## Take qui échoue ou qui ne commit pas
