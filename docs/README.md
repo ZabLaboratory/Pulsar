@@ -20,7 +20,7 @@ decisions so an older study is not mistaken for today's product behavior.
 | [Protocol](PROTOCOL.md) | obs-websocket baseline, all three vendors, capabilities, errors, environment and tracing controls. |
 | [Development](DEVELOPMENT.md) | Toolchain, patch replay, build modes, TypeScript/native gates and packaging. |
 | [Embedding](PRISM-EMBEDDING.md) | Manual and Node integration, private runtime directories, authentication, distribution and shutdown. |
-| [libobs changes](LIBOBS-CHANGES.md) | Fork lineage, five integrated changes, all 52 patches, defaults, experiments and rollback. |
+| [libobs changes](LIBOBS-CHANGES.md) | Fork lineage, five integrated changes, all 61 patch files, defaults, experiments and rollback. |
 | [Changelog](../CHANGELOG.md) / [3.0.0 notes](releases/3.0.0.md) | Release scope from the v2.0.0b commit and full commit inventory. |
 | [Distribution invariants](../LICENSE-INVARIANTS.md) | Maintainer's host/native separation policy; not a legal certification. |
 | [Consumer audit](../CONSUMER-AUDIT.md) | Adaptable source/import checks and the limits of static fingerprints. |
@@ -128,3 +128,22 @@ values remain intact. Study headers clarify their status. Component guides
 are source descriptions, not evidence that every optional GPU/device path
 was exercised on the release runner. Use the tag pipeline, downloaded assets
 and workload-specific evidence for those claims.
+
+## Docs rework — 2026-12-08
+
+New orientation documents added under `docs/` (the existing guides above are
+kept as-is; only the patch count was corrected from 52 to 61):
+
+| Document | Use it for |
+|---|---|
+| [architecture/switch-authority.md](architecture/switch-authority.md) | Switch authority: Orion decides, Pulsar executes, Prism transmits (summary; canonical text in Orion). |
+| [architecture/capture-paths.md](architecture/capture-paths.md) | Capture-path decision proposal: CEF + capture-effects supported, legacy `pulsar-scene-source` frozen. |
+| [adr/ADR-INDEX.md](adr/ADR-INDEX.md) | Index of the 7 ADRs. |
+| [contracts/README.md](contracts/README.md) | Contracts index: `pulsar.scene-switch.v1`, embedding contract, neighbouring contracts. |
+| [runbooks/README.md](runbooks/README.md) | Runbook index: failed Take, runtime won't start, Prism ↔ Pulsar version drift, capture paths. |
+| [WORK-ITEMS.md](WORK-ITEMS.md) | Open problems, severities, evidence, concrete actions toward 20/20. |
+
+One verification from this pass: `.secrets.baseline` (2,269,349 bytes) is a
+detect-secrets v1.5.0 baseline with 6,801 findings, all hashed (SHA-1), 0
+marked as real secrets — its size comes from SHA-256 digests in `evidence/`
+manifests. See `WORK-ITEMS.md` PUL-P0-2.
