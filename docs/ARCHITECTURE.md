@@ -302,7 +302,7 @@ modes keep their prior automatic path. The explicit rollback is
 
 Fresh-frame polling, NVENC ready drain and asynchronous output are retained
 as opt-in experiments, not promoted as universal improvements.
-See [LIBOBS-CHANGES](LIBOBS-CHANGES.md) for defaults and all 52 patches and
+See [LIBOBS-CHANGES](LIBOBS-CHANGES.md) for defaults and all 61 patch files and
 the [native study](issue-253-native-optimized.md) for measured results/limits.
 
 Trace signals are individually selectable. Producer and DirectShow sidecar
@@ -312,7 +312,7 @@ identity instead of joining unrelated timestamps into an apparent gain.
 ## 9. Source, build and distribution graph
 
 ```text
-OBS fork pin + 51 root patches + 1 nested browser patch
+OBS fork pin + 60 root patches + 1 nested browser patch
                          |
                  upstream CMake build
                          |
@@ -372,3 +372,14 @@ proof that its matching ZIP exists.
 | Host lifecycle | [embedding](PRISM-EMBEDDING.md), [bundle API](../packages/pulsar-bundle/README.md) |
 | Build/release | [development](DEVELOPMENT.md), [release runbook](runbooks/cut-a-release-and-propagate.md) |
 | Other guides and historical records | [documentation index](README.md) |
+
+## 11. Switch authority
+
+Pulsar is the **executor** of the Take (sole author of `TakeCommitted` and
+the `role_map`); Orion is the **decider** (admission + `take-on-air` /
+`prepare-preview`). See
+[architecture/switch-authority.md](architecture/switch-authority.md) and the
+canonical decision in
+[Orion `docs/architecture/switch-authority.md`](https://github.com/ZabLaboratory/Orion/blob/main/docs/architecture/switch-authority.md).
+No other Take issuer exists in the target architecture. Prism commands Orion,
+never Pulsar directly for a Take.
