@@ -5,7 +5,7 @@
 > hors-docs 2026-11-21 (#305), 0 issue ouverte. Ce document décrit
 > l'implémentation actuelle ; les ADR conservent leur historique et ne sont pas
 > réécrites pour faire paraître les anciens jalons actuels.
-> Préparé localement le 2026-12-08 (docs-rework, non mergé).
+> Mergé le 2026-12-08 (docs-rework) ; vérifié par relecture le 2026-12-08.
 
 Pulsar est un moteur média headless Windows x64 construit sur un fork OBS
 épinglé, une pile ordonnée de patches natifs, des composants C++ propres à
@@ -113,7 +113,7 @@ pas un prérequis au 20/20 — mais sa coexistence non documentée, si.
 
 Pulsar est l'**exécutant** du Take (seul auteur de `TakeCommitted` et du
 `role_map`), Orion est le **décideur** (admission + `take-on-air` /
-`prepare-preview`). Voir `../SWITCH-AUTHORITY.md`. Aucun autre émetteur de
+`prepare-preview`). Voir [`docs/architecture/switch-authority.md`](docs/architecture/switch-authority.md) (résumé ; décision canonique portée par Orion). Aucun autre émetteur de
 Take n'existe dans l'architecture cible. Prism commande Orion, jamais Pulsar
 directement pour un Take.
 
@@ -123,8 +123,6 @@ directement pour un Take.
   charge GPU/CPU, stabilité sur une session longue, comportement sous perte
   de frames CEF. Les chiffres cités dans le CHANGELOG (améliorations de
   readback, etc.) sont des preuves internes au repo, non rejouées ici.
-- La montée de version du fork OBS (52 patches) n'a pas de politique de
+- La montée de version du fork OBS (61 patch files) n'a pas de politique de
   rebase documentée dans ce repo.
-- Le fichier `.secrets.baseline` (~2,3 Mo à la racine, signalé le
-  2026-12-08) n'a pas été vérifié dans cette passe : contenu et raison
-  d'être à établir avant toute affirmation.
+- Le fichier `.secrets.baseline` (~2,3 Mo à la racine) a été **vérifié propre le 2026-12-08** : 6 801 findings, 0 secret réel, que des digests SHA-256 dans `evidence/` — voir `docs/WORK-ITEMS.md` PUL-P0-2. Reste : exclure `evidence/` du scan pour que le fichier ne grossisse plus.
