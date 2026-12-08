@@ -21,8 +21,8 @@ Le présent document est un index, pas une réécriture.
 | [ADR-PULSAR-DUAL-LANE-001 Amendment 2 (reference)](ADR-PULSAR-DUAL-LANE-001-Amendment-2-reference.md) | Amendement 2 du dual-lane | En vigueur |
 
 Les 61 patch files libobs (0006–0064) sont tracés dans
-`docs/LIBOBS-CHANGES.md` (60 entrées ; un fichier, `0046-fix-win-dshow-propagate-runtime-namespace-through-Ch.patch`,
-n'a pas encore d'entrée — voir `../WORK-ITEMS.md` PUL-P1-5), pas dans une ADR unique.
+`docs/LIBOBS-CHANGES.md` (61 entrées, une par fichier — inventaire complété
+le 2026-12-08, voir `../WORK-ITEMS.md` PUL-P1-5), pas dans une ADR unique.
 
 ## Décisions proposées (nouvelles ADR à rédiger, voir WORK-ITEMS.md)
 
