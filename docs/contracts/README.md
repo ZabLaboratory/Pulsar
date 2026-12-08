@@ -1,6 +1,5 @@
 # Pulsar — contrats
 
-> Préparé localement le 2026-12-08 (docs-rework, non mergé). Dernière
 > vérification : 2026-12-08. Version : 3.0.2.
 
 ## `pulsar.scene-switch.v1` — le contrat de switch (exécution)
@@ -13,8 +12,7 @@
   frontière de frame.
 - **Ce qu'il ne fait pas :** il ne décide pas quelle scène passe à
   l'antenne, ni quand. La décision vient d'Orion (`take-on-air` /
-  `prepare-preview`, contrat `orion.scene-control.v1`). Voir
-  `../SWITCH-AUTHORITY.md`.
+  `prepare-preview`, contrat `orion.scene-control.v1`). Voir `../architecture/switch-authority.md`.
 - **Référence dans le repo :** `scripts/contracts/scene_switch_v1/README.md`,
   `docs/PROTOCOL.md#scene-switch-runtime-vendor-v1`.
 
