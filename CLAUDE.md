@@ -1,6 +1,5 @@
 # Pulsar — contexte (CLAUDE.md)
 
-> Préparé localement le 2026-12-08 (docs-rework, non mergé). Dernière
 > vérification des faits : 2026-12-08. Version : 3.0.2.
 
 Pulsar est un moteur média headless Windows x64 (fork OBS), piloté en
@@ -31,7 +30,7 @@ Take à la frontière de frame, sur ordre d'un hôte authentifié.
 - Le chemin de capture legacy `pulsar-scene-source` (`SetCaptureSource`)
   remplace et supprime des items gérés : ne pas l'étendre. Le chemin
   supporté pour une scène composée est CEF (`pulsar-browser`) +
-  `pulsar-capture-effects`. Voir `ARCHITECTURE.md` §5.
+  `pulsar-capture-effects`. Voir `docs/architecture/capture-paths.md`.
 
 ## Limites à ne pas promettre
 
