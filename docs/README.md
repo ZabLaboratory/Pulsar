@@ -1,4 +1,12 @@
-# Pulsar documentation — 3.0.0
+# Pulsar documentation — 3.0.2
+
+> **Statut du document — dernière vérification : 2026-12-08.**
+> Pulsar **3.0.2** (fichier `VERSION` vérifié). État du projet : **actif**,
+> dernier commit 2026-11-21 (#305), 0 issue ouverte. Ce document décrit
+> l'implémentation actuelle ; les ADR conservent leur historique et ne sont
+> pas réécrites pour faire paraître les anciens jalons actuels. Voir le
+> [README](../README.md) pour l'usage et le statut complet.
+
 
 Start with the [product README](../README.md). This index separates current
 operational guides, component contracts, historical measurements and approved
