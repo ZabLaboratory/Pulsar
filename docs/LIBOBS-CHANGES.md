@@ -32,7 +32,7 @@ On top of this pin, 3.0.0 carries **61 patch files**: 60 root-OBS patches
 and one nested obs-browser patch. [build-win.ps1](../scripts/build-win.ps1)
 sorts complete filenames lexically, routes names containing `obs-browser`
 to `upstream/plugins/obs-browser/`, and applies the others to `upstream/`.
-There are two `0022-` files; both are required. Numeric prefixes alone are
+There are two `0022-` files and two `0046-` files; all are required. Numeric prefixes alone are
 not unique patch identifiers.
 
 A clean, exact patched checkout can be reused only when its pin, patch
@@ -136,6 +136,10 @@ Paths below are relative to the patch's target repository. Each link opens
 the exact source diff; descriptions explain its purpose and later refinements.
 Patch headers can describe an earlier experimental stage. The final defaults
 above and subsequent patches determine 3.0.0 behavior.
+
+The inventory holds one entry per patch file — 61 entries for the 61 files in `patches/`
+(inventory completed 2026-12-08; the last missing entry,
+`0046-fix-win-dshow-propagate-runtime-namespace-through-Ch.patch`, was added then).
 
 ### 0006-obs-browser-software-osr-and-helper
 
@@ -472,6 +476,14 @@ Affected files: `libobs/obs-internal.h`, `libobs/obs-source.c`, `libobs/obs-view
 Handles the equal-view activation case: exchanging two permanently hot MAIN_VIEW roots does not decrement/re-increment shared descendants. Generic replacements retain their normal activation and drain behavior.
 
 Affected files: `libobs/obs-view.c`.
+
+### 0046-fix-win-dshow-propagate-runtime-namespace-through-Ch
+
+[Source patch](../patches/0046-fix-win-dshow-propagate-runtime-namespace-through-Ch.patch)
+
+Resolves the dedicated return namespace from an explicit Chromium switch when the DirectShow child does not inherit the Electron environment. Keeps the environment path for the Pulsar producer and fails closed on malformed values.
+
+Affected files: `plugins/win-dshow/directshow-namespace.h`, `plugins/win-dshow/virtualcam-module/virtualcam-filter.cpp`, `plugins/win-dshow/virtualcam.c`.
 
 ### 0047-fix-dshow-retain-equal-clock-stage-observations
 
