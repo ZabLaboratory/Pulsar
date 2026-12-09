@@ -1,0 +1,237 @@
+{
+ "corpus": "pulsar-phase5-live30",
+ "date": "2026-12-09",
+ "format": {
+  "width": 1280,
+  "height": 720,
+  "fps": 30,
+  "frames": 900,
+  "duration_s": 30,
+  "takes_frames": [
+   300,
+   600
+  ],
+  "takes_s": [
+   10,
+   20
+  ]
+ },
+ "reference_file": "corpus_lossless.mkv",
+ "reference": {
+  "size_bytes": 389675594,
+  "sha256": "c6d510010f3b3c5af71649f91463c29197ea0417c620ab89cb95932e015af7df",
+  "codec": "libx264 crf 0 ultrafast, yuv420p"
+ },
+ "layers": [
+  {
+   "name": "fond jeu",
+   "source": "SYNTHÉTIQUE",
+   "detail": "dégradé par segment + bandes sinusoïdales animées + 12 unités mobiles + grain sigma 4 (numpy RandomState seedé, déterministe)"
+  },
+  {
+   "name": "caméra PiP 320x180",
+   "source": "SYNTHÉTIQUE (stand-in, pas une vraie webcam)",
+   "detail": "dégradé animé + blob mobile + grain ; coin bas-droite segments 0/2, bas-gauche segment 1"
+  },
+  {
+   "name": "overlay compteur Vision",
+   "source": "RÉEL — vraies frames Solar/Vision",
+   "detail": "bande 750x125 (x=60,y=255) extraite telle quelle de ~/workspace/linux-port-work/linux-port/frames-60/0001..0060.png (rendu lavapipe, scène native-burst, compteur 0001/0512..0060/0512) ; une vraie frame par 15 frames de corpus (compteur +2/s, cycle complet 0001->0060 sur 30 s, sans rupture) ; fond sombre conservé = panneau overlay, pixels réels intacts, compteur complet vérifié visuellement (0021/0512 à la frame 300)"
+  },
+  {
+   "name": "titres de segment + ticker",
+   "source": "SYNTHÉTIQUE",
+   "detail": "PIL DejaVu Sans Bold ; titres MAP 1/2/3, ticker SCORE 12 — 9 défilant"
+  }
+ ],
+ "segments": [
+  {
+   "id": "S0",
+   "frames": "0-299",
+   "palette": "bleu/teal",
+   "camera": "bas-droite"
+  },
+  {
+   "id": "S1",
+   "frames": "300-599",
+   "palette": "orange",
+   "camera": "bas-gauche",
+   "take": "frame 300"
+  },
+  {
+   "id": "S2",
+   "frames": "600-899",
+   "palette": "vert",
+   "camera": "bas-droite",
+   "take": "frame 600"
+  }
+ ],
+ "motion_stats": {
+  "frames": 900,
+  "fps": 30,
+  "duration_s": 30,
+  "takes": [
+   300,
+   600
+  ],
+  "changed_pct_thr12_mean": 5.18,
+  "changed_pct_thr12_median": 4.87,
+  "changed_pct_thr30_mean": 2.26,
+  "changed_pct_thr30_median": 1.97,
+  "changed_pct_thr12_at_takes": {
+   "300": 88.72,
+   "600": 88.79
+  },
+  "changed_pct_thr12_per_segment": {
+   "S0_0_299": 5.01,
+   "S1_300_599": 5.28,
+   "S2_600_899": 5.25
+  },
+  "build_s": 128.7
+ },
+ "note_troncature_corrigee": "v1 du corpus utilisait la bbox des pixels qui changent (560x120, x=248) et tronquait les deux zéros fixes de tête du compteur ; v2 utilise le compteur complet (750x125, x=60, texte blanc x 65..776 vérifié sur la frame 0001). Tous les chiffres du rapport sont v2.",
+ "text_band": {
+  "crop": "crop=750:125:60:255",
+  "roi": {
+   "x": 60,
+   "y": 255,
+   "w": 750,
+   "h": 125
+  }
+ },
+ "variants": {
+  "P5_A_stock": {
+   "bitrate_kbps": 2537.2,
+   "psnr_avg": 36.89,
+   "psnr_text_band": 35.53,
+   "ssim_all": 0.923408,
+   "keyframes": [
+    0,
+    60,
+    120,
+    180,
+    240,
+    300,
+    360,
+    420,
+    480,
+    540,
+    600,
+    660,
+    720,
+    780,
+    840
+   ]
+  },
+  "P5_B_take_aware": {
+   "bitrate_kbps": 2515.8,
+   "psnr_avg": 36.7,
+   "psnr_text_band": 34.67,
+   "ssim_all": 0.923347,
+   "keyframes": [
+    0,
+    300,
+    600
+   ]
+  },
+  "P5_M_gop10_sc40": {
+   "bitrate_kbps": 2515.8,
+   "psnr_avg": 36.7,
+   "psnr_text_band": 34.67,
+   "ssim_all": 0.923347,
+   "keyframes": [
+    0,
+    300,
+    600
+   ]
+  },
+  "P5_H_take_vbv4k": {
+   "bitrate_kbps": 2503.1,
+   "psnr_avg": 36.7,
+   "psnr_text_band": 34.66,
+   "ssim_all": 0.923326,
+   "keyframes": [
+    0,
+    300,
+    600
+   ]
+  },
+  "P5_J_take_vbv4k_medium": {
+   "bitrate_kbps": 2503.9,
+   "psnr_avg": 37.0,
+   "psnr_text_band": 35.04,
+   "ssim_all": 0.925032,
+   "keyframes": [
+    0,
+    300,
+    600
+   ]
+  },
+  "P5_K_roi_combined": {
+   "bitrate_kbps": 2513.3,
+   "psnr_avg": 37.28,
+   "psnr_text_band": 43.51,
+   "ssim_all": 0.924181,
+   "keyframes": [
+    0,
+    300,
+    600
+   ]
+  },
+  "P5_L_roi_text_only": {
+   "bitrate_kbps": 2516.6,
+   "psnr_avg": 37.13,
+   "psnr_text_band": 38.98,
+   "ssim_all": 0.923978,
+   "keyframes": [
+    0,
+    300,
+    600
+   ]
+  }
+ },
+ "encodes": {
+  "P5_A_stock": {
+   "file": "out/P5_A_stock.mkv",
+   "size_bytes": 9514440,
+   "sha256": "13ebe799b6f3bcccd140c5fe2c81ebe364ae1a1f0013726c6008c229eda9ca53"
+  },
+  "P5_B_take_aware": {
+   "file": "out/P5_B_take_aware.mkv",
+   "size_bytes": 9434283,
+   "sha256": "532f266fa9693f4018053fb42c34cf6ef6c6405634393f1cbb9512c0adcb14c7"
+  },
+  "P5_M_gop10_sc40": {
+   "file": "out/P5_M_gop10_sc40.mkv",
+   "size_bytes": 9434284,
+   "sha256": "4d79a7050922f29b83eac8abd6644e29c9e76187c8002db9a45746cf587fb7e1"
+  },
+  "P5_H_take_vbv4k": {
+   "file": "out/P5_H_take_vbv4k.mkv",
+   "size_bytes": 9386518,
+   "sha256": "0114e6dd0373269ef2a76347e0ba36135d4df67e0758cf20f09380fb59e9466e"
+  },
+  "P5_J_take_vbv4k_medium": {
+   "file": "out/P5_J_take_vbv4k_medium.mkv",
+   "size_bytes": 9389545,
+   "sha256": "117b8e3a28f6301cc46ec324af9ef7ea385b1bbe7f0969caf3085fc94e2336d1"
+  },
+  "P5_K_roi_combined": {
+   "file": "out/P5_K_roi_combined.mkv",
+   "size_bytes": 9425024,
+   "sha256": "973249561ae62ecca74307c5870d397b568b7e3998edae91f17799108cfa35c4"
+  },
+  "P5_L_roi_text_only": {
+   "file": "out/P5_L_roi_text_only.mkv",
+   "size_bytes": 9437125,
+   "sha256": "6d75dfd8b510c9483314003e57aaf6a45b3b11c69dab579bf8e49ee6422d4ee7"
+  }
+ },
+ "generator": "bench_phase5.py (ne pas confondre avec bench.py phases 0-2)",
+ "ffmpeg_system": "8.1.2 (Ubuntu, sans libvmaf) ; ffmpeg VMAF : statique 7.0.2 johnvansickle.com, libvmaf, modèle vmaf_v0.6.1.json fourni dans le bundle",
+ "samples": [
+  "sample_frame_0000.png",
+  "sample_frame_0300.png",
+  "sample_frame_0600.png"
+ ]
+}

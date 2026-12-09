@@ -1,0 +1,23 @@
+{
+ "frames": 900,
+ "fps": 30,
+ "duration_s": 30,
+ "takes": [
+  300,
+  600
+ ],
+ "changed_pct_thr12_mean": 5.18,
+ "changed_pct_thr12_median": 4.87,
+ "changed_pct_thr30_mean": 2.26,
+ "changed_pct_thr30_median": 1.97,
+ "changed_pct_thr12_at_takes": {
+  "300": 88.72,
+  "600": 88.79
+ },
+ "changed_pct_thr12_per_segment": {
+  "S0_0_299": 5.01,
+  "S1_300_599": 5.28,
+  "S2_600_899": 5.25
+ },
+ "build_s": 128.7
+}

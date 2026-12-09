@@ -1,0 +1,86 @@
+{
+ "P5_A_stock": {
+  "vmaf_mean": 96.85,
+  "vmaf_min": 92.36,
+  "vmaf_harmonic_mean": 96.85,
+  "vmaf_p1": 95.9,
+  "vmaf_after_take": {
+   "300": 97.57,
+   "600": 97.09
+  },
+  "model": "vmaf_v0.6.1",
+  "n_frames": 900
+ },
+ "P5_B_take_aware": {
+  "vmaf_mean": 96.55,
+  "vmaf_min": 92.36,
+  "vmaf_harmonic_mean": 96.55,
+  "vmaf_p1": 95.51,
+  "vmaf_after_take": {
+   "300": 97.82,
+   "600": 97.51
+  },
+  "model": "vmaf_v0.6.1",
+  "n_frames": 900
+ },
+ "P5_M_gop10_sc40": {
+  "vmaf_mean": 96.55,
+  "vmaf_min": 92.36,
+  "vmaf_harmonic_mean": 96.55,
+  "vmaf_p1": 95.51,
+  "vmaf_after_take": {
+   "300": 97.82,
+   "600": 97.51
+  },
+  "model": "vmaf_v0.6.1",
+  "n_frames": 900
+ },
+ "P5_H_take_vbv4k": {
+  "vmaf_mean": 96.48,
+  "vmaf_min": 92.36,
+  "vmaf_harmonic_mean": 96.48,
+  "vmaf_p1": 95.45,
+  "vmaf_after_take": {
+   "300": 97.77,
+   "600": 97.46
+  },
+  "model": "vmaf_v0.6.1",
+  "n_frames": 900
+ },
+ "P5_J_take_vbv4k_medium": {
+  "vmaf_mean": 97.11,
+  "vmaf_min": 91.54,
+  "vmaf_harmonic_mean": 97.11,
+  "vmaf_p1": 95.67,
+  "vmaf_after_take": {
+   "300": 97.87,
+   "600": 97.83
+  },
+  "model": "vmaf_v0.6.1",
+  "n_frames": 900
+ },
+ "P5_K_roi_combined": {
+  "vmaf_mean": 97.43,
+  "vmaf_min": 90.82,
+  "vmaf_harmonic_mean": 97.43,
+  "vmaf_p1": 96.13,
+  "vmaf_after_take": {
+   "300": 98.05,
+   "600": 97.82
+  },
+  "model": "vmaf_v0.6.1",
+  "n_frames": 900
+ },
+ "P5_L_roi_text_only": {
+  "vmaf_mean": 97.23,
+  "vmaf_min": 92.47,
+  "vmaf_harmonic_mean": 97.23,
+  "vmaf_p1": 95.8,
+  "vmaf_after_take": {
+   "300": 98.13,
+   "600": 97.86
+  },
+  "model": "vmaf_v0.6.1",
+  "n_frames": 900
+ }
+}

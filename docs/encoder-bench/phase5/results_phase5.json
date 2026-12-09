@@ -1,0 +1,175 @@
+{
+ "P5_A_stock": {
+  "bitrate_kbps": 2537.2,
+  "size_kb": 9291.4,
+  "encode_fps": 39.7,
+  "encode_s": 22.7,
+  "psnr_avg": 36.89,
+  "ssim_all": 0.923408,
+  "psnr_text_band": 35.53,
+  "psnr_text_after_take": {
+   "300": 37.48,
+   "600": 37.59
+  },
+  "psnr_after_take": {
+   "300": 37.14,
+   "600": 37.07
+  },
+  "keyframes": [
+   0,
+   60,
+   120,
+   180,
+   240,
+   300,
+   360,
+   420,
+   480,
+   540,
+   600,
+   660,
+   720,
+   780,
+   840
+  ],
+  "log_prefix": "psnr_phase1_"
+ },
+ "P5_B_take_aware": {
+  "bitrate_kbps": 2515.8,
+  "size_kb": 9213.2,
+  "encode_fps": 41.7,
+  "encode_s": 21.6,
+  "psnr_avg": 36.7,
+  "ssim_all": 0.923347,
+  "psnr_text_band": 34.67,
+  "psnr_text_after_take": {
+   "300": 37.49,
+   "600": 37.93
+  },
+  "psnr_after_take": {
+   "300": 37.31,
+   "600": 37.42
+  },
+  "keyframes": [
+   0,
+   300,
+   600
+  ],
+  "log_prefix": "psnr_phase1_"
+ },
+ "P5_M_gop10_sc40": {
+  "bitrate_kbps": 2515.8,
+  "size_kb": 9213.2,
+  "encode_fps": 41.9,
+  "encode_s": 21.5,
+  "psnr_avg": 36.7,
+  "ssim_all": 0.923347,
+  "psnr_text_band": 34.67,
+  "psnr_text_after_take": {
+   "300": 37.49,
+   "600": 37.93
+  },
+  "psnr_after_take": {
+   "300": 37.31,
+   "600": 37.42
+  },
+  "keyframes": [
+   0,
+   300,
+   600
+  ],
+  "log_prefix": "psnr_phase1_"
+ },
+ "P5_H_take_vbv4k": {
+  "bitrate_kbps": 2503.1,
+  "size_kb": 9166.5,
+  "encode_fps": 34.4,
+  "encode_s": 26.1,
+  "psnr_avg": 36.7,
+  "ssim_all": 0.923326,
+  "psnr_text_band": 34.66,
+  "psnr_text_after_take": {
+   "300": 37.51,
+   "600": 37.84
+  },
+  "psnr_after_take": {
+   "300": 37.27,
+   "600": 37.41
+  },
+  "keyframes": [
+   0,
+   300,
+   600
+  ],
+  "log_prefix": "psnr_phase1_"
+ },
+ "P5_J_take_vbv4k_medium": {
+  "bitrate_kbps": 2503.9,
+  "size_kb": 9169.5,
+  "encode_fps": 13.8,
+  "encode_s": 65.0,
+  "psnr_avg": 37.0,
+  "ssim_all": 0.925032,
+  "psnr_text_band": 35.04,
+  "psnr_text_after_take": {
+   "300": 38.06,
+   "600": 38.44
+  },
+  "psnr_after_take": {
+   "300": 37.44,
+   "600": 37.7
+  },
+  "keyframes": [
+   0,
+   300,
+   600
+  ],
+  "log_prefix": "psnr_phase1_"
+ },
+ "P5_K_roi_combined": {
+  "bitrate_kbps": 2513.3,
+  "size_kb": 9204.1,
+  "encode_fps": 19.9,
+  "encode_s": 45.2,
+  "psnr_avg": 37.28,
+  "ssim_all": 0.924181,
+  "psnr_text_band": 43.51,
+  "psnr_text_after_take": {
+   "300": 45.96,
+   "600": 45.95
+  },
+  "psnr_after_take": {
+   "300": 37.61,
+   "600": 37.63
+  },
+  "keyframes": [
+   0,
+   300,
+   600
+  ],
+  "log_prefix": "psnr_phase1_"
+ },
+ "P5_L_roi_text_only": {
+  "bitrate_kbps": 2516.6,
+  "size_kb": 9215.9,
+  "encode_fps": 41.9,
+  "encode_s": 21.5,
+  "psnr_avg": 37.13,
+  "ssim_all": 0.923978,
+  "psnr_text_band": 38.98,
+  "psnr_text_after_take": {
+   "300": 42.2,
+   "600": 42.19
+  },
+  "psnr_after_take": {
+   "300": 37.52,
+   "600": 37.57
+  },
+  "keyframes": [
+   0,
+   300,
+   600
+  ],
+  "log_prefix": "psnr_phase1_"
+ }
+}
