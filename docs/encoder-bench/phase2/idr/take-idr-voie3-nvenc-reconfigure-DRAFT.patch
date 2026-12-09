@@ -1,0 +1,170 @@
+================================================================================
+DRAFT — NON APPLIQUÉ, NON COMPILÉ, NON TESTÉ
+Pulsar — voie 3 : détour reconfigure NVENC pour forcer une IDR au Take
+(objectif 2, chantier 3/4)
+Date : 2026-12-09. Décision de Mathias requise avant toute application.
+Principe : AUCUN patch libobs. Réutiliser le chemin reconfigure existant
+(nvenc_update), dont le forceIDR=1 est déjà là, en appelant
+obs_encoder_update() au Take. Stub seul (~25 lignes).
+
+MÉCANIQUE VÉRIFIÉE LE 2026-12-09 (branche par défaut, pas le pin) :
+  - plugins/obs-nvenc/nvenc.c:92-118 nvenc_update() :
+      * ne reconfigure QUE si enc->can_change_bitrate (cap driver
+        NV_ENC_CAPS_SUPPORT_DYN_BITRATE_CHANGE, :352) ;
+      * relit bitrate/max_bitrate des settings, reconstruit
+        NV_ENC_RECONFIGURE_PARAMS avec resetEncoder = 1 (:109) et
+        forceIDR = 1 (:110), puis nvEncReconfigureEncoder().
+      * en CQP/lossless, can_change_bitrate = false (:366) : la voie 3
+        est MORTE en CQP — rien ne se passe, silencieusement.
+  - libobs/obs-encoder.c:541-565 obs_encoder_update() : API PUBLIQUE,
+    déjà utilisée par l'UI OBS pour les changements de bitrate.
+    Si l'encodeur est ACTIF, la mise à jour est DÉFÉRÉE :
+    encoder->reconfigure_requested = true (:561).
+  - libobs/obs-encoder.c:1406-1409 do_encode() : le drapeau est
+    consommé AU DÉBUT du prochain encode, AVANT info.encode() :
+    l'update (donc le reconfigure + forceIDR) s'applique à la
+    prochaine frame encodée — 0 à 1 frame après le Take. C'est le
+    même timing que la voie 1, sans patch.
+  - libobs/obs-encoder.c:546 obs_data_apply() fusionne les settings :
+    appeler update avec un obs_data_t VIDE laisse le bitrate inchangé
+    (les valeurs courantes sont relues) — aucun changement de bitrate
+    n'est nécessaire pour déclencher le reconfigure. C'est le détour :
+    on déclenche un reconfigure sans rien changer.
+  - Stub : OnDualLaneCutCommitted :5914, site du hook :6022-6031 ;
+    PULSAR_VIDEO_RATE_CONTROL (CBR/VBR/CQP) lu au setup :6298 ;
+    famille d'encodeur : encoderFamilyForId / reportFamily (:6340…).
+    MÊME CORRECTION DE PORTÉE que la voie 1 ([C2] du patch 62) :
+    videoEncoder_ est un membre de PulsarRuntimeTelemetry (:2770),
+    pas de PulsarFrontendAPI — le hook doit utiliser le membre
+    non-possédant self->videoEncoder_ ajouté par la voie 1 (hunk 6a),
+    OU, si la voie 1 est refusée, un membre équivalent ajouté par ce
+    patch-ci (hunk 3a ci-dessous, identique). Sans ce membre, le hook
+    ne compile pas.
+  - plugins/obs-qsv11/obs-qsv11.c, obs-ffmpeg : pas de forceIDR dans
+    leur update (vérifié par grep : 0 occurrence) — voie 3 = NVENC
+    seulement. Sur x264, obs_encoder_update() ne fait qu'appliquer les
+    settings (bitrate) : AUCUNE IDR. Le hook doit tester la famille
+    et ne rien faire (log) hors NVENC, sinon on croit forcer une IDR
+    qui n'arrive jamais.
+
+EFFETS DE BORD CONNUS (à mesurer, pas à supposer) :
+  [E1] resetEncoder = 1 : NVIDIA documente un reset de l'encodeur.
+      Conséquence probable : références jetées, frames en vol dans
+      la file (lookahead / B-frames) perdues. Avec tune=ull et bf=0
+      (profil live Pulsar, stub :6347), la file ≈ 0-1 frame ; avec
+      lookahead/B-frames activés (profil qualité préservé, :6343-1346),
+      la perte peut être plus grande. À MESURER (compteur de frames).
+  [E2] État de rate-control réinitialisé : le réservoir VBV est-il
+      vidé ? L'IDR qui suit le reset respecte-t-elle maxrate, ou
+      explose-t-elle ? Le banc phase 1 (variante H, VBV 4000k) montre
+      que l'IDR a besoin de sa réserve ; si le reset la vide, l'IDR
+      post-Take sera affamée exactement comme la variante B. À MESURER
+      (PSNR 10 frames après Take vs variante H, débit instantané).
+  [E3] Répétition : un reconfigure à CHAQUE Take. Takes rapprochés
+      (toutes les 2 s, voire plus) = resets répétés = l'encodeur ne
+      construit jamais de références longues. À MESURER (PSNR global
+      sur 100 Takes vs GOP 10 s sans reconfigure).
+  [E4] Course bénigne : obs_encoder_update() touche
+      encoder->context.settings (obs_data_apply) et pose un bool
+      depuis le thread du Take pendant que do_encode() le lit. Même
+      pattern que l'UI OBS (bitrate changé depuis l'UI) : précédent
+      existant, risque faible. Pire cas : l'IDR glisse d'une frame.
+  [E5] Si le driver refuse le reconfigure (nvEncReconfigureEncoder
+      en échec), nvenc_update retourne false et do_encode() continue
+      quand même l'encode de la frame SANS IDR — échec silencieux
+      (loguer le retour est impossible depuis le stub : l'update est
+      asynchrone, le bool est perdu). Le test de validation DOIT
+      vérifier la keyframe par ffprobe, pas par le code de retour.
+
+CE QUI RESTE À FAIRE APRÈS DÉCISION :
+  (1) Ajouter le membre videoEncoder_ à PulsarFrontendAPI si la voie 1
+      ne l'a pas déjà fait (hunk 3a, identique à la voie 1 hunk 6a).
+  (2) Compiler le stub sur Windows, tests de validation (rapport § test
+      voie 3) : keyframes aux Takes ±1, durée du reconfigure (log autour
+      de l'appel), frames perdues, PSNR après Take, comportement CBR /
+      VBR / CQP (CQP doit être un no-op vérifié), Takes rapprochés.
+================================================================================
+
+--- a/plugins/pulsar-frontend-stub/src/pulsar-frontend-stub.cpp
++++ b/plugins/pulsar-frontend-stub/src/pulsar-frontend-stub.cpp
+@@ -2927,0 +2928,5 @@
+ class PulsarFrontendAPI : public obs_frontend_callbacks {
++	/* Voie 3 (identique voie 1 hunk 6a) : pointeur NON-POSSÉDANT vers
++	 * l'encodeur vidéo unique. Posé au setup après create (:6357),
++	 * effacé au teardown avant release (:7154). Inutile si la voie 1
++	 * a déjà ajouté ce membre — ne pas le dupliquer. */
++	obs_encoder_t *videoEncoder_ = nullptr;
++
+@@ -6022,6 +6027,45 @@
+ 	if (auto *vendor = g_sceneSwitchVendor.load(std::memory_order_acquire); vendor) {
+ 		if (!sceneSwitchTakeId.empty()) {
+ 			if (rollbackNow)
+ 				vendor->takeCommitted(sceneSwitchTakeId, frameId, ptsNs, true);
+ 			else
+ 				vendor->takeCommitted(sceneSwitchTakeId, frameId, ptsNs);
+ 		}
+ 		if (rollbackNow)
+ 			vendor->freezeAfterFrontendRollback();
+ 	}
++
++	/* Voie 3 — détour reconfigure NVENC (DRAFT, stub seul, zéro
++	 * patch libobs). Au Take : obs_encoder_update() avec des settings
++	 * vides. libobs fusionne (obs_data_apply, rien ne change) puis,
++	 * l'encodeur étant actif, pose reconfigure_requested ; do_encode()
++	 * le consomme au prochain encode et appelle nvenc_update(), qui
++	 * reconfigure avec resetEncoder=1 + forceIDR=1 (nvenc.c:109-110).
++	 * L'IDR atterrit sur la prochaine frame encodée (0 à 1 frame).
++	 * Limites (voir en-tête) : NVENC seulement, mort en CQP, effets
++	 * de bord [E1]-[E5] à mesurer. Ne jamais bloquer le Take. */
++	if (self && self->videoEncoder_) {
++		/* Famille + rate-control connus du setup (encoderFamily_ /
++		 * PULSAR_VIDEO_RATE_CONTROL) : à relayer ici via des membres
++		 * ou des accesseurs existants — NE PAS deviner, vérifier au
++		 * moment de l'implémentation que la famille est bien
++		 * accessible dans OnDualLaneCutCommitted. */
++		const bool isNvenc = false; /* TODO: brancher sur la famille réelle */
++		const bool isCqp = false;   /* TODO: brancher sur le rate-control réel */
++		if (!isNvenc) {
++			/* x264/QSV/AMF : update() ne force aucune IDR ici. */
++			blog(LOG_INFO, "[pulsar-scene-switch] Take %s frame %llu : "
++				"NVENC reconfigure detour skipped (non-NVENC encoder) — "
++				"GOP long + scenecut applies",
++				sceneSwitchTakeId.c_str(), (unsigned long long)frameId);
++		} else if (isCqp) {
++			/* nvenc.c:366 : can_change_bitrate=false en CQP. */
++			blog(LOG_INFO, "[pulsar-scene-switch] Take %s frame %llu : "
++				"NVENC reconfigure detour skipped (CQP: no dynamic bitrate) — "
++				"GOP long + scenecut applies",
++				sceneSwitchTakeId.c_str(), (unsigned long long)frameId);
++		} else {
++			obs_data_t *settings = obs_data_create();
++			/* Settings vides : obs_data_apply ne change rien, le
++			 * reconfigure est déclenché par le seul appel. */
++			obs_encoder_update(self->videoEncoder_, settings);
++			obs_data_release(settings);
++			blog(LOG_INFO, "[pulsar-scene-switch] Take %s frame %llu : "
++				"NVENC reconfigure requested (forceIDR on next encode)",
++				sceneSwitchTakeId.c_str(), (unsigned long long)frameId);
++		}
++	}
+ 
+ 	blog(LOG_INFO, "[pulsar-dual-lane] TakeCommitted count=%llu frame_id=%llu pts_ns=%llu "
+@@ -6385,6 +6404,9 @@
+ 		if (replayOutput)
+ 			obs_output_set_video_encoder(replayOutput, videoEncoder);
+ 		blog(LOG_INFO, "[pulsar-frontend-stub] video encoder allocated: family=%s id=%s, "
+ 		     "%d kbps (stable ProgramView binding follows)", encoderFamily.c_str(), encoderId, videoBitrate);
++		/* Voie 3 : relais non-possédant pour le hook Take. */
++		videoEncoder_ = videoEncoder;
+ 	}
+ 
+ 	// ---- Audio encoders: N tracks, routed per output (issue #168) ---------
+@@ -7151,6 +7173,9 @@
+ 	// Encoders + capture source. Encoders carry refs from outputs which
+ 	// were already released above, so this just drops the setup-time ref.
++	/* Voie 3 : effacer le relais AVANT le release. */
++	videoEncoder_ = nullptr;
+ 	if (videoEncoder) {
+ 		obs_encoder_release(videoEncoder);
+ 		videoEncoder = nullptr;
+ 	}
