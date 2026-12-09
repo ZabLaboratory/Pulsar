@@ -1,14 +1,30 @@
-# Pack validation Windows — Pulsar objectif 2, Phase 4
+# Pack validation Windows — Pulsar objectif 2, Phase 4, corrigé Phase 6 (2026-12-09)
 
 **PC :** Desktop-6DJBJGG, RTX 3070 (Ampere, NVENC 7e gén. : H.264/HEVC seulement).
 **Contexte :** test Vision ce soir, branche `Anaïs-Recherche-vision-144fps`, tête `e35be22`.
 **Ordre : test Vision D'ABORD, ce pack ENSUITE** (ne pas perturber la mesure Vision
 avec les spawns Pulsar / encodes).
-**Durée estimée : ~3 h 30 – 4 h 30** (prérequis 15 min, matrice ffmpeg ~25 min,
+**Durée estimée : ~3 h 30 – 4 h 30** (prérequis 15 min, matrice ffmpeg ~30 min,
 builds 45–90 min, 3 × 100 Takes + ROI + latence ~90 min, rapport 15 min).
 **Zéro run CI Lumencast. Rien dans main. Ne rien pousser : les résultats restent
 locaux, le coordinateur fera un seul push groupé en branche
 `Anaïs-Recherche-pulsar-encoder-validation`.**
+
+## Corrections Phase 6 (par rapport au pack Phase 4)
+
+- **VMAF : `model_path=` → `model=path=`** dans `measure_quality.ps1` (ffmpeg 7.0.2
+  rejette `model_path=`, `Option not found`, prouvé Phase 5 sur le même build).
+- **Corpus v2 30 s** : la matrice tourne désormais sur `corpus_lossless.mkv` (900 frames,
+  Takes 300/600, panneau texte réel 750×125) — la source 10 s / Takes 75/150/225 est
+  retirée du pack (voir § Source).
+- **Réserve VBV 4000k (variante H) et medium (variante J) RETIRÉES** : aucun effet sur
+  corpus réel (H ≈ B, −0,04 dB après Take) et gain medium évaporé (13,8 ips sur la VM).
+- **Variante M (GOP 10 s + scenecut 40) ajoutée** : attendu M = B (prouvé Phase 5).
+- **ROI K/L re-chiffrées sur corpus v2** : K texte +8,84 dB vs B à débit −0,1 %,
+  VMAF 97,43 (meilleure) ; L texte +4,31 dB, débit +0,03 %.
+- **Têtes Solar / Prism mises à jour** : Solar `6cc11ca0`, Prism `5b5d9e40` (Phase 5).
+- Scripts re-vérifiés : syntaxe PowerShell (parseur 7.4.6, sans exécution Windows) +
+  relecture ligne par ligne (chemins, variables d'env, critères).**
 
 ## Contenu du pack
 
@@ -16,14 +32,38 @@ locaux, le coordinateur fera un seul push groupé en branche
 |---|---|
 | `README-PC-PACK.md` | Ce fichier — point d'entrée unique, ordre d'exécution, critères, rollbacks |
 | `run-pc-validation.ps1` | Script d'entrée unique : phases `-Phase`, journalisation, verdicts agrégés |
-| `measure_quality.ps1` | Mesures PSNR/SSIM/keyframes/VMAF par variante (phase 2, inchangé) |
+| `measure_quality.ps1` | Mesures PSNR/SSIM/keyframes/VMAF par variante (corrigé Phase 6 : `model=path=`, Takes 300/600, crop v2) |
 | `probe_keyframes.ps1` | Keyframes d'un enregistrement vs liste de Takes → verdict d'alignement IDR |
 | `RESULTS-TEMPLATE.md` | Modèle de rapport à remplir (chiffres bruts, pas de résumé seul) |
-| `source_lossless.mkv` | Source de test (10 s, 720p30, 300 frames, Takes 75/150/225, 2 233 295 o) |
+| `corpus_lossless.mkv` | **À FOURNIR (non livré dans le pack, 402 Mo)** — source v2, 30 s, 720p30, 900 frames, Takes 300/600 (voir § Source ci-dessous) |
 
 Tout se fait dans PowerShell, depuis **un dossier court sans espace** :
-`C:\bench\pulsar` (copier tout le contenu de ce pack dedans).
+`C:\bench\pulsar` (copier tout le contenu de ce pack dedans, puis y ajouter
+`corpus_lossless.mkv`).
 Le script crée `out\`, `metrics\`, `logs\`, `builds\` sous ce dossier.
+
+## Source — corpus v2 30 s (obligatoire avant la phase 2)
+
+Le fichier `corpus_lossless.mkv` (402 Mo) ne peut pas être poussé dans la branche
+(trop lourd) : il faut l'obtenir avant de lancer la matrice.
+
+- **Option A (recommandée) — transfert :** le coordinateur fournit le fichier
+  (`corpus_lossless.mkv`, 389 675 594 o). Vérification par la phase Prérequis :
+  1280×720, 900 frames, 30 s, et sha256
+  `c6d510010f3b3c5af71649f91463c29197ea0417c620ab89cb95932e015af7df`
+  (écart de sha256 = avertissement seulement, pas un blocage — le contenu est
+  vérifié par nb_frames/durée ; noter l'écart dans le rapport).
+- **Option B — régénération sur le PC :** script `bench_phase5.py` (branche
+  `Anaïs-Recherche-pulsar-encoder-gop-av1`, `docs/encoder-bench/phase5/`) :
+  Python 3.11+ + numpy + Pillow + ffmpeg, et les 60 vraies frames Vision
+  `frames-60` (0001..0060.png, à fournir par le coordinateur). La régénération
+  est déterministe (seed fixe) ; vérifier le sha256 ci-dessus après génération.
+- **Ne pas utiliser l'ancienne source 10 s** (`source_lossless.mkv`, 300 frames,
+  Takes 75/150/225) : retirée du pack Phase 6, elle donnerait des Takes et un
+  crop texte faux. Contenu du corpus v2 : fond « jeu » synthétique, caméra PiP
+  320×180 synthétique (stand-in), **overlay compteur Vision RÉEL** (bande
+  750×125, compteur 0001→0060). Mouvement mesuré : 5,18 % de pixels changés en
+  moyenne, 88,7 % / 88,8 % aux Takes.
 
 ## Les 6 branches (main Pulsar `66bff3f3`, jamais touchée)
 
@@ -31,8 +71,8 @@ Le script crée `out\`, `metrics\`, `logs\`, `builds\` sous ce dossier.
 |---|---|---|---|---|
 | 1 | Patch libobs n° 62 (IDR, voie 1, fond) | `Anaïs-Recherche-pulsar-idr-patch62` | `2e854151` | Build fork + stub, 100 Takes x264 + NVENC H.264/HEVC, keyframes ±1, p95 ≤ 78 ms |
 | 2 | Reconfigure NVENC (IDR, voie 3, tactique) | `Anaïs-Recherche-pulsar-idr-reconfigure` | `76a5b88c` | Build stub, 100 Takes NVENC CBR, 0 frame perdue, 10 critères, p95 ≤ 78 ms |
-| 3 | ROI Solar (voie principale) | Pulsar `Anaïs-Recherche-pulsar-roi-solar` / Solar `Anaïs-Recherche-pulsar-roi-solar` | `ad18b4b7` / Solar `f0b93b9d` | Round-trip Solar → Pulsar, preuve ROI vraie scène, A/B PSNR texte |
-| 4 | ROI Prism (filet) | Pulsar `Anaïs-Recherche-pulsar-roi-prism` / Prism `Anaïs-Recherche-pulsar-roi-prism` | `dc6483d7` / Prism `3ed6d9aa` | Round-trip Prism → Pulsar, preuve ROI fond seul, respawn/cache |
+| 3 | ROI Solar (voie principale) | Pulsar `Anaïs-Recherche-pulsar-roi-solar` / Solar `Anaïs-Recherche-pulsar-roi-solar` | `ad18b4b7` / Solar `6cc11ca0` | Round-trip Solar → Pulsar, preuve ROI vraie scène, A/B PSNR texte |
+| 4 | ROI Prism (filet) | Pulsar `Anaïs-Recherche-pulsar-roi-prism` / Prism `Anaïs-Recherche-pulsar-roi-prism` | `dc6483d7` / Prism `5b5d9e40` | Round-trip Prism → Pulsar, preuve ROI fond seul, respawn/cache |
 | 5 | GOP 10 s + scenecut (voie 0, filet) | `Anaïs-Recherche-pulsar-gop10` | `31f63b67` | Spawn `KEYINT_SEC=10`, `keyint: 600`, preuve correctif repli, ingest Twitch ≥ 10 min |
 | 6 | Cap ROI QSV (fermeture propre) | `Anaïs-Recherche-pulsar-roi-qsv` | `cfd72892` | **NON APPLICABLE sur ce PC** (Ryzen 7 3800X, pas d'iGPU Intel, pas de QSV) — §7 |
 
@@ -95,30 +135,33 @@ sauf re-mesure explicite du même Tag) et ses logs bruts dans `logs\`.
 
 ## Critères go / no-go (décider sur les chiffres, pas au jugé)
 
-### Matrice ffmpeg (§2, réf. Linux phase 1 — comparer le SENS, pas les chiffres absolus)
-- **B** : keyframes EXACTEMENT `0, 75, 150, 225`, sinon NO-GO (forçage non fonctionnel).
-- **H vs B** : PSNR après-Take ≥ +1 dB sur ≥ 2 Takes ET débit ≤ +10 % vs B → GO réserve VBV.
-  Linux : +2–3 dB après-Take, débit de retour au niveau de A (+7 % vs B) → GO avec coût.
-- **I vs H** : si I ≈ H (±0,2 dB) → 4000k suffit, I abandonné (confirmé Linux).
-- **J** : ips ≥ 60 à 720p30 ET PSNR texte ≥ B +1 dB ET débit ≤ B → GO live.
-  Si ips < 60 : NO-GO live, GO record/VOD seulement (Linux : 23,6 ips).
+### Matrice ffmpeg (§2, réf. Phase 5 corpus v2 — comparer le SENS, pas les chiffres absolus)
+- **B** : keyframes EXACTEMENT `0, 300, 600`, sinon NO-GO (forçage non fonctionnel).
+- **M vs B** : mêmes débit / PSNR / VMAF à 2 décimales, keyframes `0, 300, 600` →
+  GOP 10 s + scenecut 40 suffit sur coupes franches ; l'IDR forcée ne reste utile
+  que comme garantie. Réf. v2 : M = B = 2515,8 kbps, VMAF 96,55.
 - **K vs L** : si K texte ≥ L texte +0,5 dB avec global ≥ L global −3 dB → les deux ROI
-  honorées (Linux : +0,90 dB / −2,79 dB). Si K ≈ L : 2e addroi ignoré (à trancher sur PC).
-  K et L coûtent ~+15,7 % de bits vs B : GO seulement si le gain texte le justifie.
+  honorées (v2 : K 43,51 dB / L 38,98 dB, soit +4,53 dB ; global +0,15 dB).
+  K coûte ~0 % de bits vs B (−0,1 %) : GO si le gain texte le justifie.
+  Réserve K : VMAF min 90,82 (fond affamé) — surveiller sur vraie scène.
+- **L vs B** : texte +4,31 dB (38,98 vs 34,67 dB) à débit +0,03 % — quasi gratuit.
 - **NVENC p7 vs p5** (ll, même débit) : p7 doit gagner ≥ +0,5 dB PSNR texte, sinon garder p5.
-- **NVENC vs x264 H** (même débit 2500k) : NVENC à moins de 1 dB texte sous H → GO NVENC live ;
-  > 2 dB sous H → rester x264 pour la qualité.
+- **NVENC vs x264 B** (même débit 2500k) : NVENC à moins de 1 dB texte sous B → GO NVENC live ;
+  > 2 dB sous B → rester x264 pour la qualité.
 - **VMAF** (si dispo) : confirmation seulement — GO si aucun candidat ne perd > 1 point vs A
-  à débit égal ; ne pas décider sur VMAF seul.
+  à débit égal ; ne pas décider sur VMAF seul. Réf. v2 : A 96,85 ; B/M 96,55 ; K 97,43
+  (meilleure) ; L 97,23.
 
 ### Voie 0 — GOP 10 s (§4)
 - Spawn x264 `KEYINT_SEC=10` : log x264 `keyint: 600` (@60 ips) / `keyint: 300` (@30 ips).
   Si `keyint: 120` → env non pris → NO-GO, investiguer, ne pas moyenner.
-- Keyframes sur vraie scène : `[0]` seul sur contenu Vision-like (scenecut muet = RÉSULTAT
-  attendu, pas un échec) ; IDR sur coupe massive = OUI attendu.
+- Keyframes sur vraie scène : **IDR aux Takes sur coupes franches** (M = B, prouvé
+  Phase 5 corpus v2) ; `[0]` seul sur contenu quasi statique sans coupe détectée
+  (scenecut muet = RÉSULTAT attendu, pas un échec) ; IDR sur coupe massive = OUI attendu.
 - Preuve correctif repli : spawn famille GPU indisponible + `KEYINT_SEC=10` →
   log `x264 fallback: keyint_sec=10` ET `keyint: 600` (au lieu de 120 sans correctif).
-- Débit ≈ −9 % vs GOP 2 s sur même scène (Linux : 1 157 vs 1 273 kbps).
+- Débit ≈ −0,84 % vs GOP 2 s sur même scène (corpus v2 : 2 515,8 vs 2 537,2 kbps) —
+  le gain débit n'est plus l'argument, l'alignement IDR gratuit l'est.
 - Ingest Twitch sous GOP 10 s ≥ 10 min : 0 warning / 0 drop côté ingest, sinon NO-GO live
   (rester GOP 2 s — le GOP 10 s est hors recommandation Twitch 2 s).
 - Rollback : retirer `PULSAR_VIDEO_KEYINT_SEC` (ou remettre `2`) + respawn ; vérifier
@@ -129,7 +172,7 @@ sauf re-mesure explicite du même Tag) et ses logs bruts dans `logs\`.
    rate_control=CBR ...)`. 3. **100 Takes : keyframes aux `frameId` des Takes, tolérance ±1
    (idéal ±0)** — comptage par `probe_keyframes.ps1`. 4. **0 frame perdue / Take**
    (compteur encodeur + sortie). 5. Durée reconfigure < 5 ms (estimée, log autour de l'appel).
-   6. PSNR 10 frames après Take ≥ variante H ; débit instantané à l'IDR ≤ maxrate.
+   6. PSNR 10 frames après Take ≥ variante B ; débit instantané à l'IDR ≤ maxrate.
    7. Takes rapprochés (toutes les 2 s) : PSNR global vs GOP 10 s sans reconfigure (pas de
    dégradation > 0,5 dB). 8. CQP : no-op vérifié — aucune keyframe forcée, log `skipped (CQP)`.
    9. x264 : no-op vérifié — log `skipped (encoder is not NVENC)`. 10. **Latence Take
@@ -148,7 +191,8 @@ sauf re-mesure explicite du même Tag) et ses logs bruts dans `logs\`.
    l'erreur exacte, prévenir le coordinateur (pas de contournement dans le patch).
 3. **100 Takes par encodeur** (x264, NVENC H.264, NVENC HEVC) : keyframes vs `frameId`
    ±1, idéal ±0. QSV → `false` + log sans crash (non applicable sur ce PC : pas de QSV).
-4. Débit/PSNR vs variante B (IDR affamée attendue, mitigée par VBV 4000k si activée).
+4. Débit/PSNR vs variante B (IDR affamée attendue ; la réserve VBV 4000k n'existe plus
+   comme mitigation — abandonnée Phase 5, retirée du pack Phase 6).
 5. Latence Take p95 ≤ 78 ms, 1080p60 sans régression.
 6. Test ABI : module stock (struct courte) face à la libobs patchée → enregistrement
    normal, `request_keyframe` NULL (pas de refus, pas de lecture hors bornes).
@@ -158,7 +202,7 @@ sauf re-mesure explicite du même Tag) et ses logs bruts dans `logs\`.
 
 ### ROI Solar (§6a) — un seul émetteur actif
 - Préalables : `npm test` + `typecheck` + `lint` verts dans le repo Solar (branche Solar
-  `f0b93b9d`) ; câblage émetteur appliqué (SOLAR-EMITTER-INTERFACE.md §4 — il touche
+  `6cc11ca0`) ; câblage émetteur appliqué (SOLAR-EMITTER-INTERFACE.md §4 — il touche
   des fichiers Solar existants, à faire dans la toolchain Solar, pas ici).
 - Round-trip : hint nominal → `{"accepted": true, "applied_regions": 2, "reason": "ok"}`,
   log `[pulsar-scene-hints] applied=2/2 frame_id=...`, snapshot `valid=true, applied_regions=2`.
@@ -166,7 +210,7 @@ sauf re-mesure explicite du même Tag) et ses logs bruts dans `logs\`.
   `applied_regions=0`, encodeur strictement inchangé, puis renvoi nominal accepté.
 - TTL 500 ms : hint expiré après 600 ms sans envoi → `expired=1`, Take n'applique rien.
 - Preuve A/B vraie scène (x264 ET NVENC H.264, 30 s min, mêmes Takes) : attendu
-  PSNR texte +3 à +5 dB, débit +10 à +16 %, global pas plus de −3 dB.
+  PSNR texte +8,84 dB (K, corpus v2), débit ~0 %, global pas plus de −3 dB.
 - `clear_roi` à chaque Take : ancienne carte ne survit pas (PSNR fond après Take
   identique au sans-hint ±0,2 dB).
 - Carte par défaut (`PULSAR_SCENE_HINTS_DEFAULT_MAP=1`) : à tester séparément ; noter si
@@ -184,7 +228,7 @@ sauf re-mesure explicite du même Tag) et ses logs bruts dans `logs\`.
 - Preuve A/B fond seul (x264 ET NVENC H.264, 2500k CBR, 60 s, 2 Takes min) : débit en
   baisse attendue, PSNR texte en légère baisse (−2,6 dB en CRF sur corpus compteur —
   sur vraie scène, noter si visible ou négligeable). **Ne pas vendre la variante Prism
-  comme le gain +3,7 dB : ce gain exige l'émetteur Solar.**
+  comme le gain +8,84 dB : ce gain exige l'émetteur Solar.**
 - Respawn Pulsar (nouveau `runtimeInstanceId`) : nouveau `GetVideoSettings`, puis
   `SetSceneHints` accepté.
 - Rollback : retirer `PRISM_SCENE_HINTS_EMIT` + respawn Prism → comportement main bit-identique.
@@ -206,9 +250,9 @@ sauf re-mesure explicite du même Tag) et ses logs bruts dans `logs\`.
 ## À rapporter (noms exacts, sous `C:\bench\pulsar\`)
 
 - `logs\prerequis.txt`, `logs\preuve_av1_absent.txt`, `logs\verdicts.json`
-- `out\*.mkv` : A_stock, B_take_cbr, H_take_vbv4k, I_take_vbv5k (si fait),
-  J_take_vbv4k_medium, L_roi_text, K_roi_combined, NVENC_h264_p5_ll,
-  NVENC_h264_p7_ll, NVENC_h264_p7_hq, NVENC_hevc_p7_ll, NVENC_h264_p7_ll_6M (si fait)
+- `out\*.mkv` : A_stock, B_take_cbr, M_gop10_sc40, L_roi_text, K_roi_combined,
+  NVENC_h264_p5_ll, NVENC_h264_p7_ll, NVENC_h264_p7_hq, NVENC_hevc_p7_ll,
+  NVENC_h264_p7_ll_6M (si fait)
 - `metrics\psnr_<Tag>_full.log`, `psnr_<Tag>_text.log`, `ssim_<Tag>.log`,
   `keyframes_<Tag>.txt`, `vmaf_<Tag>.json` (si VMAF dispo)
 - `results_pc_windows.json` (+ mention explicite « VMAF présent/absent »)

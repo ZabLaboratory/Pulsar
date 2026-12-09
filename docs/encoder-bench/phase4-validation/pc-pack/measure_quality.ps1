@@ -1,19 +1,25 @@
-# measure_quality.ps1 — Mesures qualité d'un encode du bench Pulsar (phase 1).
-# Même méthode que bench_phase1.py (VM Linux) : PSNR PAR FRAME via stats file
-# (moyenne arithmétique + moyenne des 10 frames après chaque Take), PSNR bande
-# texte (crop 1160:180:60:470 du banc synthétique), SSIM (All), keyframes via
-# ffprobe, débit depuis la taille du fichier, VMAF optionnel (libvmaf + modèle).
-# Agrège les résultats dans results_pc_windows.json (même schéma que
-# results_phase1.json). À lancer depuis C:\bench\pulsar.
+# measure_quality.ps1 — Mesures qualité d'un encode du bench Pulsar.
+# Méthode : PSNR PAR FRAME via stats file (moyenne arithmétique + moyenne des
+# 10 frames après chaque Take), PSNR bande texte (crop du panneau Vision réel),
+# SSIM (All), keyframes via ffprobe, débit depuis la taille du fichier, VMAF
+# optionnel (libvmaf + modèle). Agrège les résultats dans
+# results_pc_windows.json (même schéma que results_phase5.json).
+# À lancer depuis C:\bench\pulsar.
+# Corpus : v2, 30 s, 1280x720 @30 fps, 900 frames, Takes frames 300 et 600
+# (Phase 5, bench_phase5.py — la source 10 s / Takes 75/150/225 est retirée).
 # Usage :
-#   .\measure_quality.ps1 -Ref .\source_lossless.mkv -Enc out\H_take_vbv4k.mkv -Tag H -EncodeFps 39.1
-#   .\measure_quality.ps1 -Ref .\source_lossless.mkv -Enc out\H_take_vbv4k.mkv -Tag H -VmafModel "C:\bench\pulsar\models\vmaf_v0.6.1.json"
+#   .\measure_quality.ps1 -Ref .\corpus_lossless.mkv -Enc out\K_roi_combined.mkv -Tag K -EncodeFps 19.9
+#   .\measure_quality.ps1 -Ref .\corpus_lossless.mkv -Enc out\B_take_cbr.mkv -Tag B -VmafModel "C:\bench\pulsar\models\vmaf_v0.6.1.json"
 # Prérequis : ffmpeg + ffprobe dans le PATH (build full pour VMAF, voir §5.1
-# de PC-WINDOWS-CHECKLIST.md). Takes du banc synthétique : frames 75/150/225.
+# de PC-WINDOWS-CHECKLIST.md).
 # NOTE : script écrit et relu sur VM Linux sans PowerShell — non exécuté sous
-# Windows ici. Avant le batch, le lancer une fois sur une variante (A) et
-# vérifier que results_pc_windows.json et metrics\ se remplissent ; en cas
-# d'erreur, le signaler tel quel au coordinateur, ne pas bricoler en aveugle.
+# Windows ici. Phase 6 : syntaxe vérifiée avec le parseur PowerShell 7.4.6
+# (Linux, sans exécution) + relecture ligne par ligne ; option VMAF corrigée
+# `model_path=` -> `model=path=` (ffmpeg 7.0.2 rejetait `model_path=`,
+# `Option not found`, prouvé phase 5). Avant le batch, le lancer une fois sur
+# une variante (A) et vérifier que results_pc_windows.json et metrics\ se
+# remplissent ; en cas d'erreur, le signaler tel quel au coordinateur, ne pas
+# bricoler en aveugle.
 
 #Requires -Version 5.1
 param(
@@ -26,8 +32,8 @@ param(
     [string]$ResultsJson = "results_pc_windows.json"
 )
 $ErrorActionPreference = "Stop"
-$Takes = @(75, 150, 225)
-$TextCrop = "crop=1160:180:60:470"
+$Takes = @(300, 600)
+$TextCrop = "crop=750:125:60:255"
 
 if (-not (Test-Path $Ref)) { throw "Référence introuvable : $Ref" }
 if (-not (Test-Path $Enc)) { throw "Encodé introuvable : $Enc" }
@@ -66,7 +72,7 @@ function Get-Keyframes {
     return $kf
 }
 
-# Débit : taille x 8 / durée (durée lue par ffprobe, 10 s attendus).
+# Débit : taille x 8 / durée (durée lue par ffprobe, 30 s attendus).
 $probeJson = ffprobe -v error -select_streams v:0 -show_entries format=duration -of json $Enc | ConvertFrom-Json
 $duration = [double]$probeJson.format.duration
 $sizeBytes = (Get-Item $Enc).Length
@@ -87,13 +93,15 @@ foreach ($line in (Get-Content $ssimLog)) {
 
 # VMAF optionnel : modèle .json (libvmaf >= 2.0). Chemin Windows échappé pour
 # le graphe de filtres (C:\ -> C\:/, antislashs -> slashs).
+# Option `model=path=...` (phase 6) : `model_path=` est rejeté par ffmpeg 7.0.2
+# (`Option not found`, prouvé phase 5 sur le même build).
 $vmafMean = $null; $vmafMin = $null
 if ($VmafModel -ne "") {
     if (-not (Test-Path $VmafModel)) { throw "Modèle VMAF introuvable : $VmafModel" }
     $modelEsc = $VmafModel.Replace('\', '/').Replace(':', '\:')
     $vmafLog = Join-Path $OutDir "vmaf_$Tag.json"
     $vmafLogEsc = $vmafLog.Replace('\', '/')
-    $lavfi = "libvmaf=model_path='$modelEsc':log_fmt=json:log_path=$vmafLogEsc:psnr=1:ssim=1"
+    $lavfi = "libvmaf=model=path='$modelEsc':log_fmt=json:log_path=$vmafLogEsc:psnr=1:ssim=1"
     ffmpeg -y -i $Ref -i $Enc -lavfi $lavfi -f null - 2> (Join-Path $OutDir "vmaf_${Tag}.stderr.log")
     if (Test-Path $vmafLog) {
         $vmafJson = Get-Content $vmafLog -Raw | ConvertFrom-Json

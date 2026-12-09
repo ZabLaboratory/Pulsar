@@ -1,5 +1,9 @@
 # run-pc-validation.ps1 — Point d'entrée unique du pack validation Windows
-# Pulsar objectif 2, Phase 4. PC : Desktop-6DJBJGG, RTX 3070.
+# Pulsar objectif 2, Phase 4, pack corrigé Phase 6 (2026-12-09).
+# PC : Desktop-6DJBJGG, RTX 3070.
+# Corpus : v2, 30 s, 1280x720 @30 fps, 900 frames, Takes frames 300 et 600
+# (Phase 5). Source attendue : corpus_lossless.mkv (402 Mo, sha256 ci-dessous)
+# — la source 10 s / Takes 75/150/225 est retirée du pack.
 # À lancer depuis C:\bench\pulsar (dossier court, sans espace), PowerShell 5.1+.
 # Usage :
 #   .\run-pc-validation.ps1 -Phase Prereqs
@@ -32,7 +36,8 @@ $ErrorActionPreference = "Stop"
 
 $PackRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
 Set-Location $PackRoot
-$Src = Join-Path $PackRoot "source_lossless.mkv"
+$Src = Join-Path $PackRoot "corpus_lossless.mkv"
+$CorpusSha256 = "c6d510010f3b3c5af71649f91463c29197ea0417c620ab89cb95932e015af7df"
 $OutDir = Join-Path $PackRoot "out"
 $MetricsDir = Join-Path $PackRoot "metrics"
 $LogsDir = Join-Path $PackRoot "logs"
@@ -150,14 +155,23 @@ function Invoke-Prereqs {
         Write-Log "libvmaf ABSENT — installer le build full Gyan (winget install --id Gyan.FFmpeg -e), puis relancer cette phase. En attendant : VMAF = ABSENT, qualité = PSNR/SSIM seulement." "WARN"
         Set-Verdict "prereqs.vmaf" "ABSENT" "Build ffmpeg sans libvmaf — PSNR/SSIM seulement"
     }
-    if (-not (Test-Path $Src)) { throw "Source introuvable : $Src" }
+    if (-not (Test-Path $Src)) { throw "Source introuvable : $Src — voir README § Source (corpus v2 30 s à transférer ou régénérer, la source 10 s est retirée)." }
     $probe = ffprobe -v error -select_streams v:0 -show_entries stream=width,height,r_frame_rate,nb_frames -show_entries format=duration,size -of default=noprint_wrappers=1 $Src
     $probe | Tee-Object -FilePath $pre -Append
-    if ($probe -notmatch "width=1280" -or $probe -notmatch "height=720" -or $probe -notmatch "nb_frames=300") {
-        throw "Source non conforme (attendu 1280x720, 300 frames). STOP, mauvaise source."
+    if ($probe -notmatch "width=1280" -or $probe -notmatch "height=720" -or $probe -notmatch "nb_frames=900") {
+        throw "Source non conforme (attendu 1280x720, 900 frames, 30 s, Takes 300/600). STOP, mauvaise source."
+    }
+    $hash = (Get-FileHash -Algorithm SHA256 -Path $Src).Hash.ToLower()
+    if ($hash -eq $CorpusSha256) {
+        Write-Log "Corpus v2 vérifié (sha256 OK)."
+        "sha256 corpus : OK ($hash)" | Tee-Object -FilePath $pre -Append
+    }
+    else {
+        Write-Log "ATTENTION : sha256 du corpus différent de la référence phase 5 ($hash). Corpus régénéré ou transféré autrement ? Contenu vérifié par nb_frames/durée ci-dessus ; noter l'écart dans RESULTS-PC-2026-12-09.md et prévenir le coordinateur." "WARN"
+        "sha256 corpus : DIFFÉRENT ($hash), attendu $CorpusSha256" | Tee-Object -FilePath $pre -Append
     }
     Write-Log "Prérequis OK. Consigné dans logs\prerequis.txt"
-    Set-Verdict "prereqs" "GO" "RTX 3070, ffmpeg full, source 1280x720/300f conforme"
+    Set-Verdict "prereqs" "GO" "RTX 3070, ffmpeg full, source v2 1280x720/900f/30s conforme"
 }
 
 # ---------------------------------------------------------------- Phase 1
@@ -182,26 +196,29 @@ function Invoke-Av1Proof {
 
 # ---------------------------------------------------------------- Phase 2
 function Invoke-Matrix {
-    Write-Log "=== Phase 2 — Matrice ffmpeg (2500k CBR, même source, mêmes métriques) ==="
+    Write-Log "=== Phase 2 — Matrice ffmpeg (2500k CBR, corpus v2 30 s, mêmes métriques) ==="
+    # Réf. phase 5 corpus v2 (Linux, VM sans GPU — comparer le SENS, pas les
+    # chiffres absolus) : A 2537,2 kbps / VMAF 96,85 ; B 2515,8 / 96,55,
+    # keyframes 0,300,600 ; M = B ; K texte 43,51 dB (+8,84 vs B), 2513,3 kbps,
+    # VMAF 97,43 (meilleure) ; L texte 38,98 dB (+4,31 vs B), 2516,6 kbps,
+    # VMAF 97,23. H (réserve VBV 4000k) et J (medium) RETIRÉS phase 6 :
+    # aucun effet sur corpus réel (H ≈ B, −0,04 dB après Take) et gain
+    # medium évaporé (13,8 ips sur la VM).
     $common = @("-y", "-i", $Src)
     $x264base = @("-c:v", "libx264", "-preset", "veryfast", "-tune", "zerolatency",
                   "-b:v", "2500k", "-maxrate", "2500k", "-bufsize", "2500k",
                   "-profile:v", "high", "-pix_fmt", "yuv420p", "-an")
-    $takeKeys = @("-g", "300", "-sc_threshold", "0", "-force_key_frames", "expr:eq(n,75)+eq(n,150)+eq(n,225)", "-forced-idr", "1")
+    $takeKeys = @("-g", "300", "-sc_threshold", "0", "-force_key_frames", "expr:eq(n,300)+eq(n,600)", "-forced-idr", "1")
     Invoke-Encode -Tag "A" -OutFile "A_stock.mkv" -FfmpegArgs ($common + $x264base + @("-g", "60", "-sc_threshold", "40")) `
-        -Criterion "Référence = Pulsar actuel. Keyframes attendues 0,60,120,180,240."
+        -Criterion "Référence = Pulsar actuel. Keyframes attendues 0,60,120,...,840 (toutes les 60). Réf. v2 : 2537,2 kbps, VMAF 96,85."
     Invoke-Encode -Tag "B" -OutFile "B_take_cbr.mkv" -FfmpegArgs ($common + $x264base + $takeKeys) `
-        -Criterion "Keyframes EXACTEMENT 0,75,150,225 sinon NO-GO."
-    Invoke-Encode -Tag "H" -OutFile "H_take_vbv4k.mkv" -FfmpegArgs ($common + @("-c:v", "libx264", "-preset", "veryfast", "-tune", "zerolatency", "-b:v", "2500k", "-maxrate", "4000k", "-bufsize", "4000k", "-profile:v", "high", "-pix_fmt", "yuv420p", "-an") + $takeKeys) `
-        -Criterion "GO si PSNR après-Take >= B +1 dB sur >= 2 Takes ET débit <= B +10 %."
-    Invoke-Encode -Tag "I" -OutFile "I_take_vbv5k.mkv" -FfmpegArgs ($common + @("-c:v", "libx264", "-preset", "veryfast", "-tune", "zerolatency", "-b:v", "2500k", "-maxrate", "5000k", "-bufsize", "5000k", "-profile:v", "high", "-pix_fmt", "yuv420p", "-an") + $takeKeys) -Optional $true `
-        -Criterion "Si I ~= H (+-0,2 dB) -> 4000k suffit, I abandonné."
-    Invoke-Encode -Tag "J" -OutFile "J_take_vbv4k_medium.mkv" -FfmpegArgs ($common + @("-c:v", "libx264", "-preset", "medium", "-tune", "zerolatency", "-b:v", "2500k", "-maxrate", "4000k", "-bufsize", "4000k", "-profile:v", "high", "-pix_fmt", "yuv420p", "-an") + $takeKeys) `
-        -Criterion "GO live si ips >= 60 ET PSNR texte >= B +1 dB ET débit <= B. Sinon record/VOD seulement."
-    Invoke-Encode -Tag "L" -OutFile "L_roi_text.mkv" -FfmpegArgs ($common + @("-vf", "addroi=x=60:y=470:w=1160:h=180:qoffset=-0.1") + $x264base + $takeKeys) `
-        -Criterion "ROI texte seule (addroi). Gain texte attendu, +15,7 % bits vs B (redistribution)."
-    Invoke-Encode -Tag "K" -OutFile "K_roi_combined.mkv" -FfmpegArgs ($common + @("-vf", "addroi=x=60:y=470:w=1160:h=180:qoffset=-0.1,addroi=x=0:y=0:w=1280:h=720:qoffset=0.1") + $x264base + $takeKeys) `
-        -Criterion "GO si K texte >= L texte +0,5 dB avec global >= L global -3 dB (les deux ROI honorées)."
+        -Criterion "Keyframes EXACTEMENT 0,300,600 sinon NO-GO. Réf. v2 : 2515,8 kbps, VMAF 96,55."
+    Invoke-Encode -Tag "M" -OutFile "M_gop10_sc40.mkv" -FfmpegArgs ($common + $x264base + @("-g", "300", "-sc_threshold", "40")) `
+        -Criterion "GOP 10 s + scenecut 40, sans IDR forcée. Attendu M = B (mêmes débit/PSNR/VMAF à 2 décimales, keyframes 0,300,600) : le scenecut met les IDR aux Takes sur coupes franches. Si M != B, investiguer, ne pas moyenner."
+    Invoke-Encode -Tag "L" -OutFile "L_roi_text.mkv" -FfmpegArgs ($common + @("-vf", "addroi=x=60:y=255:w=750:h=125:qoffset=-0.1") + $x264base + $takeKeys) `
+        -Criterion "ROI texte seule (addroi, panneau Vision réel 750x125). Attendu v2 : texte 38,98 dB (+4,31 vs B), débit 2516,6 kbps (+0,03 %), VMAF 97,23."
+    Invoke-Encode -Tag "K" -OutFile "K_roi_combined.mkv" -FfmpegArgs ($common + @("-vf", "addroi=x=60:y=255:w=750:h=125:qoffset=-0.1,addroi=x=0:y=0:w=1280:h=720:qoffset=0.1") + $x264base + $takeKeys) `
+        -Criterion "ROI combinée texte + fond. Attendu v2 : texte 43,51 dB (+8,84 vs B), débit 2513,3 kbps (-0,1 %), VMAF 97,43 (meilleure). Réserve : VMAF min 90,82 (fond affamé) — surveiller. GO si K texte >= L texte +0,5 dB avec global >= L global -3 dB (les deux ROI honorées)."
     $nvencBase = @("-c:v", "h264_nvenc", "-rc", "cbr", "-b:v", "2500k", "-maxrate", "2500k", "-bufsize", "2500k",
                    "-g", "300", "-bf", "0", "-profile:v", "high", "-pix_fmt", "yuv420p", "-an")
     Invoke-Encode -Tag "NVENC_h264_p5_ll" -OutFile "NVENC_h264_p5_ll.mkv" -FfmpegArgs ($common + $nvencBase + @("-preset", "p5", "-tune", "ll")) `
@@ -214,7 +231,7 @@ function Invoke-Matrix {
         -Criterion "Référence qualité HEVC, PAS Twitch (H.264 exigé)."
     Invoke-Encode -Tag "NVENC_h264_p7_ll_6M" -OutFile "NVENC_h264_p7_ll_6M.mkv" -FfmpegArgs ($common + @("-c:v", "h264_nvenc", "-preset", "p7", "-tune", "ll", "-rc", "cbr", "-b:v", "6000k", "-maxrate", "6000k", "-bufsize", "6000k", "-g", "300", "-bf", "0", "-profile:v", "high", "-pix_fmt", "yuv420p", "-an")) -Optional $true `
         -Criterion "Diagnostic débit seulement (si NVENC 2500k nettement sous x264)."
-    Write-Log "Matrice terminée. Agrégat : results_pc_windows.json. Comparer au §5.2 de la check-list (réf. Linux) — SENS, pas chiffres absolus."
+    Write-Log "Matrice terminée. Agrégat : results_pc_windows.json. Comparer au README § Critères (réf. phase 5 corpus v2) — SENS, pas chiffres absolus."
     Set-Verdict "matrix" "FAIT" "Voir results_pc_windows.json + metrics\ — appliquer les critères du README § Critères"
 }
 
@@ -262,10 +279,13 @@ function Invoke-Builds {
         Write-Log "Worktree $($b.Dir) OK, tête $head."
     }
 
-    # 3.2 Patch 62 — application fork (fichier 0065, PAS 0062) + hook stub.
+    # 3.2 Patch 62 — application fork (fichier 0065 v2, PAS 0062) + hook stub.
     # Les patches sont dans la branche, sous docs/encoder-bench/phase3/patch62/.
     # Le fork est celui du checkout Pulsar (pin bd73b922, docs/LIBOBS-CHANGES.md).
     # build-win.ps1 applique les patches par `git am` en ordre lexical.
+    # V2 (phase 5) : 0065 définit OBS_ENCODER_REQUEST_KEYFRAME dans libobs/obs.h —
+    # le stub compile contre libobs stock dans tous les modes (warning au boot
+    # si mode=patch62 sans fork reconstruit).
     $patch62Dir = Join-Path $buildsRoot "patch62\docs\encoder-bench\phase3\patch62"
     $forkPatch = Join-Path $patch62Dir "0065-feat-libobs-encoder-request-keyframe.patch"
     $hookPatch = Join-Path $patch62Dir "stub-take-hook.patch"
@@ -274,7 +294,7 @@ function Invoke-Builds {
     Write-Log "Patches 62 présents. À appliquer DANS LE FORK (obs-studio, pin bd73b922) :"
     Write-Log "  1) Copier $forkPatch dans <fork>\patches\ (nom 0065 libre, après 0064)."
     Write-Log "  2) Coller l'entrée LIBOBS-CHANGES-0065-entry.md (compteurs 61->62)."
-    Write-Log "  3) Appliquer stub-take-hook.patch au stub Pulsar (même moment que le patch fork — le hook seul ne compile pas sans la libobs patchée)."
+    Write-Log "  3) Appliquer stub-take-hook.patch au stub Pulsar (le hook seul ne compile pas sans la libobs patchée en v1 ; en v2 le stub compile contre stock, avec warning si mode=patch62)."
     Write-Log "  4) Lancer build-win.ps1 (éventuellement -RefreshPatches) depuis le checkout patch62."
     Write-Log "  5) Vérifier : 0 erreur, NV_ENC_PIC_FLAG_FORCEIDR résout dans le SDK NVENC vendu, `git am` rejoue les 62 patches sans conflit."
     Write-Log "  Si le build échoue sur NV_ENC_PIC_FLAG_FORCEIDR : STOP, copier l'erreur exacte, prévenir le coordinateur — pas de contournement dans le patch."
@@ -330,7 +350,7 @@ function Invoke-Gop10 {
     }
     Write-Log "À VÉRIFIER dans le log du spawn : ligne x264 'keyint: 600' (@60 ips). Si 'keyint: 120' -> env non pris -> NO-GO."
     Write-Log "Ensuite : vraie scène, 2 Takes min + 1 Take à coupe massive ; enregistrer un extrait ; keyframes via probe_keyframes.ps1."
-    Write-Log "Attendu : keyframes [0] seul sur contenu Vision-like (scenecut muet = RÉSULTAT, pas échec) ; IDR sur coupe massive = OUI."
+    Write-Log "Attendu (M = B, prouvé phase 5 corpus v2) : IDR aux Takes sur coupes franches ; keyframes [0] seul seulement sur contenu quasi statique sans coupe détectée (scenecut muet = RÉSULTAT, pas échec) ; IDR sur coupe massive = OUI."
     Write-Log "Preuve correctif repli : spawn famille GPU indisponible + KEYINT_SEC=10 -> log 'x264 fallback: keyint_sec=10' ET 'keyint: 600' (au lieu de 120 sans correctif)."
     Write-Log "Ingest Twitch sous GOP 10 s >= 10 min : 0 warning / 0 drop, sinon NO-GO live (rester GOP 2 s)."
     Write-Log "Rollback : retirer PULSAR_VIDEO_KEYINT_SEC (ou remettre 2) + respawn ; vérifier 'keyint: 120'."
@@ -349,7 +369,7 @@ function Invoke-IdrReconfigure {
     }
     Write-Log "À VÉRIFIER au boot : log '[pulsar-take-idr] reconfigure detour ARMED (family=nvenc rate_control=CBR ...)'."
     Write-Log "Puis : 100 Takes (sonde #253) ; extrait record ; .\probe_keyframes.ps1 -Video <extrait> -TakesCsv <takes_reconfigure.csv> -Tag reconfigure"
-    Write-Log "Critères 1-10 (README § Voie 3) : 100 Takes keyframes ±1 ; 0 frame perdue ; reconfigure < 5 ms ; PSNR après-Take >= H ; Takes rapprochés 2 s ; CQP no-op (log 'skipped (CQP)') ; x264 no-op (log 'skipped (encoder is not NVENC)') ; p95 <= 78 ms."
+    Write-Log "Critères 1-10 (README § Voie 3) : 100 Takes keyframes ±1 ; 0 frame perdue ; reconfigure < 5 ms ; PSNR après-Take >= B ; Takes rapprochés 2 s ; CQP no-op (log 'skipped (CQP)') ; x264 no-op (log 'skipped (encoder is not NVENC)') ; p95 <= 78 ms."
     Write-Log "SI UN SEUL CRITÈRE ÉCHOUE : détour ABANDONNÉ, retour voie 0. Rollback : retirer PULSAR_TAKE_IDR_RECONFIGURE + respawn."
     Set-Verdict "idr_reconfigure" "EN COURS" "Spawn ouvert — 10 critères à compléter après mesure"
 }
@@ -378,7 +398,7 @@ function Invoke-IdrPatch62 {
 function Invoke-RoiSolar {
     Write-Log "=== Phase 7a — ROI Solar (voie principale, UN SEUL émetteur actif) ==="
     if ($SolarRepo -eq "" -or $PulsarExe -eq "") {
-        throw "Passer -SolarRepo <chemin checkout Solar, branche f0b93b9d> et -PulsarExe <chemin pulsar.exe (build roi-solar, branche ad18b4b7)>."
+        throw "Passer -SolarRepo <chemin checkout Solar, branche 6cc11ca0> et -PulsarExe <chemin pulsar.exe (build roi-solar, branche ad18b4b7)>."
     }
     Write-Log "1) Dans le repo Solar : npm test + npm run typecheck + npm run lint (verts exigés). Câblage émetteur selon SOLAR-EMITTER-INTERFACE.md §4 (touche des fichiers Solar existants — toolchain Solar)."
     Write-Log "2) Spawn Pulsar roi-solar (x264, puis NVENC H.264 p7 KEYINT_SEC=10), vraie scène, 2 Takes min."
@@ -389,7 +409,7 @@ function Invoke-RoiSolar {
     Write-Log "3) Round-trip : CallVendorRequest pulsar:SetSceneHints nominal -> attendu accepted=true, applied_regions=2, log '[pulsar-scene-hints] applied=2/2', snapshot valid=true."
     Write-Log "4) Rejets 2a-2k (PC-WINDOWS-CHECKLIST-ROI.md) : accepted=false, applied_regions=0, encodeur inchangé, puis renvoi nominal accepté."
     Write-Log "5) TTL 500 ms : hint puis 600 ms sans envoi, Take -> expired=1, rien appliqué."
-    Write-Log "6) Preuve A/B vraie scène (x264 ET NVENC, 30 s min) : attendu PSNR texte +3 à +5 dB, débit +10 à +16 %, global >= -3 dB."
+    Write-Log "6) Preuve A/B vraie scène (x264 ET NVENC, 30 s min) : attendu PSNR texte +8,84 dB (K, corpus v2), débit ~0 %, global >= -3 dB."
     Write-Log "7) clear_roi à chaque Take : ancienne carte ne survit pas. Carte par défaut (PULSAR_SCENE_HINTS_DEFAULT_MAP=1) : tester séparément."
     Write-Log "8) ARRÊTER l'émetteur Solar avant la phase ROI Prism (un seul émetteur actif en v1)."
     Set-Verdict "roi_solar" "EN COURS" "Spawn ouvert — round-trip + A/B à compléter ; arrêter l'émetteur avant RoiPrism"
@@ -398,7 +418,7 @@ function Invoke-RoiSolar {
 function Invoke-RoiPrism {
     Write-Log "=== Phase 7b — ROI Prism (filet, fond seul) ==="
     if ($PrismRepo -eq "" -or $PulsarExe -eq "") {
-        throw "Passer -PrismRepo <chemin checkout Prism, branche 3ed6d9aa> et -PulsarExe <chemin pulsar.exe (build roi-prism, branche dc6483d7)>."
+        throw "Passer -PrismRepo <chemin checkout Prism, branche 5b5d9e40> et -PulsarExe <chemin pulsar.exe (build roi-prism, branche dc6483d7)>."
     }
     Write-Log "VÉRIFIER D'ABORD : émetteur Solar ARRÊTÉ (un seul émetteur actif en v1)."
     Write-Log "1) Dans le repo Prism : npm run typecheck + vitest run src/main/runtime/pulsar/_test/pulsar-scene-hints.test.ts (verts exigés)."
@@ -408,7 +428,7 @@ function Invoke-RoiPrism {
         PULSAR_VIDEO_RATE_CONTROL = "CBR"; PULSAR_VIDEO_BITRATE = "6000"; PULSAR_VIDEO_KEYINT_SEC = "10"
     }
     Write-Log "3) Gate on (relancer Prism avec PRISM_SCENE_HINTS_EMIT=1), 1 Take : journal 'Hints de scène émis', accepted=true, appliedRegions=1, frameId = TakeCommitted ; log Pulsar applied=1/1 ; snapshot valid=true ; un seul GetVideoSettings par runtime."
-    Write-Log "4) Preuve A/B fond seul (x264 ET NVENC H.264, 2500k CBR, 60 s, 2 Takes min) : débit en baisse attendue, PSNR texte en légère baisse (réf. -2,6 dB CRF corpus compteur — noter si visible sur vraie scène). NE PAS vendre comme le gain +3,7 dB (exige Solar)."
+    Write-Log "4) Preuve A/B fond seul (x264 ET NVENC H.264, 2500k CBR, 60 s, 2 Takes min) : débit en baisse attendue, PSNR texte en légère baisse (réf. -2,6 dB CRF corpus compteur — noter si visible sur vraie scène). NE PAS vendre comme le gain +8,84 dB (K, exige Solar)."
     Write-Log "5) Respawn Pulsar (nouveau runtimeInstanceId) : nouveau GetVideoSettings, puis SetSceneHints accepté."
     Write-Log "Rollback : retirer PRISM_SCENE_HINTS_EMIT + respawn Prism -> comportement main bit-identique."
     Set-Verdict "roi_prism" "EN COURS" "Spawn gate-off ouvert — gate on + A/B à compléter"
@@ -436,7 +456,7 @@ function Invoke-Report {
     $v = Get-Verdicts
     $report = Join-Path $PackRoot "RESULTS-PC-2026-12-09.md"
     $lines = @()
-    $lines += "# Résultats PC Windows — Pulsar objectif 2, Phase 4 (2026-12-09)"
+    $lines += "# Résultats PC Windows — Pulsar objectif 2, Phase 4 (2026-12-09, pack corrigé phase 6)"
     $lines += ""
     $vmafState = "absent"
     if (Test-Path $VmafModel) { $vmafState = "présent" }
@@ -456,7 +476,7 @@ function Invoke-Report {
             $m = $prop.Value
             $after = ""
             if ($null -ne $m.psnr_after_take) {
-                $after = "après-Take $($m.psnr_after_take."75") / $($m.psnr_after_take."150") / $($m.psnr_after_take."225")"
+                $after = "après-Take $($m.psnr_after_take."300") / $($m.psnr_after_take."600")"
             }
             $vmafPart = ""
             if ($null -ne $m.vmaf_mean) { $vmafPart = ", VMAF $($m.vmaf_mean)" }
