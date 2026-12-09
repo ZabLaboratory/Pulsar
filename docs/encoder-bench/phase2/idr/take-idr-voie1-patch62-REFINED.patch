@@ -1,0 +1,382 @@
+================================================================================
+REFINED DRAFT — NON APPLIQUÉ, NON COMPILÉ, NON TESTÉ
+Pulsar — patch libobs n° 62 : obs_encoder_request_keyframe() + câblage
+x264 / NVENC + hook Take (objectif 2, chantier 3/4, voie 1)
+Date : 2026-12-09. Décision de Mathias requise avant toute application.
+Remplace et corrige take-idr-roi-hook-DRAFT.patch (phase 1) pour la partie IDR.
+La partie ROI du DRAFT phase 1 reste dans son fichier (chantier ROI séparé).
+
+CORRECTIONS APPORTÉES AU DRAFT PHASE 1 (les 5 points) :
+  [C1] Le DRAFT déclarait l'API dans obs.h sans aucune implémentation
+       (points (a)-(c) manquants : "NE PAS APPLIQUER TEL QUEL"). Ce fichier
+       fournit l'implémentation complète : libobs (dispatch) + x264 + NVENC.
+  [C2] BUG DE PORTÉE — BLOQUANT : le DRAFT écrivait `if (videoEncoder_)`
+       dans PulsarFrontendAPI::OnDualLaneCutCommitted (stub :5914, site
+       :6022). Or `videoEncoder_` est un membre de PulsarRuntimeTelemetry
+       (stub :2770, instance globale g_runtimeTelemetry :2836), PAS de
+       PulsarFrontendAPI (classe déclarée stub :2927). Tel quel, le DRAFT
+       ne compile pas (identificateur inconnu). Ce patch ajoute un membre
+       non-possédant `videoEncoder_` à PulsarFrontendAPI (hunk 6a), posé
+       au setup (:6390) et effacé au teardown avant release (:7154).
+       La télémétrie ne peut pas servir de relais : elle ne retient
+       l'encodeur que si le traçage PULSAR_TRACE_* est activé (retour
+       anticipé stub :787, videoEncoder_ reste nullptr sinon).
+  [C3] Le DRAFT disait "retourne false si le cap est absent" : il n'y a
+       PAS de cap à créer. Le support se détecte par la présence du
+       callback optionnel `request_keyframe` dans obs_encoder_info
+       (NULL = non supporté, l'API retourne false). Pas de nouveau bit
+       OBS_ENCODER_CAP_* : un de moins à maintenir au rebase.
+  [C4] Design : le drapeau vit DANS chaque plugin d'encodeur (champ de
+       struct obs_x264 / struct nvenc_data), pas dans struct obs_encoder.
+       libobs ne connaît pas les internals des encodeurs ; il dispatche
+       seulement. Le drapeau est écrit sur le thread du Take (appel
+       OnDualLaneCutCommitted) et lu sur le thread d'encodeur : il est
+       `volatile bool` manipulé par os_atomic_* (idiome déjà utilisé pour
+       `encoder->active`, libobs/obs-encoder.c:22).
+  [C5] Séparation IDR / ROI : ce patch ne touche plus à la ROI. La ROI
+       (clear + re-pose au Take) reste dans le DRAFT phase 1, chantier
+       ROI. Mélanger les deux aurait lié le sort du patch 62 à la ROI QSV
+       (cap absent, obs-qsv11.c:1299).
+
+VÉRIFIÉ LE 2026-12-09 (branche par défaut GitHub, pas le pin bd73b922) :
+  - obs.h:2424-2433 : API ROI exportée (contexte de la hunk 2).
+  - libobs/obs-encoder.h amont 32.2.2 lu intégralement (669 lignes) :
+    AUCUN callback request_keyframe dans obs_encoder_info — le patch 62
+    n'est PAS un backport amont, c'est une API nouvelle propre à Pulsar.
+    (Historique : un callback request_keyframe a existé en 2014, commit
+    ff1afac5, puis a été retiré d'OBS. Il n'y a rien à réactiver, il faut
+    le recréer.) La fin de struct (get_priming_samples) est à :359 dans
+    le obs-encoder.h du FORK (374 lignes, vérifié par grep) contre
+    :638-640 en amont 32.2.2 : la hunk 1 utilise les lignes du fork.
+    À RE-VÉRIFIER sur le pin bd73b922 avant application.
+  - libobs/obs-encoder.c:541-565 obs_encoder_update (déferré si actif),
+    :1406-1409 do_encode consomme reconfigure_requested (précédent du
+    mécanisme "drapeau consommé au prochain encode"), :1983-2063 API ROI
+    (précédent de validation + mutex), :22 os_atomic pour active.
+  - plugins/obs-x264/obs-x264.c:698-700 init_pic_data, :780-795
+    obs_x264_encode (init_pic_data puis add_roi puis x264_encoder_encode),
+    :695 packet->keyframe = pic_out->b_keyframe, :850-864 info/caps.
+  - plugins/obs-nvenc/nvenc.c:92-118 nvenc_update (forceIDR=1 :110,
+    resetEncoder=1 :109, reconfigure seulement), :1279-1320
+    nvenc_encode_base (NV_ENC_PIC_PARAMS, encodePicFlags EOS :1031),
+    :1406-1503 six infos (.update = nvenc_update).
+  - plugins/obs-qsv11/obs-qsv11.c : AUCUN chemin de forçage IDR
+    (0 occurrence ForceKey/InsertIdr) — QSV non couvert par ce patch v1,
+    l'API retournera false sur QSV (dégradation gracieuse, GOP + scenecut).
+  - Stub : OnDualLaneCutCommitted :5914, site du hook :6022-6031,
+    création encodeur :6357, attache 3 sorties :6380-6388,
+    release teardown :7154-7156, classe PulsarFrontendAPI :2927.
+
+CE QUI RESTE À FAIRE APRÈS DÉCISION (ordre) :
+  (1) Re-vérifier chaque numéro de ligne sur le pin bd73b922 (les lignes
+      ci-dessus sont celles de la branche par défaut ; cf. caveat phase 1).
+  (2) Localiser le bloc de membres de PulsarFrontendAPI (:2927-~3360) et
+      le site exact de pose/effacement du membre (setup :6390, teardown
+      :7154) — les hunks 6a-6c donnent les ancres, pas des offsets exacts.
+  (3) Appliquer comme patch 0062-* dans patches/ (build-win.ps1 trie
+      lexicalement ; préfixe 0062-), régénérer l'empreinte de patch.
+  (4) Compiler le fork complet sur Windows (jamais sur cette VM Linux),
+      compiler le stub contre la libobs patchée, tests de validation
+      (voir rapport chantier 3, § test voie 1).
+  (5) Vérifier l'ABI : le callback est AJOUTÉ EN FIN de struct
+      obs_encoder_info (après get_priming_samples), jamais inséré au
+      milieu — précédent documenté dans docs/LIBOBS-CHANGES.md
+      ("new optional encoder callback appended to the size-based
+      registration structure"). Les modules compilés contre des headers
+      stock enregistrent une struct plus courte ; vérifier que
+      obs_register_encoder_s ne lit pas au-delà de la taille déclarée.
+  (6) Les 6 insertions `.request_keyframe = ...` dans nvenc.c partagent
+      le même contexte (`.update = nvenc_update,`) : à l'application,
+      élargir le contexte de chaque hunk avec le nom de la struct
+      (h264_nvenc_info, hevc_nvenc_info, av1_nvenc_info, *_soft_info),
+      sinon `git apply` refusera (contexte ambigu).
+================================================================================
+
+--- a/libobs/obs-encoder.h
++++ b/libobs/obs-encoder.h
+@@ -355,6 +355,20 @@
+ 	bool (*encode_texture2)(void *data, struct encoder_texture *texture, int64_t pts, uint64_t lock_key,
+ 				uint64_t *next_key, struct encoder_packet *packet, bool *received_packet);
+ 
++	/** Audio encoder only: Returns padding, in samples, that must be skipped at the start of the stream. */
++	uint32_t (*get_priming_samples)(void *data);
++
++	/**
++	 * Pulsar patch 0062 — optional, append-only (never insert above).
++	 * Request an IDR on the next encoded frame.
++	 * NULL = unsupported; obs_encoder_request_keyframe() returns false.
++	 * Thread-safety: called from the scene-switch thread, consumed on
++	 * the encoder thread. Implementations set a flag here and clear it
++	 * when the forced keyframe is emitted (x264: pic.b_keyframe ;
++	 * NVENC: NV_ENC_PIC_FLAG_FORCEIDR). Must not block, must not
++	 * reconfigure the encoder.
++	 * @return true if the request was accepted, false otherwise.
++	 */
++	bool (*request_keyframe)(void *data);
++
+ };
+ 
+ EXPORT void obs_register_encoder_s(const struct obs_encoder_info *info, size_t size);
+
+--- a/libobs/obs.h
++++ b/libobs/obs.h
+@@ -2430,6 +2430,15 @@
+ EXPORT void obs_encoder_enum_roi(obs_encoder_t *encoder, void (*enum_proc)(void *, struct obs_encoder_roi *),
+ 				 void *param);
+ EXPORT uint32_t obs_encoder_get_roi_increment(const obs_encoder_t *encoder);
++
++/* Pulsar patch 0062 : demande une IDR sur la prochaine frame encodée.
++ * Retourne false si l'encodeur ne déclare pas le callback
++ * request_keyframe (QSV/AMF en v1) ou si la requête est refusée.
++ * Appel thread-safe depuis n'importe quel thread (le Take) : le
++ * dispatch ne fait que poser un drapeau, consommé par l'encodeur au
++ * prochain encode. Aucun effet de bord bitrate, aucun reconfigure,
++ * aucune coupure de flux. L'IDR atterrit sur la frame encodée juste
++ * après l'appel (0 à 1 frame de décalage vs le Take, voir rapport). */
++EXPORT bool obs_encoder_request_keyframe(obs_encoder_t *encoder);
+ 
+ #ifdef __cplusplus
+ }
+
+--- a/libobs/obs-encoder.c
++++ b/libobs/obs-encoder.c
+@@ -2060,6 +2060,18 @@
+ uint32_t obs_encoder_get_roi_increment(const obs_encoder_t *encoder)
+ {
+ 	return encoder->roi_increment;
+ }
++
++/* Pulsar patch 0062. */
++bool obs_encoder_request_keyframe(obs_encoder_t *encoder)
++{
++	if (!obs_encoder_valid(encoder, "obs_encoder_request_keyframe"))
++		return false;
++	/* Pas de callback = pas de support (QSV/AMF v1). Pas de cap. */
++	if (!encoder->info.request_keyframe)
++		return false;
++	return encoder->info.request_keyframe(encoder->context.data);
++}
+ 
+ bool obs_encoder_set_group(obs_encoder_t *encoder, obs_encoder_group_t *group)
+
+--- a/plugins/obs-x264/obs-x264.c
++++ b/plugins/obs-x264/obs-x264.c
+@@ -1,0 +1,0 @@
+ /* NOTE : le champ va dans `struct obs_x264` (défini en tête de
+  * obs-x264.c ; `uint32_t roi_increment;` vérifié ligne ~62).
+  * Ajouter le champ juste après roi_increment :
+ *
+ * 	// Pulsar patch 0062 : posé par obs_x264_request_keyframe() sur
+ * 	// le thread du Take, consommé dans obs_x264_encode(). os_atomic_*
+ * 	// (idiome obs-encoder.c:22) : un bool déchiré ne ferait que
+ * 	// décaler l'IDR d'une frame, jamais crasher.
+ * 	volatile bool request_keyframe;
+ *
+ * Le reste de cette hunk est dans obs-x264.c (lignes vérifiées). */
+@@ -775,6 +780,14 @@
+ 	}
+ }
+ 
++/* Pulsar patch 0062. */
++static bool obs_x264_request_keyframe(void *data)
++{
++	struct obs_x264 *obsx264 = data;
++	os_atomic_set_bool(&obsx264->request_keyframe, true);
++	return true;
++}
++
+ static bool obs_x264_encode(void *data, struct encoder_frame *frame, struct encoder_packet *packet,
+ 			    bool *received_packet)
+ {
+ 	struct obs_x264 *obsx264 = data;
+ 	x264_nal_t *nals;
+ 	int nal_count;
+ 	int ret;
+ 	x264_picture_t pic, pic_out;
+ 
+ 	if (!frame || !packet || !received_packet)
+ 		return false;
+ 
+ 	if (frame)
+ 		init_pic_data(obsx264, &pic, frame);
++
++	/* Pulsar patch 0062 : IDR forcée au Take. pic.b_keyframe = 1 est
++	 * l'API x264 documentée pour forcer une IDR sur cette frame ;
++	 * le drapeau est consommé ici, une seule fois. */
++	if (frame && os_atomic_load_bool(&obsx264->request_keyframe)) {
++		os_atomic_set_bool(&obsx264->request_keyframe, false);
++		pic.b_keyframe = 1;
++	}
+ 
+ 	if (obs_encoder_has_roi(obsx264->encoder))
+ 		add_roi(obsx264, &pic);
+ 
+ 	ret = x264_encoder_encode(obsx264->context, &nals, &nal_count, (frame ? &pic : NULL), &pic_out);
+@@ -850,6 +863,7 @@
+ 	.create = obs_x264_create,
+ 	.destroy = obs_x264_destroy,
+ 	.encode = obs_x264_encode,
+ 	.update = obs_x264_update,
++	.request_keyframe = obs_x264_request_keyframe, /* Pulsar patch 0062 */
+ 	.get_properties = obs_x264_props,
+ 	.get_defaults = obs_x264_defaults,
+ 	.get_extra_data = obs_x264_extra_data,
+ 	.get_sei_data = obs_x264_sei,
+ 	.get_video_info = obs_x264_video_info,
+ 	.caps = OBS_ENCODER_CAP_DYN_BITRATE | OBS_ENCODER_CAP_ROI,
+ };
+
+--- a/plugins/obs-nvenc/nvenc.c
++++ b/plugins/obs-nvenc/nvenc.c
+@@ -1,0 +1,0 @@
+ /* NOTE : struct nvenc_data vit dans plugins/obs-nvenc/nvenc.h (pas dans
+  * nvenc.c). Ajouter le champ à côté de can_change_bitrate :
+  *
+  * 	// Pulsar patch 0062 : posé par nvenc_request_keyframe() sur le
+  * 	// thread du Take, consommé dans nvenc_encode_base(). os_atomic_*.
+  * 	volatile bool request_keyframe;
+  *
+  * Le reste de cette hunk est dans nvenc.c (lignes vérifiées). */
+
++/* Pulsar patch 0062. */
++static bool nvenc_request_keyframe(void *data)
++{
++	struct nvenc_data *enc = data;
++	os_atomic_set_bool(&enc->request_keyframe, true);
++	return true;
++}
++
+ bool nvenc_encode_base(struct nvenc_data *enc, struct nv_bitstream *bs, void *pic, int64_t pts,
+ 		       struct encoder_packet *packet, bool *received_packet)
+ {
+ 	NV_ENC_PIC_PARAMS params = {0};
+ 	params.version = NV_ENC_PIC_PARAMS_VER;
+ 	params.pictureStruct = NV_ENC_PIC_STRUCT_FRAME;
+ 	params.inputBuffer = pic;
+ 	params.inputTimeStamp = (uint64_t)pts;
+ 	params.inputWidth = enc->cx;
+ 	params.inputHeight = enc->cy;
+ 	params.inputPitch = enc->cx;
+ 	params.outputBitstream = bs->ptr;
+ 	params.frameIdx = (uint32_t)pts;
++
++	/* Pulsar patch 0062 : IDR forcée au Take. NV_ENC_PIC_FLAG_FORCEIDR
++	 * est le flag par-frame documenté par NVIDIA (le forceIDR=1 de
++	 * nvenc_update :110 ne vit que dans le reconfigure) ; le drapeau
++	 * est consommé ici, une seule fois. Aucun resetEncoder, aucun
++	 * reconfigure, l'état de rate-control est préservé. */
++	if (os_atomic_load_bool(&enc->request_keyframe)) {
++		os_atomic_set_bool(&enc->request_keyframe, false);
++		params.encodePicFlags |= NV_ENC_PIC_FLAG_FORCEIDR;
++	}
+ 
+ 	if (enc->non_texture) {
+ 		params.bufferFmt = enc->surface_format;
+ 	} else {
+ 		params.bufferFmt = obs_encoder_video_tex_active(enc->encoder, VIDEO_FORMAT_P010)
+ 				   ? NV_ENC_BUFFER_FORMAT_YUV420_10BIT
+ 				   : NV_ENC_BUFFER_FORMAT_NV12;
+ 	}
+@@ -1403,6 +1417,7 @@
+ struct obs_encoder_info h264_nvenc_info = {
+ 	/* ... */
+ 	.update = nvenc_update,
++	.request_keyframe = nvenc_request_keyframe, /* Pulsar patch 0062 */
+ 	/* ... */
+ };
+ 
+ struct obs_encoder_info hevc_nvenc_info = {
+ 	/* ... */
+ 	.update = nvenc_update,
++	.request_keyframe = nvenc_request_keyframe, /* Pulsar patch 0062 */
+ 	/* ... */
+ };
+ 
+ struct obs_encoder_info av1_nvenc_info = {
+ 	/* ... */
+ 	.update = nvenc_update,
++	.request_keyframe = nvenc_request_keyframe, /* Pulsar patch 0062 */
+ 	/* ... */
+ };
+ 
+ struct obs_encoder_info h264_nvenc_soft_info = {
+ 	/* ... */
+ 	.update = nvenc_update,
++	.request_keyframe = nvenc_request_keyframe, /* Pulsar patch 0062 */
+ 	/* ... */
+ };
+ 
+ struct obs_encoder_info hevc_nvenc_soft_info = {
+ 	/* ... */
+ 	.update = nvenc_update,
++	.request_keyframe = nvenc_request_keyframe, /* Pulsar patch 0062 */
+ 	/* ... */
+ };
+ 
+ struct obs_encoder_info av1_nvenc_soft_info = {
+ 	/* ... */
+ 	.update = nvenc_update,
++	.request_keyframe = nvenc_request_keyframe, /* Pulsar patch 0062 */
+ 	/* ... */
+ };
+
+--- a/plugins/pulsar-frontend-stub/src/pulsar-frontend-stub.cpp
++++ b/plugins/pulsar-frontend-stub/src/pulsar-frontend-stub.cpp
+@@ -2927,0 +2928,5 @@
+ class PulsarFrontendAPI : public obs_frontend_callbacks {
++	/* Pulsar patch 0062 (corrige [C2]) : pointeur NON-POSSÉDANT vers
++	 * l'encodeur vidéo unique (encode-once / fan-out). Le setup en
++	 * est propriétaire ; ce membre est posé après
++	 * obs_video_encoder_create (:6357) et effacé au teardown AVANT
++	 * obs_encoder_release (:7154). Jamais libéré ici. */
++	obs_encoder_t *videoEncoder_ = nullptr;
++
+@@ -6022,6 +6027,20 @@
+ 	if (auto *vendor = g_sceneSwitchVendor.load(std::memory_order_acquire); vendor) {
+ 		if (!sceneSwitchTakeId.empty()) {
+ 			if (rollbackNow)
+ 				vendor->takeCommitted(sceneSwitchTakeId, frameId, ptsNs, true);
+ 			else
+ 				vendor->takeCommitted(sceneSwitchTakeId, frameId, ptsNs);
+ 		}
+ 		if (rollbackNow)
+ 			vendor->freezeAfterFrontendRollback();
+ 	}
++
++	/* Pulsar patch 0062 (corrige [C2] : self->videoEncoder_, membre de
++	 * PulsarFrontendAPI, pas la télémétrie). Point d'ancrage : le Take
++	 * vient d'être commis à la frontière de frame, frameId/ptsNs
++	 * connus. L'IDR atterrit sur la prochaine frame encodée (0 à 1
++	 * frame après la coupe). Un refus (QSV/AMF, callback absent) n'est
++	 * PAS une erreur : le Take continue, GOP long + scenecut prend le
++	 * relais (voie par défaut, chantier 1). Ne jamais bloquer le Take
++	 * sur l'encodeur. */
++	if (self && self->videoEncoder_) {
++		if (!obs_encoder_request_keyframe(self->videoEncoder_))
++			blog(LOG_INFO, "[pulsar-scene-switch] Take %s frame %llu : "
++				"IDR request refused (encoder without keyframe support) — "
++				"GOP long + scenecut applies",
++				sceneSwitchTakeId.c_str(), (unsigned long long)frameId);
++	}
+ 
+ 	blog(LOG_INFO, "[pulsar-dual-lane] TakeCommitted count=%llu frame_id=%llu pts_ns=%llu "
+@@ -6385,6 +6404,9 @@
+ 		if (replayOutput)
+ 			obs_output_set_video_encoder(replayOutput, videoEncoder);
+ 		blog(LOG_INFO, "[pulsar-frontend-stub] video encoder allocated: family=%s id=%s, "
+ 		     "%d kbps (stable ProgramView binding follows)", encoderFamily.c_str(), encoderId, videoBitrate);
++		/* Pulsar patch 0062 : relais non-possédant pour le hook Take. */
++		videoEncoder_ = videoEncoder;
+ 	}
+ 
+ 	// ---- Audio encoders: N tracks, routed per output (issue #168) ---------
+@@ -7151,6 +7173,9 @@
+ 	// Encoders + capture source. Encoders carry refs from outputs which
+ 	// were already released above, so this just drops the setup-time ref.
++	/* Pulsar patch 0062 : effacer le relais AVANT le release, sinon
++	 * le hook Take déréférencerait un encodeur détruit. */
++	videoEncoder_ = nullptr;
+ 	if (videoEncoder) {
+ 		obs_encoder_release(videoEncoder);
+ 		videoEncoder = nullptr;
+ 	}
