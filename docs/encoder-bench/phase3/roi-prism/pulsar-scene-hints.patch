@@ -1,0 +1,779 @@
+================================================================================
+Pulsar objectif 2, chantier ROI (phase 2) — pulsar:SetSceneHints + ROI Take
+Date : 2026-12-09. NON APPLIQUÉ sur la branche (préparé pour le coordinateur),
+NON COMPILÉ dans Pulsar (pas de toolchain Windows ici), NON TESTÉ sur PC.
+Base : branche Anaïs-Recherche-pulsar-encoder-gop-av1, tête 3380083e
+  (stub sha a80a4c5b, 7938 lignes ; multi-stream sha e46c94d0, 3316 lignes).
+Appliquer avec : patch -p1 < pulsar-scene-hints.patch
+  (depuis la racine du repo ; le nouveau header est inclus en /dev/null).
+Puis vérifier : python3 docs/encoder-bench/phase2/check_roi_phase2.py
+  --pulsar-dir <checkout branche>
+Ancres et décisions : voir PHASE2-ROI-DESIGN-2026-12-09.md (§2, §3).
+Ce patch REMPLACE le brouillon take-idr-roi-hook-DRAFT.patch (phase 1,
+ne pas appliquer) pour la partie ROI ; la partie IDR reste en attente
+de décision (patch libobs n° 62).
+================================================================================
+
+--- a/plugins/pulsar-frontend-stub/include/pulsar-scene-hints.h
++++ b/plugins/pulsar-frontend-stub/include/pulsar-scene-hints.h
+@@ -0,0 +1,218 @@
++#pragma once
++
++// Pulsar objectif 2, chantier ROI (phase 2) — logique de décision pure des
++// hints de scène. Aucune dépendance libobs : les régions sont des plain
++// structs, la conversion vers `struct obs_encoder_roi` a lieu à l'appel
++// (PulsarRuntimeTelemetry). Ce fichier est compilable tel quel par le
++// harnais local (g++) — toute la validation / clamp / tri / TTL y est
++// testée sans Windows ni GPU.
++//
++// Rappel de signe (piège documenté) : la priorité libobs est l'OPPOSÉE du
++// qoffset ffmpeg. Priorité > 0 = meilleure qualité (qp_offset = -51 *
++// priority côté x264). La carte par défaut « texte -0,1 / fond +0,1 »
++// s'énonce en qoffset ; en priorité libobs c'est texte +0,1 / fond -0,1.
++//
++// Règles (contrat vendor, rapport recherche §3.2 ; fail-open) :
++//   - max 16 régions ; |priorité| contrat 0,3, absolu 0,5 (clamp puis
++//     rejet au-delà) ; côtés >= 16 px (plancher libobs add_roi) ;
++//     frame_id monotone ; hint périmé (TTL 500 ms) ignoré.
++//   - tout dépassement malformé rejette le hint EN ENTIER (pas de
++//     demi-application) ; un hint rejeté laisse l'encodeur inchangé.
++
++#include <algorithm>
++#include <cstdint>
++#include <string>
++#include <vector>
++
++namespace pulsar_scene_hints {
++
++inline constexpr std::size_t kMaxRegions = 16;
++inline constexpr float kMaxContractPriority = 0.3f;
++inline constexpr float kMaxAbsolutePriority = 0.5f;
++inline constexpr int64_t kMinRegionSidePx = 16;
++inline constexpr int64_t kHintTtlNs = 500LL * 1000LL * 1000LL; // 500 ms
++inline constexpr int64_t kMaxCoordPx = 16384; // borne de santé 16K, avant le contrôle géométrie encodeur
++
++struct Region {
++    uint32_t top = 0;
++    uint32_t bottom = 0;
++    uint32_t left = 0;
++    uint32_t right = 0;
++    float priority = 0.0f;
++    std::string cls; // "text" | "background" | "" (inconnu) ; informatif seulement
++};
++
++// Entrée brute (avant validation) : entiers signés 64 bits pour détecter
++// les négatifs et les débordements avant toute conversion uint32.
++struct RawRegion {
++    int64_t top = 0;
++    int64_t bottom = 0;
++    int64_t left = 0;
++    int64_t right = 0;
++    double priority = 0.0;
++    std::string cls;
++};
++
++enum class Rejection {
++    None,
++    EmptyRegions,
++    TooManyRegions,
++    BadFrameId,    // frame_id < dernier accepté (non monotone)
++    BadCoords,     // hors bornes, inversé, < 16 px, ou > 16K
++    BadPriority,   // |priorité| > 0,5 absolu
++    BadClass,      // classe hors {text, background, ""}
++    BadComplexity, // complexity hors [0,1]
++};
++
++inline const char *rejectionReason(Rejection r)
++{
++    switch (r) {
++    case Rejection::None: return "ok";
++    case Rejection::EmptyRegions: return "regions empty (1..16 required)";
++    case Rejection::TooManyRegions: return "regions exceeds 16";
++    case Rejection::BadFrameId: return "frame_id regressed (not monotone)";
++    case Rejection::BadCoords: return "region coords invalid (<16px, inverted, negative, or >16K)";
++    case Rejection::BadPriority: return "priority |p| > 0.5 absolute";
++    case Rejection::BadClass: return "region class not in {text, background}";
++    case Rejection::BadComplexity: return "complexity outside [0,1]";
++    }
++    return "unknown";
++}
++
++struct ValidatedHint {
++    uint64_t frameId = 0;
++    std::vector<Region> regions; // triées pour application (fond d'abord)
++    bool cut = false;
++    double complexity = 0.0;
++    bool hasComplexity = false;
++};
++
++struct ValidationResult {
++    bool ok = false;
++    Rejection reason = Rejection::None;
++    ValidatedHint hint;
++    std::size_t clamped = 0; // priorités ramenées de (0.3, 0.5] à ±0.3
++};
++
++inline bool validClass(const std::string &cls)
++{
++    return cls.empty() || cls == "text" || cls == "background";
++}
++
++// Trie les régions par aire décroissante : le fond (grande aire) est
++// appliqué d'abord, le texte (petite aire) ensuite — en cas de
++// chevauchement, la dernière ROI ajoutée gagne dans la carte QP x264
++// (roi_cb écrase quant_offsets), donc le texte recouvre le fond.
++inline void sortRegionsForApply(std::vector<Region> &regions)
++{
++    std::stable_sort(regions.begin(), regions.end(), [](const Region &a, const Region &b) {
++        const uint64_t areaA = static_cast<uint64_t>(a.bottom - a.top) * (a.right - a.left);
++        const uint64_t areaB = static_cast<uint64_t>(b.bottom - b.top) * (b.right - b.left);
++        return areaA > areaB;
++    });
++}
++
++inline ValidationResult validate(uint64_t frameId, const std::vector<RawRegion> &raw,
++                                 bool cut, double complexity, bool hasComplexity,
++                                 uint64_t lastAcceptedFrameId)
++{
++    ValidationResult out;
++    if (raw.empty()) {
++        out.reason = Rejection::EmptyRegions;
++        return out;
++    }
++    if (raw.size() > kMaxRegions) {
++        out.reason = Rejection::TooManyRegions;
++        return out;
++    }
++    if (lastAcceptedFrameId != 0 && frameId < lastAcceptedFrameId) {
++        out.reason = Rejection::BadFrameId;
++        return out;
++    }
++    if (hasComplexity && (complexity < 0.0 || complexity > 1.0 || complexity != complexity)) {
++        out.reason = Rejection::BadComplexity;
++        return out;
++    }
++    ValidatedHint hint;
++    hint.frameId = frameId;
++    hint.cut = cut;
++    hint.complexity = complexity;
++    hint.hasComplexity = hasComplexity;
++    for (const RawRegion &r : raw) {
++        if (!validClass(r.cls)) {
++            out.reason = Rejection::BadClass;
++            return out;
++        }
++        if (r.top < 0 || r.left < 0 || r.bottom <= r.top || r.right <= r.left ||
++            r.bottom - r.top < kMinRegionSidePx || r.right - r.left < kMinRegionSidePx ||
++            r.bottom > kMaxCoordPx || r.right > kMaxCoordPx) {
++            out.reason = Rejection::BadCoords;
++            return out;
++        }
++        double p = r.priority;
++        if (p != p) { // NaN
++            out.reason = Rejection::BadPriority;
++            return out;
++        }
++        if (p > kMaxAbsolutePriority || p < -kMaxAbsolutePriority) {
++            out.reason = Rejection::BadPriority;
++            return out;
++        }
++        if (p > kMaxContractPriority) {
++            p = kMaxContractPriority;
++            ++out.clamped;
++        } else if (p < -kMaxContractPriority) {
++            p = -kMaxContractPriority;
++            ++out.clamped;
++        }
++        Region region;
++        region.top = static_cast<uint32_t>(r.top);
++        region.bottom = static_cast<uint32_t>(r.bottom);
++        region.left = static_cast<uint32_t>(r.left);
++        region.right = static_cast<uint32_t>(r.right);
++        region.priority = static_cast<float>(p);
++        region.cls = r.cls;
++        hint.regions.push_back(region);
++    }
++    sortRegionsForApply(hint.regions);
++    out.ok = true;
++    out.reason = Rejection::None;
++    out.hint = hint;
++    return out;
++}
++
++// Fraîcheur TTL : age = now - received, frais si 0 <= age <= 500 ms.
++// Un age négatif (horloge) n'est jamais frais : fail-open.
++inline bool isFresh(int64_t receivedMonoNs, int64_t nowMonoNs)
++{
++    const int64_t age = nowMonoNs - receivedMonoNs;
++    return age >= 0 && age <= kHintTtlNs;
++}
++
++// Carte par défaut (qoffset texte -0,1 / fond +0,1, soit priorités libobs
++// texte +0,1 / fond -0,1). Bande texte du banc phase 1 : x 60..1220,
++// y 470..650 en 1280x720 (crop 1160:180:60:470), mise à l'échelle de la
++// résolution réelle par fractions entières. Vide sous 640x360 : la bande
++// n'a plus de sens, l'appelant ne fait alors que clear_roi.
++inline std::vector<Region> defaultMap(uint32_t width, uint32_t height)
++{
++    if (width < 640 || height < 360)
++        return {};
++    Region bg;
++    bg.top = 0;
++    bg.bottom = height;
++    bg.left = 0;
++    bg.right = width;
++    bg.priority = -0.1f;
++    bg.cls = "background";
++    Region text;
++    text.top = height * 470 / 720;
++    text.bottom = height * 650 / 720;
++    text.left = width * 60 / 1280;
++    text.right = width * 1220 / 1280;
++    text.priority = 0.1f;
++    text.cls = "text";
++    return {bg, text}; // fond d'abord, texte ensuite (ordre d'application)
++}
++
++} // namespace pulsar_scene_hints
+--- a/plugins/pulsar-frontend-stub/src/pulsar-frontend-stub.cpp
++++ b/plugins/pulsar-frontend-stub/src/pulsar-frontend-stub.cpp
+@@ -110,6 +110,7 @@
+ #include "pulsar-dual-lane-control.h"
+ #include "pulsar-runtime-telemetry.h"
+ #include "pulsar-runtime-telemetry-signals.h"
++#include "pulsar-scene-hints.h" // Pulsar objectif 2, phase 2 (ROI) : logique pure des hints
+ #include "pulsar-program-audio.h"
+ #include "pulsar-stream-egress.h"
+ #include "obs-websocket-api.h"
+@@ -682,6 +683,20 @@
+                          "out int role_map_revision, out string runtime_instance_id, out string command_id, "
+                          "out string intent_id, out string take_command_id)",
+                          &SnapshotFrame, this);
++
++        // Pulsar objectif 2, phase 2 (ROI) : le pont proc par lequel
++        // pulsar-multi-stream transmet un hint validé (JSON). La réponse
++        // synchrone (accepted / applied_regions / reason) remonte dans la
++        // réponse vendor pulsar:SetSceneHints. Le snapshot expose les
++        // compteurs de décisions ROI (appliquée / rejetée / périmée).
++        proc_handler_add(global,
++                         "void pulsar_scene_hints_set(in string hints_json, out bool accepted, "
++                         "out int applied_regions, out string reason)",
++                         &SceneHintsSet, this);
++        proc_handler_add(global,
++                         "void pulsar_scene_hints_snapshot_frame(out bool valid, out int applied_regions, "
++                         "out int rejected, out int expired, out int last_frame_id, out string last_decision)",
++                         &SceneHintsSnapshotFrame, this);
+     }
+ 
+     void initialize(const char *encoderFamily, const obs_video_info &video, bool wgcWorkload,
+@@ -783,6 +798,11 @@
+              (std::strcmp(producerTopology, "dual_lane_ab") == 0 && parsedProducerCount != 2))) {
+             blog(LOG_WARNING,
+                  "[pulsar-runtime-telemetry] trace disabled: exact build, host/GPU, and producer topology metadata are required");
++            // ROI (objectif 2, phase 2) : l'encodeur est retenu même quand
++            // le traçage est désactivé — la ROI ne doit pas dépendre de
++            // PULSAR_TRACE_*. Le sampler reste gardé par enabled_ /
++            // resourceMode_ (voir la boucle resourceLoop).
++            videoEncoder_ = videoEncoder;
+             return;
+         }
+ 
+@@ -942,6 +962,32 @@
+         return runtimeInstanceId_.empty() ? std::string("pulsar-runtime") : runtimeInstanceId_;
+     }
+ 
++    // Pulsar objectif 2, phase 2 (ROI) : ré-applique la carte ROI au Take.
++    // Appelé depuis PulsarFrontendAPI::OnDualLaneCutCommitted après commit(),
++    // jamais sous un autre verrou : ne bloque jamais le Take (fail-open).
++    //   - hint frais (reçu il y a <= 500 ms, frame_id monotone) : clear_roi
++    //     puis re-pose des régions validées (fond d'abord, texte ensuite).
++    //   - hint absent/périmé : clear_roi seul, sauf carte par défaut opt-in
++    //     (PULSAR_SCENE_HINTS_DEFAULT_MAP=1).
++    //   - encodeur absent (pas encore créé) : no-op, le hint reste stocké.
++    void refreshEncoderRoiOnTake(uint64_t frameId)
++    {
++        std::lock_guard<std::mutex> lock(stateMutex_);
++        refreshEncoderRoiOnTakeLocked(frameId);
++    }
++
++    // Compteurs de décisions ROI, lus par le proc snapshot (télémétrie).
++    void sceneHintsSnapshot(int &appliedRegions, int &rejected, int &expired, long long &lastFrameId,
++                            std::string &lastDecision)
++    {
++        std::lock_guard<std::mutex> lock(stateMutex_);
++        appliedRegions = sceneHints_.lastAppliedRegions;
++        rejected = sceneHints_.rejectedTotal;
++        expired = sceneHints_.expiredTotal;
++        lastFrameId = static_cast<long long>(sceneHints_.lastAcceptedFrameId);
++        lastDecision = sceneHints_.lastDecision;
++    }
++
+     // A post-swap telemetry integrity fault is fail-stop: the physical role
+     // map is already changed, so accepting another Take would make the trace
+     // and the live route diverge further.  The caller uses this read-only
+@@ -2688,6 +2734,244 @@
+             self->cancelPending();
+     }
+ 
++    // Pulsar objectif 2, phase 2 (ROI) : la carte par défaut n'est
++    // appliquée qu'avec l'opt-in explicite PULSAR_SCENE_HINTS_DEFAULT_MAP=1
++    // (la bande texte 1160x180 est celle du banc phase 1, pas une vérité
++    // universelle : sur une vraie scène live elle doit être re-mesurée).
++    // Lue une seule fois (static local), jamais par une requête.
++    static bool defaultSceneHintsMapEnabled()
++    {
++        static const bool enabled = [] {
++            const char *e = std::getenv("PULSAR_SCENE_HINTS_DEFAULT_MAP");
++            if (!e || !*e)
++                return false;
++            return std::strcmp(e, "1") == 0 || std::strcmp(e, "true") == 0 ||
++                   std::strcmp(e, "on") == 0 || std::strcmp(e, "yes") == 0;
++        }();
++        return enabled;
++    }
++
++    // Ajoute les régions (déjà clearées) à l'encodeur, en ignorant
++    // silencieusement celles qui dépassent du cadre réel (les autres
++    // s'appliquent). Met à jour compteurs et dernière décision.
++    // Appelant : stateMutex_ déjà tenu, clear_roi déjà fait.
++    void applyRegionsLocked(const std::vector<pulsar_scene_hints::Region> &regions, uint32_t width,
++                            uint32_t height)
++    {
++        int applied = 0;
++        for (const pulsar_scene_hints::Region &r : regions) {
++            if (r.right > width || r.bottom > height)
++                continue; // hors cadre encodeur : ignorée, les autres s'appliquent
++            struct obs_encoder_roi roi;
++            roi.top = r.top;
++            roi.bottom = r.bottom;
++            roi.left = r.left;
++            roi.right = r.right;
++            roi.priority = r.priority;
++            if (obs_encoder_add_roi(videoEncoder_, &roi))
++                ++applied;
++        }
++        sceneHints_.lastAppliedRegions = applied;
++        if (!regions.empty()) {
++            sceneHints_.lastDecision = applied == static_cast<int>(regions.size())
++                                           ? "roi applied"
++                                           : "roi partially applied (encoder refused some regions)";
++            blog(LOG_INFO, "[pulsar-scene-hints] applied=%d/%zu frame_id=%llu encoder=%s",
++                 applied, regions.size(),
++                 static_cast<unsigned long long>(sceneHints_.lastAcceptedFrameId),
++                 encoderFamily_.empty() ? "unknown" : encoderFamily_.c_str());
++        }
++    }
++
++    // Applique le hint stocké s'il est frais, sinon efface la carte.
++    // Appelant : stateMutex_ déjà tenu. Ne fait rien sans encodeur.
++    void applyStoredHintLocked()
++    {
++        sceneHints_.lastAppliedRegions = 0;
++        if (!videoEncoder_)
++            return; // encodeur pas encore créé : le hint reste stocké
++        obs_encoder_clear_roi(videoEncoder_);
++        const uint32_t width = obs_encoder_get_width(videoEncoder_);
++        const uint32_t height = obs_encoder_get_height(videoEncoder_);
++        if (width == 0 || height == 0) {
++            sceneHints_.lastDecision = "encoder size unknown";
++            return;
++        }
++        if (!sceneHints_.hasHint) {
++            sceneHints_.lastDecision = "no hint stored";
++            return;
++        }
++        if (!pulsar_scene_hints::isFresh(sceneHints_.receivedMonoNs, nowNs())) {
++            ++sceneHints_.expiredTotal;
++            sceneHints_.lastDecision = "hint expired (TTL 500 ms)";
++            blog(LOG_WARNING, "[pulsar-scene-hints] hint frame_id=%llu expired (TTL 500 ms), ROI cleared",
++                 static_cast<unsigned long long>(sceneHints_.hint.frameId));
++            return;
++        }
++        applyRegionsLocked(sceneHints_.hint.regions, width, height);
++    }
++
++    // Chemin Take : la carte de l'ancienne scène ne doit jamais survivre
++    // au Take. clear_roi inconditionnel, puis re-pose du hint frais si
++    // son frame_id ne dépasse pas la frame commise (un hint futur est
++    // ignoré pour ce Take ; l'émetteur le renverra après le Take).
++    // Appelant : stateMutex_ déjà tenu. Ne fait rien sans encodeur.
++    void refreshEncoderRoiOnTakeLocked(uint64_t frameId)
++    {
++        sceneHints_.lastAppliedRegions = 0;
++        if (!videoEncoder_)
++            return;
++        obs_encoder_clear_roi(videoEncoder_);
++        const uint32_t width = obs_encoder_get_width(videoEncoder_);
++        const uint32_t height = obs_encoder_get_height(videoEncoder_);
++        if (width == 0 || height == 0) {
++            sceneHints_.lastDecision = "encoder size unknown";
++            return;
++        }
++        if (sceneHints_.hasHint && pulsar_scene_hints::isFresh(sceneHints_.receivedMonoNs, nowNs()) &&
++            sceneHints_.hint.frameId <= frameId) {
++            applyRegionsLocked(sceneHints_.hint.regions, width, height);
++            return;
++        }
++        if (sceneHints_.hasHint &&
++            !pulsar_scene_hints::isFresh(sceneHints_.receivedMonoNs, nowNs())) {
++            ++sceneHints_.expiredTotal;
++            sceneHints_.lastDecision = "hint expired (TTL 500 ms)";
++        } else if (sceneHints_.hasHint) {
++            sceneHints_.lastDecision = "hint frame_id after Take frame (ignored for this Take)";
++        } else {
++            sceneHints_.lastDecision = "no hint stored";
++        }
++        if (defaultSceneHintsMapEnabled()) {
++            std::vector<pulsar_scene_hints::Region> fallback =
++                pulsar_scene_hints::defaultMap(width, height);
++            if (!fallback.empty())
++                applyRegionsLocked(fallback, width, height);
++        }
++    }
++
++    // Reçoit le JSON canonique du proc pulsar_scene_hints_set (transmis
++    // par pulsar-multi-stream après validation vendor). Re-valide ici
++    // (défense en profondeur : le proc ne fait pas confiance à l'appelant),
++    // stocke, applique immédiatement. Toute erreur : rejet, encodeur
++    // inchangé, compteurs mis à jour. Appelant : stateMutex_ déjà tenu.
++    bool setSceneHintsFromJsonLocked(const std::string &hintsJson, int &appliedRegions,
++                                    std::string &reason)
++    {
++        appliedRegions = 0;
++        json v;
++        try {
++            v = json::parse(hintsJson);
++        } catch (const std::exception &) {
++            ++sceneHints_.rejectedTotal;
++            sceneHints_.lastDecision = "roi rejected: hints_json not valid JSON";
++            reason = "hints_json not valid JSON";
++            return false;
++        }
++        auto fail = [&](const char *why) {
++            ++sceneHints_.rejectedTotal;
++            sceneHints_.lastDecision = std::string("roi rejected: ") + why;
++            reason = why;
++            return false;
++        };
++        if (!v.is_object())
++            return fail("hints_json is not an object");
++        if (!v.contains("frame_id") || !v["frame_id"].is_number_unsigned())
++            return fail("frame_id (uint) required");
++        const uint64_t frameId = v["frame_id"].get<uint64_t>();
++        if (!v.contains("regions") || !v["regions"].is_array())
++            return fail("regions (array, 1..16) required");
++        bool cut = false;
++        if (v.contains("cut")) {
++            if (!v["cut"].is_boolean())
++                return fail("cut must be a bool");
++            cut = v["cut"].get<bool>();
++        }
++        double complexity = 0.0;
++        bool hasComplexity = false;
++        if (v.contains("complexity")) {
++            if (!v["complexity"].is_number())
++                return fail("complexity must be a number");
++            complexity = v["complexity"].get<double>();
++            hasComplexity = true;
++        }
++        std::vector<pulsar_scene_hints::RawRegion> raw;
++        for (const json &item : v["regions"]) {
++            if (!item.is_object())
++                return fail("region is not an object");
++            for (const char *key : {"top", "bottom", "left", "right", "priority"}) {
++                if (!item.contains(key) || !item[key].is_number())
++                    return fail("region field missing or not a number");
++            }
++            pulsar_scene_hints::RawRegion r;
++            if (!item["top"].is_number_integer() || !item["bottom"].is_number_integer() ||
++                !item["left"].is_number_integer() || !item["right"].is_number_integer())
++                return fail("region coords must be integers");
++            r.top = item["top"].get<int64_t>();
++            r.bottom = item["bottom"].get<int64_t>();
++            r.left = item["left"].get<int64_t>();
++            r.right = item["right"].get<int64_t>();
++            r.priority = item["priority"].get<double>();
++            if (item.contains("class")) {
++                if (!item["class"].is_string())
++                    return fail("region class must be a string");
++                r.cls = item["class"].get<std::string>();
++            }
++            raw.push_back(r);
++        }
++        pulsar_scene_hints::ValidationResult checked = pulsar_scene_hints::validate(
++            frameId, raw, cut, complexity, hasComplexity, sceneHints_.lastAcceptedFrameId);
++        if (!checked.ok)
++            return fail(pulsar_scene_hints::rejectionReason(checked.reason));
++        sceneHints_.hasHint = true;
++        sceneHints_.hint = checked.hint;
++        sceneHints_.receivedMonoNs = nowNs();
++        sceneHints_.lastAcceptedFrameId = frameId;
++        applyStoredHintLocked();
++        appliedRegions = sceneHints_.lastAppliedRegions;
++        reason = checked.clamped > 0 ? "ok, priorities clamped to +-0.3" : "ok";
++        return true;
++    }
++
++    static void SceneHintsSet(void *param, calldata_t *cd)
++    {
++        auto *self = static_cast<PulsarRuntimeTelemetry *>(param);
++        const char *hintsJson = calldata_string(cd, "hints_json");
++        int appliedRegions = 0;
++        std::string reason;
++        bool accepted = false;
++        if (self && hintsJson) {
++            std::lock_guard<std::mutex> lock(self->stateMutex_);
++            accepted = self->setSceneHintsFromJsonLocked(hintsJson, appliedRegions, reason);
++        } else {
++            reason = "hints_json missing";
++        }
++        calldata_set_bool(cd, "accepted", accepted);
++        calldata_set_int(cd, "applied_regions", appliedRegions);
++        calldata_set_string(cd, "reason", reason.c_str());
++    }
++
++    static void SceneHintsSnapshotFrame(void *param, calldata_t *cd)
++    {
++        auto *self = static_cast<PulsarRuntimeTelemetry *>(param);
++        if (!self) {
++            calldata_set_bool(cd, "valid", false);
++            return;
++        }
++        int appliedRegions = 0;
++        int rejected = 0;
++        int expired = 0;
++        long long lastFrameId = 0;
++        std::string lastDecision;
++        self->sceneHintsSnapshot(appliedRegions, rejected, expired, lastFrameId, lastDecision);
++        calldata_set_bool(cd, "valid", true);
++        calldata_set_int(cd, "applied_regions", appliedRegions);
++        calldata_set_int(cd, "rejected", rejected);
++        calldata_set_int(cd, "expired", expired);
++        calldata_set_int(cd, "last_frame_id", lastFrameId);
++        calldata_set_string(cd, "last_decision", lastDecision.c_str());
++    }
++
+     void begin(calldata_t *cd)
+     {
+         const char *command = calldata_string(cd, "command_id");
+@@ -2768,6 +3052,22 @@
+     // Non-owning: setup owns the encoder; teardown stops and joins the
+     // resource sampler before releasing it.
+     obs_encoder_t *videoEncoder_ = nullptr;
++
++    // Pulsar objectif 2, phase 2 (ROI) : dernier hint validé + compteurs
++    // de décisions. Protégé par stateMutex_ (comme videoEncoder_).
++    // Le hint est une optimisation : toute erreur laisse l'encodeur
++    // inchangé (fail-open).
++    struct SceneHintsState {
++        bool hasHint = false;
++        pulsar_scene_hints::ValidatedHint hint;
++        int64_t receivedMonoNs = 0; // nowNs() à la réception (TTL 500 ms)
++        uint64_t lastAcceptedFrameId = 0;
++        int lastAppliedRegions = 0;
++        int rejectedTotal = 0;
++        int expiredTotal = 0;
++        std::string lastDecision = "none";
++    };
++    SceneHintsState sceneHints_;
+     // Non-owning; resourceLoop is joined before setup releases streamOutput.
+     obs_output_t *streamOutput_ = nullptr;
+     // Non-owning stable raw return outputs; sampled before teardown joins the
+@@ -6004,6 +6304,12 @@
+ 
+     g_runtimeTelemetry.updateMixRoots(self->currentScene, self->previewScene);
+     g_runtimeTelemetry.commit(frameId, ptsNs, committedOnAirLane, committedPreviewLane);
++    // Pulsar objectif 2, phase 2 (ROI) : le Take invalide la carte ROI de
++    // l'ancienne scène (clear_roi) puis ré-applique le hint frais, sinon
++    // la carte par défaut si PULSAR_SCENE_HINTS_DEFAULT_MAP=1. No-op sans
++    // encodeur ; ne bloque jamais le Take (fail-open, voir
++    // refreshEncoderRoiOnTake).
++    g_runtimeTelemetry.refreshEncoderRoiOnTake(frameId);
+     if (rollbackNow) {
+         self->writeDualLaneRollbackStatus(frameId, ptsNs, committedOnAirLane, committedPreviewLane,
+                                            rollbackObservation);
+--- a/plugins/pulsar-multi-stream/src/plugin-main.cpp
++++ b/plugins/pulsar-multi-stream/src/plugin-main.cpp
+@@ -22,6 +22,9 @@
+ //   StopDestination(id)
+ //   StartAllDestinations
+ //   StopAllDestinations
++//   SetSceneHints(frame_id, regions[], cut?, complexity?)
++//       -> { accepted, applied_regions, reason, clamped } ; fail-open :
++//          hint rejeté => encodeur inchangé (voir on_set_scene_hints).
+ //
+ // Kinds in PR1: "rtmp_custom" and "vod_local". For vod_local the "url"
+ // field is reused as the output file path. The "twitch" kind ships in
+@@ -2407,6 +2410,155 @@
+     obs_data_set_bool(res, "enabled", e);
+ }
+ 
++// Pulsar objectif 2, phase 2 (ROI) — pulsar:SetSceneHints.
++// Le vendor "pulsar" vit ici (pas dans le stub) ; l'encodeur vit dans le
++// stub (PulsarRuntimeTelemetry::videoEncoder_). Le pont est le proc global
++// libobs `pulsar_scene_hints_set` (même mécanisme que
++// pulsar_multi_stream_emit_output_failed, sens inverse) : ce handler
++// VALIDE (fail-open) puis transmet le hint canonique en JSON ; le stub
++// re-valide, stocke, applique (obs_encoder_add_roi) et répond de façon
++// synchrone (accepted / applied_regions / reason).
++//
++// Contrat (rapport recherche §3.2, fail-open) :
++//   frame_id : int, monotone (un frame_id inférieur au dernier accepté
++//              est rejeté côté stub comme périmé) ; regions : 1..16 objets
++//              {top,bottom,left,right (int, >= 16 px de côté), class
++//              ("text"|"background"), priority (double, |p| <= 0,3)} ;
++//              cut : bool optionnel ; complexity : double optionnel [0,1].
++//   Tout dépassement rejette le hint EN ENTIER (pas de demi-application) ;
++//   un hint rejeté ou absent laisse l'encodeur strictement inchangé.
++//   Priorités : signe libobs (priorité > 0 = meilleure qualité, qp_offset
++//   = -51 * priorité) — l'inverse du qoffset ffmpeg. La carte par défaut
++//   (texte -0,1 / fond +0,1 en qoffset) vaut texte +0,1 / fond -0,1 ici.
++//
++// Limites : la géométrie cadre (right <= width, bottom <= height) est
++// contrôlée côté stub contre la taille réelle de l'encodeur, pas ici
++// (la sortie streaming peut ne pas exister au moment de l'appel).
++// complexity est stockée, pas encore utilisée par l'encodeur (M4/M5).
++// cut est validé, stocké et journalisé, mais ne déclenche aucune action
++// encodeur à lui seul : le Take réel (takeCommitted) reste la seule
++// source de vérité des coupes.
++static void on_set_scene_hints(obs_data_t *req, obs_data_t *res, void *)
++{
++    auto reject = [&](const char *reason) {
++        obs_data_set_bool(res, "accepted", false);
++        obs_data_set_string(res, "reason", reason);
++        obs_data_set_int(res, "applied_regions", 0);
++    };
++
++    if (!req) {
++        reject("empty request");
++        return;
++    }
++    if (!obs_data_has_user_value(req, "frame_id")) {
++        reject("frame_id (int) required");
++        return;
++    }
++    const long long frameId = obs_data_get_int(req, "frame_id");
++    if (frameId < 0) {
++        reject("frame_id must be >= 0");
++        return;
++    }
++    // obs_data_get_array rend un pointeur EMPRUNTÉ (propriété de req) :
++    // ne pas le libérer. Les items, eux, sont addrefés et libérés par
++    // OBSDataAutoRelease (voir obs-data.c : obs_data_array_item).
++    obs_data_array_t *regionsArr = obs_data_get_array(req, "regions");
++    if (!regionsArr) {
++        reject("regions (array, 1..16) required");
++        return;
++    }
++    const size_t n = obs_data_array_count(regionsArr);
++    if (n == 0 || n > 16) {
++        reject("regions must contain 1..16 entries");
++        return;
++    }
++
++    bool cut = false;
++    if (obs_data_has_user_value(req, "cut"))
++        cut = obs_data_get_bool(req, "cut");
++    double complexity = 0.0;
++    bool hasComplexity = false;
++    if (obs_data_has_user_value(req, "complexity")) {
++        complexity = obs_data_get_double(req, "complexity");
++        if (complexity < 0.0 || complexity > 1.0) {
++            reject("complexity must be in [0,1]");
++            return;
++        }
++        hasComplexity = true;
++    }
++
++    // Validation + sérialisation JSON canonique (nombres validés, classes
++    // d'un ensemble fermé : aucun échappement nécessaire). Tout échec
++    // rejette le hint EN ENTIER, sans appel proc.
++    std::ostringstream js;
++    js << "{\"frame_id\":" << frameId << ",\"cut\":" << (cut ? "true" : "false");
++    if (hasComplexity)
++        js << ",\"complexity\":" << complexity;
++    js << ",\"regions\":[";
++    for (size_t i = 0; i < n; ++i) {
++        OBSDataAutoRelease item = obs_data_array_item(regionsArr, i);
++        if (!item) {
++            reject("regions entry unreadable");
++            return;
++        }
++        for (const char *key : {"top", "bottom", "left", "right", "priority"}) {
++            if (!obs_data_has_user_value(item, key)) {
++                reject("region field missing (top/bottom/left/right/priority required)");
++                return;
++            }
++        }
++        const long long top = obs_data_get_int(item, "top");
++        const long long bottom = obs_data_get_int(item, "bottom");
++        const long long left = obs_data_get_int(item, "left");
++        const long long right = obs_data_get_int(item, "right");
++        const double priority = obs_data_get_double(item, "priority");
++        const char *clsRaw = obs_data_get_string(item, "class");
++        const std::string cls = clsRaw ? clsRaw : "";
++        if (top < 0 || left < 0 || bottom <= top || right <= left || bottom - top < 16 ||
++            right - left < 16 || bottom > 16384 || right > 16384) {
++            reject("region coords invalid (<16px, inverted, negative, or >16K)");
++            return;
++        }
++        if (priority != priority || priority > 0.3 || priority < -0.3) {
++            reject("region priority |p| > 0.3 (contract)");
++            return;
++        }
++        if (!cls.empty() && cls != "text" && cls != "background") {
++            reject("region class not in {text, background}");
++            return;
++        }
++        if (i > 0)
++            js << ",";
++        js << "{\"top\":" << top << ",\"bottom\":" << bottom << ",\"left\":" << left
++           << ",\"right\":" << right << ",\"priority\":" << priority << ",\"class\":\"" << cls << "\"}";
++    }
++    js << "]}";
++
++    proc_handler_t *ph = obs_get_proc_handler();
++    if (!ph) {
++        reject("scene-hints proc unavailable (no global proc handler)");
++        return;
++    }
++    calldata_t cd = {};
++    calldata_set_string(&cd, "hints_json", js.str().c_str());
++    if (!proc_handler_call(ph, "pulsar_scene_hints_set", &cd)) {
++        calldata_free(&cd);
++        reject("scene-hints proc unavailable (frontend-stub not installed?)");
++        return;
++    }
++    const bool accepted = calldata_bool(&cd, "accepted");
++    const long long applied = calldata_int(&cd, "applied_regions");
++    const char *reason = calldata_string(&cd, "reason");
++    calldata_free(&cd);
++    obs_data_set_bool(res, "accepted", accepted);
++    obs_data_set_int(res, "applied_regions", applied);
++    obs_data_set_string(res, "reason", reason ? reason : "");
++    obs_encoder_t *vEnc = nullptr, *aEnc = nullptr;
++    get_current_encoders(vEnc, aEnc);
++    if (vEnc)
++        obs_data_set_string(res, "encoder_family", active_encoder_family(vEnc));
++}
++
+ void on_set_video_settings(obs_data_t *req, obs_data_t *res, void *)
+ {
+     // fps / width / height are pinned at obs_reset_video time. Surface a
+@@ -3271,6 +3423,7 @@
+     obs_websocket_vendor_register_request(g_vendor, "StopAllDestinations",  on_stop_all,            nullptr);
+     obs_websocket_vendor_register_request(g_vendor, "GetVideoSettings",     on_get_video_settings,  nullptr);
+     obs_websocket_vendor_register_request(g_vendor, "SetVideoSettings",     on_set_video_settings,  nullptr);
++    obs_websocket_vendor_register_request(g_vendor, "SetSceneHints",        on_set_scene_hints,     nullptr);
+     obs_websocket_vendor_register_request(g_vendor, "GetCapabilities",      on_get_capabilities,    nullptr);
+     obs_websocket_vendor_register_request(g_vendor, "GetNvidiaGpuUsage",     on_get_nvidia_gpu_usage, nullptr);
+     obs_websocket_vendor_register_request(g_vendor, "GetNativeEffectMetrics", on_get_native_effect_metrics, nullptr);
+@@ -3284,7 +3437,7 @@
+     obs_websocket_vendor_register_request(g_vendor, "GetDiagnostics",      on_get_diagnostics,     nullptr);
+     obs_websocket_vendor_register_request(g_vendor, "StopLogFileWrite",    on_stop_log_file_write, nullptr);
+ 
+-    blog(LOG_INFO, "[pulsar-multi-stream] vendor 'pulsar' registered with 19 requests "
++    blog(LOG_INFO, "[pulsar-multi-stream] vendor 'pulsar' registered with 20 requests "
+          "(GetProgramAudioRoute exposes common ProgramAudio identity/PTS)");
+ 
+     // Phase 12b: spin up the adaptive bitrate worker AFTER vendor registration
