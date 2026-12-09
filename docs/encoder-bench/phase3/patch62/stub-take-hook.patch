@@ -1,0 +1,55 @@
+From d3564a48739a3f7b24c4b4fe3ace80fb5650cb31 Mon Sep 17 00:00:00 2001
+From: Anais <anais@lumencast.local>
+Date: Wed, 9 Dec 2026 06:44:28 +0000
+Subject: [PATCH] feat(stub): request IDR on TakeCommitted (Pulsar patch 0065)
+
+Call obs_encoder_request_keyframe() on the setup-owned video encoder
+(PulsarFrontendAPI::videoEncoder) when a Take commits, so the next
+encoded frame is an IDR on the cut (0 to 1 frame after the Take).
+A refusal (encoder without the callback: QSV/AMF in v1) is logged, not
+an error: the Take continues and GOP long + scenecut applies.
+
+No new member: the class already owns videoEncoder (setup assigns it,
+teardown releases and nulls it before release). No telemetry relay:
+the telemetry only retains the encoder when tracing is enabled.
+
+Provenance: Pulsar objectif 2, chantier patch 62, 2026-12-09. Research
+branch Anais-Recherche-pulsar-idr-patch62. Requires the patched libobs
+(patches/0065-...) - the branch stub alone does not compile against
+stock libobs until the fork is rebuilt.
+---
+ .../src/pulsar-frontend-stub.cpp               | 18 ++++++++++++++++++
+ 1 file changed, 18 insertions(+)
+
+diff --git a/plugins/pulsar-frontend-stub/src/pulsar-frontend-stub.cpp b/plugins/pulsar-frontend-stub/src/pulsar-frontend-stub.cpp
+index a80a4c5..204f08e 100644
+--- a/plugins/pulsar-frontend-stub/src/pulsar-frontend-stub.cpp
++++ b/plugins/pulsar-frontend-stub/src/pulsar-frontend-stub.cpp
+@@ -6030,6 +6030,24 @@ void PulsarFrontendAPI::OnDualLaneCutCommitted(void *param, uint64_t frameId, ui
+             vendor->freezeAfterFrontendRollback();
+     }
+ 
++    /* Pulsar patch 0065 (chantier "patch libobs no 62"): forced IDR at
++     * the Take. The Take was just committed at the frame boundary,
++     * frameId/ptsNs known. The IDR lands on the next encoded frame
++     * (0 to 1 frame after the cut). A refusal (QSV/AMF, callback
++     * absent) is NOT an error: the Take continues, GOP long + scenecut
++     * takes over (default path, chantier 1). Never block the Take on
++     * the encoder. videoEncoder is the PulsarFrontendAPI member
++     * (setup assigns it, teardown nulls it before release) - no new
++     * member, no telemetry relay (telemetry only retains the encoder
++     * when tracing is enabled). */
++    if (self->videoEncoder) {
++        if (!obs_encoder_request_keyframe(self->videoEncoder))
++            blog(LOG_INFO, "[pulsar-scene-switch] Take %s frame %llu: "
++                   "IDR request refused (encoder without keyframe support) - "
++                   "GOP long + scenecut applies",
++                   sceneSwitchTakeId.c_str(), (unsigned long long)frameId);
++    }
++
+     blog(LOG_INFO, "[pulsar-dual-lane] TakeCommitted count=%llu frame_id=%llu pts_ns=%llu "
+          "onair_lane=%d preview_lane=%d lane_root_binding_valid=%d "
+          "program_main_view_valid=%d program_main_video_valid=%d preview_distinct_valid=%d "
+-- 
+2.43.0
+
