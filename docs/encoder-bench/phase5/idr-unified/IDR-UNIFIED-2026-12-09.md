@@ -97,3 +97,9 @@ Ordre exact dans `IDR-UNIFIED-PC-CHECKLIST.md` : (1) build stub unifié contre l
 ## 6. Générateurs locaux (non poussés, dans `~/workspace/pulsar-encoder/phase5/idr-unified/work/`)
 
 `apply-unified.py` (applique les 8 hunks au stub pristine, ancres à occurrence unique), `inject-harness.py` (copie les fonctions stub → harnais), `make-patch62-v2.py` (v1 → v2), `stub-pristine.cpp` / `stub-unified.cpp`, `test-apply/` (preuve `git apply` octet-identique), `test-obs-v2/` (fork v2-patché), `test-am-v2/` (preuve `git am`), `pulsar-unified/` (arbre de test check_patch62), `harness-fork` / `harness-stock` (binaires de test).
+
+## 7. Livraison — poussée, vérifiée
+
+- **Branche :** `Anaïs-Recherche-pulsar-idr-unified`, tête **`c2a26c17e92b1280e402ecbf54a5c82956366081`** (2 commits : code `62e3be72a26940ee05e6a362811de0d336493c7b`, docs `c2a26c17...`).
+- **Vérification post-push :** stub relu via l'API GitHub, md5 `a40486ac2411bb57a8462df077e03b28` = local, octet-identique. Main Pulsar **`66bff3f3` inchangée** (vérifié après push). Zéro 403, zéro run CI.
+- **Non fait :** mise à jour de GOAL.md / rapport Phase 5 global — aucun rapport Phase 5 coordonné n'existe encore (seul `phase5/qsv-v1/` d'un autre chantier est présent) ; c'est au coordinateur de fusionner. Blue / Grid non touchés. Les 5 autres chantiers Phase 5 non touchés.
