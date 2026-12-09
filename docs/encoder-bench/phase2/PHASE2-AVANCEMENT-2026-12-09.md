@@ -190,7 +190,7 @@ Décisions Mathias : patch libobs n° 62 (go / no-go), voie 3 comme tactique,
 rejet voie 2 pour le live, émetteur des hints (Solar vs Prism), carte par
 défaut ROI pour le 15 janvier, cap ROI QSV.
 
-## 6. Fichiers poussés (branche, tête à confirmer après push)
+## 6. Fichiers poussés (branche, tête `ce30f22cb5b2210094b3698298b1cbedd3aca9e4`, 22 fichiers, 22 commits groupés par unité logique, aucun 403)
 
 - `docs/encoder-bench/phase2/gop/` : `bench_phase2_gop.py`,
   `results_phase2_gop.json`, `GOP10-ACTIVATION.md`,
