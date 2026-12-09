@@ -167,7 +167,8 @@ Solar) : chargement + hint nominal/bornes/16 max + cycle Identify →
 ## 7. Fichiers poussés
 
 **Branche Pulsar `Anaïs-Recherche-pulsar-roi-solar`** (depuis main
-`66bff3f3`, tête à compléter après poussée) :
+`66bff3f3`, tête `6aebf0ded3d10844474e61ba5ad5f071180afd6a`, 8 fichiers, 8
+commits, aucun 403) :
 - `plugins/pulsar-frontend-stub/include/pulsar-scene-hints.h` (nouveau)
 - `plugins/pulsar-frontend-stub/src/pulsar-frontend-stub.cpp` (patché, base `a80a4c5b`)
 - `plugins/pulsar-multi-stream/src/plugin-main.cpp` (patché, base `e46c94d0`)
@@ -178,7 +179,8 @@ Solar) : chargement + hint nominal/bornes/16 max + cycle Identify →
 - `docs/encoder-bench/phase3/roi-solar/PHASE3-ROI-SOLAR-2026-12-09.md` (ce rapport)
 
 **Branche Solar `Anaïs-Recherche-pulsar-roi-solar`** (depuis main
-`c71eab93`, tête à compléter après poussée) :
+`c71eab93`, tête `f0b93b9db5a57e4383a7375e8de3ee0ba9af66aa`, 3 fichiers, 3
+commits, aucun 403) :
 - `src/engine/scene-hints-emitter.ts` (nouveau)
 - `src/engine/scene-hints-emitter.README.md` (nouveau)
 - `tests/unit/scene-hints-emitter.test.ts` (nouveau)
