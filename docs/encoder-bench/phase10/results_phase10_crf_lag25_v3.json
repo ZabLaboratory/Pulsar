@@ -1,0 +1,72 @@
+{
+ "P10_F25_aom_av1_sc_crf28_lag25_v3": {
+  "bitrate_kbps": 2331.2,
+  "size_kb": 8537.3,
+  "encode_fps": 0.2,
+  "encode_s": 4082.7,
+  "psnr_avg": 37.19,
+  "ssim_all": 0.908312,
+  "psnr_text_band": 53.56,
+  "psnr_text_after_take": {
+   "300": 57.37,
+   "600": 59.68
+  },
+  "psnr_after_take": {
+   "300": 37.49,
+   "600": 37.25
+  },
+  "keyframes": [
+   0,
+   300,
+   600
+  ],
+  "encoder_opts": "-c:v libaom-av1 -cpu-used 5 -crf 28 -b:v 0 -g 300 -lag-in-frames 25 -row-mt 1 -enable-intrabc 1 -enable-palette 1 -pix_fmt yuv420p",
+  "vmaf": {
+   "vmaf_mean": 99.83,
+   "vmaf_min": 96.18,
+   "vmaf_harmonic_mean": 99.82,
+   "vmaf_p1": 99.0,
+   "vmaf_after_take": {
+    "300": 99.89,
+    "600": 100.0
+   },
+   "model": "vmaf_v0.6.1",
+   "n_frames": 900
+  }
+ },
+ "P10_F25_aom_av1_sc_crf36_lag25_v3": {
+  "bitrate_kbps": 1491.4,
+  "size_kb": 5461.6,
+  "encode_fps": 0.4,
+  "encode_s": 2302.0,
+  "psnr_avg": 36.69,
+  "ssim_all": 0.905794,
+  "psnr_text_band": 50.79,
+  "psnr_text_after_take": {
+   "300": 56.72,
+   "600": 58.7
+  },
+  "psnr_after_take": {
+   "300": 37.08,
+   "600": 36.69
+  },
+  "keyframes": [
+   0,
+   300,
+   600
+  ],
+  "encoder_opts": "-c:v libaom-av1 -cpu-used 5 -crf 36 -b:v 0 -g 300 -lag-in-frames 25 -row-mt 1 -enable-intrabc 1 -enable-palette 1 -pix_fmt yuv420p",
+  "vmaf": {
+   "vmaf_mean": 99.52,
+   "vmaf_min": 95.96,
+   "vmaf_harmonic_mean": 99.51,
+   "vmaf_p1": 98.44,
+   "vmaf_after_take": {
+    "300": 99.68,
+    "600": 99.98
+   },
+   "model": "vmaf_v0.6.1",
+   "n_frames": 900
+  }
+ }
+}
