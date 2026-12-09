@@ -1,0 +1,88 @@
+================================================================================
+DRAFT — NON APPLIQUÉ, NON COMPILÉ, NON TESTÉ
+Pulsar — hook Take -> IDR forcée + ROI texte/fond (objectif 2, phase 1)
+Date : 2026-12-09. Décision de Mathias requise avant toute application.
+Ancres vérifiées par grep le 2026-12-09 (voir check_roi_libobs.py, 11/11) :
+  - libobs/obs.h:2424-2433 : API ROI exportée (add/has/clear/enum/get_increment)
+  - stub takeCommitted : plugins/pulsar-frontend-stub/src/pulsar-frontend-stub.cpp:4014-4080
+    (vendor) et callback dual-lane ~6025-6033 (vendor->takeCommitted(...))
+  - videoEncoder_ : membre non-possédant, stub ~2772, assigné ~812
+  - NVENC forceIDR : plugins/obs-nvenc/nvenc.c:110 (reconfigure seulement)
+  - x264 ROI : plugins/obs-x264/obs-x264.c:751-774, cap :864
+  - AUCUNE API obs_encoder_request_keyframe dans le fork (grep 0) :
+    la hunk 1 ci-dessous la DÉCLARE, elle n'existe pas encore.
+Ce qui manque pour que ce patch compile et fonctionne (à faire après décision) :
+  (a) champ bool request_keyframe dans struct obs_encoder
+      (libobs/obs-internal.h) + implémentation dans libobs/obs-encoder.c ;
+  (b) obs-x264.c : dans obs_x264_encode, si le drapeau est levé,
+      pic.b_keyframe = 1 et effacer le drapeau ;
+  (c) nvenc.c : dans l'encode, si le drapeau est levé,
+      params.encodePicFlags |= NV_ENC_PIC_FLAG_FORCEIDR et effacer ;
+  (d) QSV : cap ROI absent (obs-qsv11.c:1299) -> add_roi refuse ;
+      le hook ROI ne fera rien sur QSV tant que le cap n'est pas ajouté.
+Sans (a)-(c), la hunk 2 appelle une fonction déclarée mais non définie :
+NE PAS APPLIQUER TEL QUEL.
+================================================================================
+
+--- a/libobs/obs.h
++++ b/libobs/obs.h
+@@ -2430,6 +2430,11 @@
+ EXPORT void obs_encoder_enum_roi(obs_encoder_t *encoder, void (*enum_proc)(void *, struct obs_encoder_roi *),
+ 				 void *param);
+ EXPORT uint32_t obs_encoder_get_roi_increment(const obs_encoder_t *encoder);
++
++/* Pulsar (draft) : demande une IDR sur la prochaine frame encodée.
++ * Retourne false si l'encodeur ne supporte pas le forçage (cap absent).
++ * Le drapeau est consommé par l'encodeur (x264 : pic.b_keyframe ;
++ * NVENC : NV_ENC_PIC_FLAG_FORCEIDR) puis effacé. */
++EXPORT bool obs_encoder_request_keyframe(obs_encoder_t *encoder);
+ 
+ #ifdef __cplusplus
+ }
+
+--- a/plugins/pulsar-frontend-stub/src/pulsar-frontend-stub.cpp
++++ b/plugins/pulsar-frontend-stub/src/pulsar-frontend-stub.cpp
+@@ -6022,6 +6022,38 @@
+ 		vendor->takeCommitted(sceneSwitchTakeId, frameId, ptsNs, true);
+ 	else
+ 		vendor->takeCommitted(sceneSwitchTakeId, frameId, ptsNs);
++
++	/* Pulsar objectif 2, phase 1 (DRAFT) : hook Take -> encodeur.
++	 * Point d'ancrage : le Take vient d'être commis à la frontière de
++	 * frame, frameId/ptsNs connus. videoEncoder_ est l'encodeur unique
++	 * (encode-once / fan-out) ; il est non-possédant, setup en est
++	 * propriétaire — ne jamais le libérer ici.
++	 * (1) IDR : obs_encoder_request_keyframe(videoEncoder_) — API à
++	 *     créer, voir (a)-(c) ci-dessus. Sans elle, pas de forçage.
++	 * (2) ROI : clear puis re-pose. Bande texte 1280x720 (à adapter à
++	 *     la résolution réelle via obs_encoder_get_width/height) :
++	 *     texte priorité +0.3 (QP -15), fond priorité -0.3 (QP +15).
++	 *     Priorités bornées à [-1,1] par add_roi ; régions >= 16 px.
++	 *     Sur QSV, add_roi retourne false (cap absent) : on logue,
++	 *     on ne bloque pas le Take. */
++	if (videoEncoder_) {
++		if (!obs_encoder_request_keyframe(videoEncoder_))
++			blog(LOG_WARNING, "[pulsar-scene-switch] Take %s frame %llu : "
++				"IDR request refused (no keyframe API / unsupported encoder)",
++				sceneSwitchTakeId.c_str(), (unsigned long long)frameId);
++		obs_encoder_clear_roi(videoEncoder_);
++		const uint32_t w = obs_encoder_get_width(videoEncoder_);
++		const uint32_t h = obs_encoder_get_height(videoEncoder_);
++		if (w >= 640 && h >= 360) {
++			struct obs_encoder_roi text = {
++				.top = h * 470 / 720, .bottom = h * 650 / 720,
++				.left = w * 60 / 1280, .right = w * 1220 / 1280,
++				.priority = 0.3f};
++			struct obs_encoder_roi bg = {
++				.top = 0, .bottom = h, .left = 0, .right = w,
++				.priority = -0.3f};
++			/* Ordre : fond d'abord, texte ensuite (le texte recouvre
++			 * le fond dans la carte de QP ; l'ordre inverse l'écraserait). */
++			obs_encoder_add_roi(videoEncoder_, &bg);
++			if (!obs_encoder_add_roi(videoEncoder_, &text))
++				blog(LOG_WARNING, "[pulsar-scene-switch] Take %s : "
++					"ROI texte refusée (cap absent ?)", sceneSwitchTakeId.c_str());
++		}
++	}
++
+ 	blog(LOG_INFO, "[pulsar-dual-lane] TakeCommitted count=%llu frame_id=%llu pts_ns=%llu "
