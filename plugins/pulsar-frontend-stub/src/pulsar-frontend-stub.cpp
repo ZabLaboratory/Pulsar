@@ -6288,6 +6288,11 @@ bool PulsarFrontendAPI::setup()
         encoderFallback = true;
     }
 
+    // PULSAR_VIDEO_AQ_MODE: -1 = unset (today's behaviour: no x264opts set,
+    // x264 applies its own default aq-mode 1). Parsed + validated in the
+    // !encoderFallback block below, next to the other PULSAR_VIDEO_* knobs.
+    int aqMode = -1;
+
     OBSDataAutoRelease vEncSettings = obs_data_create();
     if (!encoderFallback) {
         // Validate/normalise every knob before create (ADR §3.2) so a bad env
@@ -6326,6 +6331,20 @@ bool PulsarFrontendAPI::setup()
                       "for encoder '%s'; using default '%s'", e, reportFamily, presets.dflt);
         }
 
+        // PULSAR_VIDEO_AQ_MODE picks x264's AQ method (0 none, 1 variance,
+        // 2 autovariance, 3 autovariance-biased; x264's own names, verified
+        // against libx264). Unset = today's behaviour. Strict parse on
+        // purpose: std::atoi("abc") is 0, which would silently select
+        // aq-mode 0 -- unlike BITRATE/KEYINT_SEC, 0 is a valid value here,
+        // so a non-numeric string must be rejected, not coerced.
+        if (const char *e = std::getenv("PULSAR_VIDEO_AQ_MODE"); e && *e) {
+            char *end = nullptr;
+            const long v = std::strtol(e, &end, 10);
+            if (end && *end == '\0' && v >= 0 && v <= 3) aqMode = static_cast<int>(v);
+            else blog(LOG_WARNING, "[pulsar-frontend-stub] PULSAR_VIDEO_AQ_MODE=%s "
+                      "rejected (0..3); using x264 default", e);
+        }
+
         obs_data_set_int(vEncSettings, "bitrate", videoBitrate);
         obs_data_set_string(vEncSettings, "rate_control", rateControl.c_str());
         obs_data_set_int(vEncSettings, "keyint_sec", keyintSec);
@@ -6352,6 +6371,26 @@ bool PulsarFrontendAPI::setup()
                  "PULSAR_NVENC_LOW_LATENCY=0 or invalid");
         } else if (std::strcmp(encoderId, "obs_x264") == 0) {
             obs_data_set_string(vEncSettings, "tune", "zerolatency"); // x264-only knob
+            // PULSAR_VIDEO_AQ_MODE (x264-only): obs-x264 has no dedicated
+            // aq-mode setting; the free-text "x264opts" setting is parsed by
+            // obs_parse_options and every entry reaches x264_param_parse
+            // (obs-x264.c), so "aq-mode=N" lands in x264 directly. Unset
+            // leaves x264opts untouched: x264 applies its own default (1).
+            if (aqMode != -1) {
+                obs_data_set_string(vEncSettings, "x264opts",
+                                    ("aq-mode=" + std::to_string(aqMode)).c_str());
+                blog(LOG_INFO, "[pulsar-frontend-stub] x264 aq-mode=%d (%s)", aqMode,
+                     aqMode == 0   ? "none"
+                     : aqMode == 1 ? "variance"
+                     : aqMode == 2 ? "autovariance"
+                                   : "autovariance-biased");
+            }
+        }
+        if (aqMode != -1 && std::strcmp(encoderId, "obs_x264") != 0) {
+            // NVENC/QSV/AMF have their own AQ (NVENC: spatial/temporal AQ);
+            // aq-mode is an x264 param name and means nothing to them.
+            blog(LOG_WARNING, "[pulsar-frontend-stub] PULSAR_VIDEO_AQ_MODE=%d ignored "
+                 "for encoder '%s' (x264-only)", aqMode, reportFamily);
         }
 
         videoEncoder = obs_video_encoder_create(encoderId, "PulsarVideoEnc", vEncSettings, nullptr);
@@ -6368,6 +6407,9 @@ bool PulsarFrontendAPI::setup()
         // regardless of any GPU-oriented env knobs.
         obs_data_clear(vEncSettings);
         applyX264Defaults(vEncSettings, videoBitrate);
+        if (aqMode != -1)
+            blog(LOG_WARNING, "[pulsar-frontend-stub] PULSAR_VIDEO_AQ_MODE=%d not applied: "
+                 "x264 fallback is byte-for-byte today's behaviour (ADR §3.2(3))", aqMode);
         encoderId = "obs_x264";
         videoEncoder = obs_video_encoder_create("obs_x264", "PulsarVideoEnc", vEncSettings, nullptr);
     }

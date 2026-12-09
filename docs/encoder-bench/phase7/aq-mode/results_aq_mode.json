@@ -1,0 +1,112 @@
+{
+ "R-B_aqdefaut": {
+  "bitrate_kbps": 3464.1,
+  "encode_fps": 31.6,
+  "encode_s": 9.5,
+  "keyframes": [
+   0
+  ],
+  "psnr_agg": 64.22,
+  "psnr_min": 47.5,
+  "psnr_text_agg": 54.51,
+  "psnr_text_min": 37.42,
+  "ssim_all": 0.999886,
+  "variant": "B recherche (CBR 6000k, GOP 10s, sc40, aq defaut)",
+  "method": "recherche-agrege (mse_avg)",
+  "vmaf_mean": 99.38,
+  "vmaf_min": 96.19,
+  "vmaf_p1": 97.79,
+  "model": "vmaf_v0.6.1",
+  "n_frames": 300
+ },
+ "R-F_aqmode3": {
+  "bitrate_kbps": 3902.1,
+  "encode_fps": 32.3,
+  "encode_s": 9.3,
+  "keyframes": [
+   0
+  ],
+  "psnr_agg": 67.17,
+  "psnr_min": 50.12,
+  "psnr_text_agg": 56.87,
+  "psnr_text_min": 39.93,
+  "ssim_all": 0.999926,
+  "variant": "F recherche + aq-mode 3",
+  "method": "recherche-agrege (mse_avg)",
+  "vmaf_mean": 99.39,
+  "vmaf_min": 96.73,
+  "vmaf_p1": 97.83,
+  "model": "vmaf_v0.6.1",
+  "n_frames": 300
+ },
+ "V2-AQ0_defaut": {
+  "bitrate_kbps": 2515.8,
+  "size_kb": 9213.2,
+  "encode_fps": 16.0,
+  "encode_s": 56.3,
+  "psnr_avg": 36.7,
+  "ssim_all": 0.923347,
+  "psnr_text_band": 34.67,
+  "psnr_text_after_take": {
+   "300": 37.49,
+   "600": 37.93
+  },
+  "psnr_after_take": {
+   "300": 37.31,
+   "600": 37.42
+  },
+  "keyframes": [
+   0,
+   300,
+   600
+  ],
+  "variant": "M Phase 5 (CBR 2500k, GOP 10s, sc40, aq defaut)",
+  "method": "phase5-moyenne-par-frame",
+  "vmaf_mean": 96.55,
+  "vmaf_min": 92.36,
+  "vmaf_p1": 95.51,
+  "model": "vmaf_v0.6.1",
+  "n_frames": 900,
+  "psnr_fond_band": 37.47,
+  "psnr_fond_after_take": {
+   "300": 38.18,
+   "600": 37.57
+  },
+  "fond_crop": "crop=300:200:950:150"
+ },
+ "V2-AQ3_aqmode3": {
+  "bitrate_kbps": 2513.0,
+  "size_kb": 9202.9,
+  "encode_fps": 19.7,
+  "encode_s": 45.8,
+  "psnr_avg": 35.9,
+  "ssim_all": 0.921896,
+  "psnr_text_band": 32.52,
+  "psnr_text_after_take": {
+   "300": 35.26,
+   "600": 35.56
+  },
+  "psnr_after_take": {
+   "300": 36.76,
+   "600": 36.85
+  },
+  "keyframes": [
+   0,
+   300,
+   600
+  ],
+  "variant": "M Phase 5 + aq-mode 3",
+  "method": "phase5-moyenne-par-frame",
+  "vmaf_mean": 95.21,
+  "vmaf_min": 92.49,
+  "vmaf_p1": 94.25,
+  "model": "vmaf_v0.6.1",
+  "n_frames": 900,
+  "psnr_fond_band": 37.25,
+  "psnr_fond_after_take": {
+   "300": 37.94,
+   "600": 37.5
+  },
+  "fond_crop": "crop=300:200:950:150"
+ }
+}

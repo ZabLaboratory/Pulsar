@@ -67,6 +67,7 @@
 #include <chrono>
 #include <condition_variable>
 #include <cstdint>
+#include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <map>
@@ -1569,6 +1570,22 @@ static const char *applied_preset(obs_data_t *s)
     return "";
 }
 
+// AQ mode active on the bound x264 encoder, read back from its live
+// settings: the stub writes it as x264opts="aq-mode=N" (PULSAR_VIDEO_AQ_MODE).
+// -1 = not set at boot (x264 applies its own default 1); never guessed, and
+// a malformed x264opts reads as unset rather than as a value.
+static int aq_mode_from_x264opts(obs_data_t *s)
+{
+    const char *opts = obs_data_get_string(s, "x264opts");
+    if (!opts || !*opts) return -1;
+    const char *p = std::strstr(opts, "aq-mode=");
+    if (!p) return -1;
+    char *end = nullptr;
+    const long v = std::strtol(p + 8, &end, 10);
+    if (end == p + 8 || v < 0 || v > 3) return -1;
+    return static_cast<int>(v);
+}
+
 static bool iequals(const char *a, const char *b)
 {
     if (!a || !b) return false;
@@ -1721,6 +1738,11 @@ void on_get_video_settings(obs_data_t * /*req*/, obs_data_t *res, void *)
         obs_data_set_string(res, "video_encoder", active_encoder_family(vEnc));
         obs_data_set_string(res, "video_preset", applied_preset(s));
         obs_data_set_string(res, "video_profile", obs_data_get_string(s, "profile"));
+        // AQ mode joins the boot-fixed snapshot: set at boot via
+        // PULSAR_VIDEO_AQ_MODE, omitted when unset (x264 default 1 applies).
+        const int aqMode = aq_mode_from_x264opts(s);
+        if (aqMode != -1)
+            obs_data_set_int(res, "video_aq_mode", aqMode);
     }
     if (aEnc) {
         OBSDataAutoRelease s = obs_encoder_get_settings(aEnc);
@@ -2426,10 +2448,11 @@ void on_set_video_settings(obs_data_t *req, obs_data_t *res, void *)
     // the same typed "respawn to change" contract as fps.
     if (obs_data_has_user_value(req, "video_encoder") ||
         obs_data_has_user_value(req, "video_preset") ||
-        obs_data_has_user_value(req, "video_profile")) {
+        obs_data_has_user_value(req, "video_profile") ||
+        obs_data_has_user_value(req, "video_aq_mode")) {
         obs_data_set_string(res, "error",
-            "video_encoder / video_preset / video_profile are fixed at boot via "
-            "PULSAR_VIDEO_ENCODER; restart pulsar.exe with new env vars to change them");
+            "video_encoder / video_preset / video_profile / video_aq_mode are fixed at boot via "
+            "PULSAR_VIDEO_ENCODER / PULSAR_VIDEO_AQ_MODE; restart pulsar.exe with new env vars to change them");
         return;
     }
 
@@ -2592,6 +2615,22 @@ void on_get_capabilities(obs_data_t * /*req*/, obs_data_t *res, void *)
                            kPolicyKeyintSecMax);
             set_int_window(fam, "bitrate", props.get(), "bitrate", kPolicyVideoBitrateMinKbps,
                            kPolicyVideoBitrateMaxKbps);
+
+            // AQ modes (x264 only): x264 exposes aq-mode solely through the
+            // free-text "x264opts" setting, so no libobs list property exists
+            // to read -- unlike presets/profiles/rate-controls above. The
+            // values are x264's own 0..3 (0 none, 1 variance, 2 autovariance,
+            // 3 autovariance-biased), published as a static documented list,
+            // never guessed from another family.
+            if (std::strcmp(familyName[idx], "x264") == 0) {
+                OBSDataArrayAutoRelease aqModes = obs_data_array_create();
+                for (int m = 0; m <= 3; ++m) {
+                    OBSDataAutoRelease item = obs_data_create();
+                    obs_data_set_int(item, "value", m);
+                    obs_data_array_push_back(aqModes, item);
+                }
+                obs_data_set_array(fam, "aq_modes", aqModes);
+            }
 
             obs_data_array_push_back(families, fam);
         }
