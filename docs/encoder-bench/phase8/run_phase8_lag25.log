@@ -1,0 +1,39 @@
+P8_F25_aom_av1_sc_crf32_lag25: VMAF=99.583284 en 69s (13.0 fps)
+{
+ "P8_F25_aom_av1_sc_crf32_lag25": {
+  "bitrate_kbps": 199.0,
+  "size_kb": 728.6,
+  "encode_fps": 1.1,
+  "encode_s": 841.0,
+  "psnr_avg": 38.96,
+  "ssim_all": 0.926914,
+  "psnr_text_band": 53.23,
+  "psnr_text_after_take": {
+   "300": 57.84,
+   "600": 59.2
+  },
+  "psnr_after_take": {
+   "300": 38.84,
+   "600": 39.04
+  },
+  "keyframes": [
+   0,
+   300,
+   600
+  ],
+  "encoder_opts": "-c:v libaom-av1 -cpu-used 5 -crf 32 -b:v 0 -g 300 -lag-in-frames 25 -row-mt 1 -enable-intrabc 1 -enable-palette 1 -pix_fmt yuv420p",
+  "vmaf": {
+   "vmaf_mean": 99.58,
+   "vmaf_min": 96.6,
+   "vmaf_harmonic_mean": 99.58,
+   "vmaf_p1": 98.79,
+   "vmaf_after_take": {
+    "300": 99.5,
+    "600": 99.8
+   },
+   "model": "vmaf_v0.6.1",
+   "n_frames": 900
+  }
+ }
+}
+EXIT=0
