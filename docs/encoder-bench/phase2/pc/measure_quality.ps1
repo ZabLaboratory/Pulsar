@@ -87,13 +87,16 @@ foreach ($line in (Get-Content $ssimLog)) {
 
 # VMAF optionnel : modèle .json (libvmaf >= 2.0). Chemin Windows échappé pour
 # le graphe de filtres (C:\ -> C\:/, antislashs -> slashs).
+# Option `model=path=...` (phase 6) : `model_path=` est rejeté par ffmpeg 7.0.2
+# (`Option not found`, prouvé phase 5). Le reste de ce script est le banc
+# phase 1 (corpus 10 s, Takes 75/150/225) — inchangé, document historique.
 $vmafMean = $null; $vmafMin = $null
 if ($VmafModel -ne "") {
     if (-not (Test-Path $VmafModel)) { throw "Modèle VMAF introuvable : $VmafModel" }
     $modelEsc = $VmafModel.Replace('\', '/').Replace(':', '\:')
     $vmafLog = Join-Path $OutDir "vmaf_$Tag.json"
     $vmafLogEsc = $vmafLog.Replace('\', '/')
-    $lavfi = "libvmaf=model_path='$modelEsc':log_fmt=json:log_path=$vmafLogEsc:psnr=1:ssim=1"
+    $lavfi = "libvmaf=model=path='$modelEsc':log_fmt=json:log_path=$vmafLogEsc:psnr=1:ssim=1"
     ffmpeg -y -i $Ref -i $Enc -lavfi $lavfi -f null - 2> (Join-Path $OutDir "vmaf_${Tag}.stderr.log")
     if (Test-Path $vmafLog) {
         $vmafJson = Get-Content $vmafLog -Raw | ConvertFrom-Json

@@ -183,10 +183,11 @@ Take-aware sur contenu réel.
 par ffmpeg 7.0.2 (`Option not found` sur `filter_complex`). L'option
 correcte sur ce build est `model=path=…`. Commande validée ici :
 `ffmpeg -i ref -i enc -filter_complex "[0:v][1:v]libvmaf=model=path=<chemin>/vmaf_v0.6.1.json:n_threads=4:log_path=vmaf.json:log_fmt=json" -f null -`.
-⚠️ `measure_quality.ps1` (phase 2) utilise `model_path=` : **à vérifier
-sur le PC** — si le ffmpeg Windows le rejette, basculer sur
-`model=path=` (les builds récents ont pu renommer l'option ; tester avant
-la matrice, ne pas découvrir l'échec en pleine série).
+⚠️ `measure_quality.ps1` (phase 2) utilisait `model_path=` : **corrigé en
+Phase 6** — le pack PC utilise désormais `model=path=` (voir
+`docs/encoder-bench/phase4-validation/pc-pack/measure_quality.ps1`) ; plus
+rien à vérifier sur le PC de ce côté, sauf si le ffmpeg Windows rejette
+aussi `model=path=` (alors noter l'erreur exacte, ne pas bricoler).
 
 ### Installation Windows exacte (PC, ce soir)
 
@@ -206,8 +207,8 @@ avec la correction d'option ci-dessus :
    doit retourner une ligne ; sinon VMAF = ABSENT, le dire, PSNR/SSIM
    seulement.
 4. Mesurer : `.\measure_quality.ps1 -Ref $SRC -Enc out\<fichier> -Tag <Tag>
-   -VmafModel "C:\bench\pulsar\models\vmaf_v0.6.1.json"` — avec la
-   réserve sur `model_path=` vs `model=path=` ci-dessus.
+   -VmafModel "C:\bench\pulsar\models\vmaf_v0.6.1.json"` — option VMAF
+   `model=path=` depuis la correction Phase 6 (voir ci-dessus).
 5. Comparer les variantes **entre elles**, pas à un seuil universel
    (modèle 1080p sur du 720p).
 
