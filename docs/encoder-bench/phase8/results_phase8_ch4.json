@@ -1,0 +1,632 @@
+{
+ "V2-6000-M-AQ0": {
+  "bitrate_kbps": 6016.6,
+  "size_kb": 22033.5,
+  "encode_fps": 17.2,
+  "encode_s": 52.3,
+  "psnr_avg": 37.7,
+  "ssim_all": 0.935488,
+  "psnr_text_band": 36.27,
+  "psnr_text_after_take": {
+   "300": 38.94,
+   "600": 39.29
+  },
+  "psnr_after_take": {
+   "300": 38.2,
+   "600": 38.46
+  },
+  "keyframes": [
+   0,
+   300,
+   600
+  ],
+  "psnr_fond_band": 38.24,
+  "psnr_fond_after_take": {
+   "300": 38.85,
+   "600": 38.59
+  },
+  "fond_crop": "crop=300:200:950:150",
+  "variant": "v2 CBR 6000k GOP10 sc40 (voie defaut) aq defaut",
+  "method": "phase5-moyenne-par-frame",
+  "vmaf_mean": 97.76,
+  "vmaf_min": 96.5,
+  "vmaf_p1": 96.89,
+  "model": "vmaf_v0.6.1",
+  "n_frames": 900
+ },
+ "V2-6000-M-AQ3": {
+  "bitrate_kbps": 6009.7,
+  "size_kb": 22008.2,
+  "encode_fps": 18.4,
+  "encode_s": 49.0,
+  "psnr_avg": 37.01,
+  "ssim_all": 0.93428,
+  "psnr_text_band": 34.19,
+  "psnr_text_after_take": {
+   "300": 36.47,
+   "600": 36.87
+  },
+  "psnr_after_take": {
+   "300": 37.66,
+   "600": 37.71
+  },
+  "keyframes": [
+   0,
+   300,
+   600
+  ],
+  "psnr_fond_band": 38.06,
+  "psnr_fond_after_take": {
+   "300": 38.78,
+   "600": 38.6
+  },
+  "fond_crop": "crop=300:200:950:150",
+  "variant": "v2 CBR 6000k GOP10 sc40 (voie defaut) + aq-mode 3",
+  "method": "phase5-moyenne-par-frame",
+  "vmaf_mean": 96.74,
+  "vmaf_min": 95.79,
+  "vmaf_p1": 95.96,
+  "model": "vmaf_v0.6.1",
+  "n_frames": 900
+ },
+ "V2-2500-K-AQ0": {
+  "bitrate_kbps": 2513.9,
+  "size_kb": 9206.3,
+  "encode_fps": 22.3,
+  "encode_s": 40.3,
+  "psnr_avg": 37.28,
+  "ssim_all": 0.924199,
+  "psnr_text_band": 43.52,
+  "psnr_text_after_take": {
+   "300": 45.97,
+   "600": 45.95
+  },
+  "psnr_after_take": {
+   "300": 37.61,
+   "600": 37.64
+  },
+  "keyframes": [
+   0,
+   300,
+   600
+  ],
+  "psnr_fond_band": 37.42,
+  "psnr_fond_after_take": {
+   "300": 38.27,
+   "600": 37.29
+  },
+  "fond_crop": "crop=300:200:950:150",
+  "variant": "v2 CBR 2500k ROI combinee texte -0.1 + fond +0.1 (GOP_TAKE) aq defaut",
+  "method": "phase5-moyenne-par-frame",
+  "vmaf_mean": 97.42,
+  "vmaf_min": 90.82,
+  "vmaf_p1": 96.15,
+  "model": "vmaf_v0.6.1",
+  "n_frames": 900
+ },
+ "V2-2500-K-AQ3": {
+  "bitrate_kbps": 2510.8,
+  "size_kb": 9195.0,
+  "encode_fps": 24.3,
+  "encode_s": 37.1,
+  "psnr_avg": 36.75,
+  "ssim_all": 0.923154,
+  "psnr_text_band": 41.36,
+  "psnr_text_after_take": {
+   "300": 44.58,
+   "600": 44.3
+  },
+  "psnr_after_take": {
+   "300": 37.29,
+   "600": 37.29
+  },
+  "keyframes": [
+   0,
+   300,
+   600
+  ],
+  "psnr_fond_band": 37.22,
+  "psnr_fond_after_take": {
+   "300": 37.89,
+   "600": 37.48
+  },
+  "fond_crop": "crop=300:200:950:150",
+  "variant": "v2 CBR 2500k ROI combinee texte -0.1 + fond +0.1 (GOP_TAKE) + aq-mode 3",
+  "method": "phase5-moyenne-par-frame",
+  "vmaf_mean": 96.73,
+  "vmaf_min": 90.42,
+  "vmaf_p1": 95.7,
+  "model": "vmaf_v0.6.1",
+  "n_frames": 900
+ },
+ "V2-2500-L-AQ0": {
+  "bitrate_kbps": 2516.6,
+  "size_kb": 9215.9,
+  "encode_fps": 25.5,
+  "encode_s": 35.3,
+  "psnr_avg": 37.13,
+  "ssim_all": 0.923978,
+  "psnr_text_band": 38.98,
+  "psnr_text_after_take": {
+   "300": 42.2,
+   "600": 42.19
+  },
+  "psnr_after_take": {
+   "300": 37.52,
+   "600": 37.57
+  },
+  "keyframes": [
+   0,
+   300,
+   600
+  ],
+  "psnr_fond_band": 37.46,
+  "psnr_fond_after_take": {
+   "300": 38.23,
+   "600": 37.36
+  },
+  "fond_crop": "crop=300:200:950:150",
+  "variant": "v2 CBR 2500k ROI texte seul -0.1 (GOP_TAKE) aq defaut",
+  "method": "phase5-moyenne-par-frame",
+  "vmaf_mean": 97.23,
+  "vmaf_min": 92.47,
+  "vmaf_p1": 95.8,
+  "model": "vmaf_v0.6.1",
+  "n_frames": 900
+ },
+ "V2-2500-L-AQ3": {
+  "bitrate_kbps": 2512.8,
+  "size_kb": 9202.1,
+  "encode_fps": 23.9,
+  "encode_s": 37.6,
+  "psnr_avg": 36.56,
+  "ssim_all": 0.922886,
+  "psnr_text_band": 36.73,
+  "psnr_text_after_take": {
+   "300": 39.82,
+   "600": 40.2
+  },
+  "psnr_after_take": {
+   "300": 37.2,
+   "600": 37.21
+  },
+  "keyframes": [
+   0,
+   300,
+   600
+  ],
+  "psnr_fond_band": 37.25,
+  "psnr_fond_after_take": {
+   "300": 38.04,
+   "600": 37.47
+  },
+  "fond_crop": "crop=300:200:950:150",
+  "variant": "v2 CBR 2500k ROI texte seul -0.1 (GOP_TAKE) + aq-mode 3",
+  "method": "phase5-moyenne-par-frame",
+  "vmaf_mean": 96.37,
+  "vmaf_min": 92.96,
+  "vmaf_p1": 95.33,
+  "model": "vmaf_v0.6.1",
+  "n_frames": 900
+ },
+ "V2-6000-K-AQ0": {
+  "bitrate_kbps": 6020.7,
+  "size_kb": 22048.3,
+  "encode_fps": 12.5,
+  "encode_s": 72.2,
+  "psnr_avg": 38.12,
+  "ssim_all": 0.936081,
+  "psnr_text_band": 44.99,
+  "psnr_text_after_take": {
+   "300": 47.44,
+   "600": 47.43
+  },
+  "psnr_after_take": {
+   "300": 38.51,
+   "600": 38.45
+  },
+  "keyframes": [
+   0,
+   300,
+   600
+  ],
+  "psnr_fond_band": 38.19,
+  "psnr_fond_after_take": {
+   "300": 38.87,
+   "600": 38.55
+  },
+  "fond_crop": "crop=300:200:950:150",
+  "variant": "v2 CBR 6000k ROI combinee texte -0.1 + fond +0.1 (GOP_TAKE) aq defaut",
+  "method": "phase5-moyenne-par-frame",
+  "vmaf_mean": 98.22,
+  "vmaf_min": 95.1,
+  "vmaf_p1": 97.48,
+  "model": "vmaf_v0.6.1",
+  "n_frames": 900
+ },
+ "V2-6000-K-AQ3": {
+  "bitrate_kbps": 6006.9,
+  "size_kb": 21998.1,
+  "encode_fps": 20.5,
+  "encode_s": 43.9,
+  "psnr_avg": 37.77,
+  "ssim_all": 0.935353,
+  "psnr_text_band": 42.79,
+  "psnr_text_after_take": {
+   "300": 45.36,
+   "600": 45.25
+  },
+  "psnr_after_take": {
+   "300": 38.23,
+   "600": 38.12
+  },
+  "keyframes": [
+   0,
+   300,
+   600
+  ],
+  "psnr_fond_band": 38.05,
+  "psnr_fond_after_take": {
+   "300": 38.7,
+   "600": 38.45
+  },
+  "fond_crop": "crop=300:200:950:150",
+  "variant": "v2 CBR 6000k ROI combinee texte -0.1 + fond +0.1 (GOP_TAKE) + aq-mode 3",
+  "method": "phase5-moyenne-par-frame",
+  "vmaf_mean": 97.77,
+  "vmaf_min": 94.98,
+  "vmaf_p1": 97.01,
+  "model": "vmaf_v0.6.1",
+  "n_frames": 900
+ },
+ "V2-6000-L-AQ0": {
+  "bitrate_kbps": 6017.9,
+  "size_kb": 22038.0,
+  "encode_fps": 19.3,
+  "encode_s": 46.7,
+  "psnr_avg": 38.04,
+  "ssim_all": 0.936094,
+  "psnr_text_band": 40.78,
+  "psnr_text_after_take": {
+   "300": 43.18,
+   "600": 43.61
+  },
+  "psnr_after_take": {
+   "300": 38.38,
+   "600": 38.57
+  },
+  "keyframes": [
+   0,
+   300,
+   600
+  ],
+  "psnr_fond_band": 38.24,
+  "psnr_fond_after_take": {
+   "300": 38.85,
+   "600": 38.56
+  },
+  "fond_crop": "crop=300:200:950:150",
+  "variant": "v2 CBR 6000k ROI texte seul -0.1 (GOP_TAKE) aq defaut",
+  "method": "phase5-moyenne-par-frame",
+  "vmaf_mean": 98.0,
+  "vmaf_min": 96.03,
+  "vmaf_p1": 97.18,
+  "model": "vmaf_v0.6.1",
+  "n_frames": 900
+ },
+ "V2-6000-L-AQ3": {
+  "bitrate_kbps": 6010.2,
+  "size_kb": 22010.2,
+  "encode_fps": 20.6,
+  "encode_s": 43.6,
+  "psnr_avg": 37.58,
+  "ssim_all": 0.93507,
+  "psnr_text_band": 38.45,
+  "psnr_text_after_take": {
+   "300": 41.04,
+   "600": 41.16
+  },
+  "psnr_after_take": {
+   "300": 38.05,
+   "600": 38.15
+  },
+  "keyframes": [
+   0,
+   300,
+   600
+  ],
+  "psnr_fond_band": 38.07,
+  "psnr_fond_after_take": {
+   "300": 38.77,
+   "600": 38.57
+  },
+  "fond_crop": "crop=300:200:950:150",
+  "variant": "v2 CBR 6000k ROI texte seul -0.1 (GOP_TAKE) + aq-mode 3",
+  "method": "phase5-moyenne-par-frame",
+  "vmaf_mean": 97.59,
+  "vmaf_min": 96.16,
+  "vmaf_p1": 96.71,
+  "model": "vmaf_v0.6.1",
+  "n_frames": 900
+ },
+ "V3-6000-M-AQ0": {
+  "bitrate_kbps": 6065.8,
+  "size_kb": 22213.7,
+  "encode_fps": 21.8,
+  "encode_s": 41.3,
+  "psnr_avg": 35.61,
+  "ssim_all": 0.914184,
+  "psnr_text_band": 34.96,
+  "psnr_text_after_take": {
+   "300": 37.21,
+   "600": 37.7
+  },
+  "psnr_after_take": {
+   "300": 36.44,
+   "600": 36.02
+  },
+  "keyframes": [
+   0,
+   300,
+   600
+  ],
+  "psnr_fond_band": 35.79,
+  "psnr_fond_after_take": {
+   "300": 39.78,
+   "600": 34.64
+  },
+  "fond_crop": "crop=300:200:950:150",
+  "variant": "v3 CBR 6000k GOP10 sc40 (voie defaut) aq defaut",
+  "method": "phase5-moyenne-par-frame",
+  "vmaf_mean": 97.35,
+  "vmaf_min": 96.07,
+  "vmaf_p1": 96.23,
+  "model": "vmaf_v0.6.1",
+  "n_frames": 900
+ },
+ "V3-6000-M-AQ3": {
+  "bitrate_kbps": 6062.7,
+  "size_kb": 22202.1,
+  "encode_fps": 21.0,
+  "encode_s": 42.9,
+  "psnr_avg": 34.78,
+  "ssim_all": 0.91239,
+  "psnr_text_band": 32.67,
+  "psnr_text_after_take": {
+   "300": 34.81,
+   "600": 35.05
+  },
+  "psnr_after_take": {
+   "300": 35.8,
+   "600": 35.23
+  },
+  "keyframes": [
+   0,
+   300,
+   600
+  ],
+  "psnr_fond_band": 35.3,
+  "psnr_fond_after_take": {
+   "300": 39.55,
+   "600": 34.04
+  },
+  "fond_crop": "crop=300:200:950:150",
+  "variant": "v3 CBR 6000k GOP10 sc40 (voie defaut) + aq-mode 3",
+  "method": "phase5-moyenne-par-frame",
+  "vmaf_mean": 95.73,
+  "vmaf_min": 94.05,
+  "vmaf_p1": 94.32,
+  "model": "vmaf_v0.6.1",
+  "n_frames": 900
+ },
+ "V3-2500-K-AQ3": {
+  "bitrate_kbps": 2533.1,
+  "size_kb": 9276.5,
+  "encode_fps": 27.1,
+  "encode_s": 33.3,
+  "psnr_avg": 33.92,
+  "ssim_all": 0.892853,
+  "psnr_text_band": 38.45,
+  "psnr_text_after_take": {
+   "300": 41.74,
+   "600": 41.71
+  },
+  "psnr_after_take": {
+   "300": 34.96,
+   "600": 34.34
+  },
+  "keyframes": [
+   0,
+   300,
+   600
+  ],
+  "psnr_fond_band": 33.94,
+  "psnr_fond_after_take": {
+   "300": 38.36,
+   "600": 32.37
+  },
+  "fond_crop": "crop=300:200:950:150",
+  "variant": "v3 CBR 2500k ROI combinee texte -0.1 + fond +0.1 (GOP_TAKE) + aq-mode 3",
+  "method": "phase5-moyenne-par-frame",
+  "vmaf_mean": 94.82,
+  "vmaf_min": 88.54,
+  "vmaf_p1": 93.33,
+  "model": "vmaf_v0.6.1",
+  "n_frames": 900
+ },
+ "V3-2500-L-AQ3": {
+  "bitrate_kbps": 2530.2,
+  "size_kb": 9265.9,
+  "encode_fps": 27.7,
+  "encode_s": 32.5,
+  "psnr_avg": 33.8,
+  "ssim_all": 0.892885,
+  "psnr_text_band": 34.37,
+  "psnr_text_after_take": {
+   "300": 37.37,
+   "600": 37.56
+  },
+  "psnr_after_take": {
+   "300": 34.84,
+   "600": 34.25
+  },
+  "keyframes": [
+   0,
+   300,
+   600
+  ],
+  "psnr_fond_band": 34.01,
+  "psnr_fond_after_take": {
+   "300": 38.52,
+   "600": 32.39
+  },
+  "fond_crop": "crop=300:200:950:150",
+  "variant": "v3 CBR 2500k ROI texte seul -0.1 (GOP_TAKE) + aq-mode 3",
+  "method": "phase5-moyenne-par-frame",
+  "vmaf_mean": 94.45,
+  "vmaf_min": 92.46,
+  "vmaf_p1": 93.13,
+  "model": "vmaf_v0.6.1",
+  "n_frames": 900
+ },
+ "V3-6000-K-AQ0": {
+  "bitrate_kbps": 6058.7,
+  "size_kb": 22187.8,
+  "encode_fps": 19.4,
+  "encode_s": 46.3,
+  "psnr_avg": 35.98,
+  "ssim_all": 0.914144,
+  "psnr_text_band": 43.68,
+  "psnr_text_after_take": {
+   "300": 46.05,
+   "600": 46.19
+  },
+  "psnr_after_take": {
+   "300": 36.7,
+   "600": 36.13
+  },
+  "keyframes": [
+   0,
+   300,
+   600
+  ],
+  "psnr_fond_band": 35.64,
+  "psnr_fond_after_take": {
+   "300": 39.51,
+   "600": 34.47
+  },
+  "fond_crop": "crop=300:200:950:150",
+  "variant": "v3 CBR 6000k ROI combinee texte -0.1 + fond +0.1 (GOP_TAKE) aq defaut",
+  "method": "phase5-moyenne-par-frame",
+  "vmaf_mean": 97.95,
+  "vmaf_min": 95.34,
+  "vmaf_p1": 96.84,
+  "model": "vmaf_v0.6.1",
+  "n_frames": 900
+ },
+ "V3-6000-K-AQ3": {
+  "bitrate_kbps": 6051.3,
+  "size_kb": 22160.4,
+  "encode_fps": 34.6,
+  "encode_s": 26.0,
+  "psnr_avg": 35.4,
+  "ssim_all": 0.913057,
+  "psnr_text_band": 40.82,
+  "psnr_text_after_take": {
+   "300": 43.69,
+   "600": 43.25
+  },
+  "psnr_after_take": {
+   "300": 36.24,
+   "600": 35.68
+  },
+  "keyframes": [
+   0,
+   300,
+   600
+  ],
+  "psnr_fond_band": 35.21,
+  "psnr_fond_after_take": {
+   "300": 39.4,
+   "600": 33.9
+  },
+  "fond_crop": "crop=300:200:950:150",
+  "variant": "v3 CBR 6000k ROI combinee texte -0.1 + fond +0.1 (GOP_TAKE) + aq-mode 3",
+  "method": "phase5-moyenne-par-frame",
+  "vmaf_mean": 96.98,
+  "vmaf_min": 94.99,
+  "vmaf_p1": 95.8,
+  "model": "vmaf_v0.6.1",
+  "n_frames": 900
+ },
+ "V3-6000-L-AQ0": {
+  "bitrate_kbps": 6065.5,
+  "size_kb": 22212.4,
+  "encode_fps": 34.9,
+  "encode_s": 25.8,
+  "psnr_avg": 35.94,
+  "ssim_all": 0.914776,
+  "psnr_text_band": 39.35,
+  "psnr_text_after_take": {
+   "300": 41.93,
+   "600": 42.12
+  },
+  "psnr_after_take": {
+   "300": 36.64,
+   "600": 36.21
+  },
+  "keyframes": [
+   0,
+   300,
+   600
+  ],
+  "psnr_fond_band": 35.75,
+  "psnr_fond_after_take": {
+   "300": 39.7,
+   "600": 34.62
+  },
+  "fond_crop": "crop=300:200:950:150",
+  "variant": "v3 CBR 6000k ROI texte seul -0.1 (GOP_TAKE) aq defaut",
+  "method": "phase5-moyenne-par-frame",
+  "vmaf_mean": 97.86,
+  "vmaf_min": 96.24,
+  "vmaf_p1": 96.83,
+  "model": "vmaf_v0.6.1",
+  "n_frames": 900
+ },
+ "V3-6000-L-AQ3": {
+  "bitrate_kbps": 6062.7,
+  "size_kb": 22202.5,
+  "encode_fps": 27.1,
+  "encode_s": 33.2,
+  "psnr_avg": 35.28,
+  "ssim_all": 0.9134,
+  "psnr_text_band": 36.61,
+  "psnr_text_after_take": {
+   "300": 39.23,
+   "600": 39.58
+  },
+  "psnr_after_take": {
+   "300": 36.15,
+   "600": 35.61
+  },
+  "keyframes": [
+   0,
+   300,
+   600
+  ],
+  "psnr_fond_band": 35.29,
+  "psnr_fond_after_take": {
+   "300": 39.55,
+   "600": 34.06
+  },
+  "fond_crop": "crop=300:200:950:150",
+  "variant": "v3 CBR 6000k ROI texte seul -0.1 (GOP_TAKE) + aq-mode 3",
+  "method": "phase5-moyenne-par-frame",
+  "vmaf_mean": 96.74,
+  "vmaf_min": 95.36,
+  "vmaf_p1": 95.5,
+  "model": "vmaf_v0.6.1",
+  "n_frames": 900
+ }
+}
