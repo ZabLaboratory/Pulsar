@@ -3366,6 +3366,10 @@ private:
     bool replaceLaneCompositionLocked(int lane, obs_source_t *scene);
     bool dualLaneInvariantLocked(const char *where) const;
     static void OnDualLaneCutCommitted(void *param, uint64_t frameId, uint64_t ptsNs);
+    // Voie 3: request a deferred NVENC reconfigure (forceIDR on next encode)
+    // for one committed Take. Never blocks the Take; no-ops unless the bound
+    // encoder is NVENC with CBR/VBR and the détour is enabled.
+    void requestTakeIdrOnTake(const std::string &takeId, uint64_t frameId);
 
     // ADR-005 §3.4 / #182: pulsar:OutputFailed. This binary is a static lib
     // linked into pulsar-headless.exe -- it owns no obs-websocket vendor of
@@ -3854,6 +3858,21 @@ private:
     obs_service_t *streamService = nullptr;
 
     obs_encoder_t *videoEncoder = nullptr;
+    // Voie 3 — détour reconfigure NVENC (docs/encoder-bench/phase3/reconfigure/).
+    // Boot-fixed snapshot of what setup() actually bound (post-fallback):
+    // whether the video encoder is NVENC, whether its rate control is CQP,
+    // and whether the Take-IDR détour is enabled (PULSAR_TAKE_IDR_RECONFIGURE).
+    // Read by OnDualLaneCutCommitted on the graphics thread; written only by
+    // setup() before any Take can commit and cleared by teardown() before the
+    // encoder is released. Atomics: the graphics callback must never observe
+    // a torn snapshot while setup/teardown runs on the main thread. The
+    // videoEncoder pointer itself keeps the file's existing lifecycle rule
+    // (bound in setup() before the first Take, released in teardown() after
+    // outputs stop and atomic swaps are cancelled — same rule as programView
+    // and currentScene, read lock-free in this same callback).
+    std::atomic<bool> videoEncoderIsNvenc{false};
+    std::atomic<bool> videoEncoderIsCqp{false};
+    std::atomic<bool> takeIdrReconfigureEnabled{false};
     // One audio encoder per libobs mixer slot in use (issue #168, ADR Prism 028
     // §3.5). audioEncoders[i] encodes mix i -- track i+1 as a client numbers
     // them -- and stays null when that track carries no encoder. The boot
@@ -5911,6 +5930,48 @@ bool PulsarFrontendAPI::queueDualLaneCut(obs_source_t *scene)
     return true;
 }
 
+// Voie 3 — détour reconfigure NVENC (docs/encoder-bench/phase3/reconfigure/).
+// Au Take : obs_encoder_update() avec des settings vides. libobs fusionne
+// (obs_data_apply, rien ne change) puis, l'encodeur étant actif, pose
+// reconfigure_requested ; do_encode() le consomme au prochain encode et
+// appelle nvenc_update(), qui reconfigure avec resetEncoder=1 + forceIDR=1
+// (fork obs-studio, plugins/obs-nvenc/nvenc.c:109-110). L'IDR atterrit donc
+// sur la prochaine frame encodée : 0 à 1 frame après le Take, sans patch
+// libobs, sans arrêter les sorties, sans toucher à l'encode-once / fan-out.
+// Limites (à mesurer sur le PC, pas à supposer) : NVENC seulement — sur
+// x264/QSV/AMF, update() ne force aucune IDR, le hook ne fait rien (log) ;
+// mort en CQP (can_change_bitrate=false, nvenc.c:366) ; resetEncoder=1 jette
+// les références et probablement les frames en vol (tune=ull / bf=0 : file
+// ~0-1 frame) ; état de rate-control réinitialisé (réservoir VBV ?) ;
+// échec silencieux si le driver refuse le reconfigure (le bool est perdu
+// dans le déféré — valider par ffprobe, pas par le code de retour).
+// Ne bloque jamais le Take : l'appel ne fait que poser un drapeau.
+void PulsarFrontendAPI::requestTakeIdrOnTake(const std::string &takeId, uint64_t frameId)
+{
+    if (!takeIdrReconfigureEnabled.load(std::memory_order_acquire) || !videoEncoder)
+        return;
+    if (!videoEncoderIsNvenc.load(std::memory_order_acquire)) {
+        blog(LOG_INFO,
+             "[pulsar-take-idr] Take %s frame %llu: reconfigure detour skipped "
+             "(encoder is not NVENC) — GOP long + scenecut applies",
+             takeId.c_str(), static_cast<unsigned long long>(frameId));
+        return;
+    }
+    if (videoEncoderIsCqp.load(std::memory_order_acquire)) {
+        blog(LOG_INFO,
+             "[pulsar-take-idr] Take %s frame %llu: reconfigure detour skipped "
+             "(CQP: can_change_bitrate=false) — GOP long + scenecut applies",
+             takeId.c_str(), static_cast<unsigned long long>(frameId));
+        return;
+    }
+    OBSDataAutoRelease settings = obs_data_create();
+    obs_encoder_update(videoEncoder, settings);
+    blog(LOG_INFO,
+         "[pulsar-take-idr] Take %s frame %llu: NVENC reconfigure requested "
+         "(forceIDR on next encode)",
+         takeId.c_str(), static_cast<unsigned long long>(frameId));
+}
+
 void PulsarFrontendAPI::OnDualLaneCutCommitted(void *param, uint64_t frameId, uint64_t ptsNs)
 {
     auto *self = static_cast<PulsarFrontendAPI *>(param);
@@ -6029,6 +6090,13 @@ void PulsarFrontendAPI::OnDualLaneCutCommitted(void *param, uint64_t frameId, ui
         if (rollbackNow)
             vendor->freezeAfterFrontendRollback();
     }
+
+    // Voie 3: the cut committed (rollback or not, the visible scene changed
+    // at this boundary), so this is the Take boundary the IDR must land on.
+    // Independent of the vendor: the encoder, not the vendor, is the target.
+    // No-op unless the détour is armed and the bound encoder is NVENC CBR/VBR.
+    if (!sceneSwitchTakeId.empty())
+        self->requestTakeIdrOnTake(sceneSwitchTakeId, frameId);
 
     blog(LOG_INFO, "[pulsar-dual-lane] TakeCommitted count=%llu frame_id=%llu pts_ns=%llu "
          "onair_lane=%d preview_lane=%d lane_root_binding_valid=%d "
@@ -6289,12 +6357,15 @@ bool PulsarFrontendAPI::setup()
     }
 
     OBSDataAutoRelease vEncSettings = obs_data_create();
+    // Hoisted out of the !encoderFallback block: the effective rate control
+    // is snapshotted for the Take-IDR détour (voie 3) after the fallback
+    // decision below. In the fallback path it stays "CBR" (applyX264Defaults).
+    std::string rateControl = "CBR";
     if (!encoderFallback) {
         // Validate/normalise every knob before create (ADR §3.2) so a bad env
         // value never reaches obs_video_encoder_create as a hard error.
         const char *reportFamily = encoderFamilyForId(encoderId);
 
-        std::string rateControl = "CBR";
         if (const char *e = std::getenv("PULSAR_VIDEO_RATE_CONTROL"); e && *e) {
             std::string rc = toUpper(e);
             if (rc == "CBR" || rc == "VBR" || rc == "CQP") rateControl = rc;
@@ -6373,6 +6444,23 @@ bool PulsarFrontendAPI::setup()
     }
 
     encoderFamily = encoderFamilyForId(encoderId); // reflect what actually bound
+    // Voie 3 — snapshot what is actually bound (post-fallback) for the
+    // Take-IDR détour. The fallback path is x264/CBR by construction, so a
+    // CQP env value never leaks into the snapshot. The détour is opt-in and
+    // boot-fixed: PULSAR_TAKE_IDR_RECONFIGURE=1 (default off — the reconfigure
+    // rides an undocumented NVENC behaviour, it must be measured on the PC
+    // before it is armed for a live).
+    const std::string effectiveRateControl = encoderFallback ? "CBR" : rateControl;
+    videoEncoderIsNvenc.store(videoEncoder && std::strcmp(encoderFamily.c_str(), "nvenc") == 0,
+                              std::memory_order_release);
+    videoEncoderIsCqp.store(videoEncoder && effectiveRateControl == "CQP",
+                            std::memory_order_release);
+    takeIdrReconfigureEnabled.store(
+        parse_env_bool(std::getenv("PULSAR_TAKE_IDR_RECONFIGURE")) == EnvBool::Enabled,
+        std::memory_order_release);
+    blog(LOG_INFO, "[pulsar-take-idr] reconfigure detour %s (family=%s rate_control=%s encoder=%s)",
+         takeIdrReconfigureEnabled.load(std::memory_order_acquire) ? "ARMED" : "off",
+         encoderFamily.c_str(), effectiveRateControl.c_str(), videoEncoder ? encoderId : "none");
     if (!videoEncoder) {
         blog(LOG_WARNING, "[pulsar-frontend-stub] video encoder '%s' unavailable", encoderId);
     } else {
@@ -7151,6 +7239,12 @@ void PulsarFrontendAPI::teardown()
 
     // Encoders + capture source. Encoders carry refs from outputs which
     // were already released above, so this just drops the setup-time ref.
+    // Voie 3: clear the Take-IDR snapshot before the encoder is released, so
+    // a racing commit callback observes "disabled" rather than a stale
+    // family/rate-control pair.
+    videoEncoderIsNvenc.store(false, std::memory_order_release);
+    videoEncoderIsCqp.store(false, std::memory_order_release);
+    takeIdrReconfigureEnabled.store(false, std::memory_order_release);
     if (videoEncoder) {
         obs_encoder_release(videoEncoder);
         videoEncoder = nullptr;
