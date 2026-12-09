@@ -85,6 +85,13 @@ encode QSV réel, preuve du delta QP sur v1. Reste sur machine Intel
 
 ## 5. Décisions attendues de Mathias
 
+Décision Mathias **2026-12-09 07:34 CET** (pendant le chantier) : toutes
+les solutions en parallèle, en autonomie, une branche par solution
+(6 chantiers : patch libobs n° 62, reconfigure NVENC, ROI Solar, ROI
+Prism, GOP 10, cap QSV) ; rapport PHASE3-TOUTES-SOLUTIONS attendu du
+coordinateur. Ce chantier est le 6e.
+
+Reste à trancher :
 1. Appliquer le patch au fork (n° 62 ou 63, selon l'IDR) ou laisser v1
    sans cap en connaissance de cause — la ROI QSV principale (v2)
    n'attend pas cette décision.
