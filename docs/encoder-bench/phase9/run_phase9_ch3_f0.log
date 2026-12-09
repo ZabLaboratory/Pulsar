@@ -1,0 +1,38 @@
+P9_F0_aom_av1_sc_crf32_lag0_v3: VMAF=99.996744 en 96s (9.4 fps)
+{
+ "P9_F0_aom_av1_sc_crf32_lag0_v3": {
+  "bitrate_kbps": 14615.0,
+  "size_kb": 53521.6,
+  "encode_fps": 0.4,
+  "encode_s": 2234.8,
+  "psnr_avg": 40.17,
+  "ssim_all": 0.953265,
+  "psnr_text_band": 52.51,
+  "psnr_text_after_take": {
+   "300": 54.82,
+   "600": 55.35
+  },
+  "psnr_after_take": {
+   "300": 40.8,
+   "600": 40.65
+  },
+  "keyframes": [
+   0,
+   300,
+   600
+  ],
+  "encoder_opts": "-c:v libaom-av1 -cpu-used 5 -crf 32 -b:v 0 -g 300 -lag-in-frames 0 -row-mt 1 -enable-intrabc 1 -enable-palette 1 -pix_fmt yuv420p",
+  "vmaf": {
+   "vmaf_mean": 100.0,
+   "vmaf_min": 97.07,
+   "vmaf_harmonic_mean": 100.0,
+   "vmaf_p1": 100.0,
+   "vmaf_after_take": {
+    "300": 100.0,
+    "600": 100.0
+   },
+   "model": "vmaf_v0.6.1",
+   "n_frames": 900
+  }
+ }
+}

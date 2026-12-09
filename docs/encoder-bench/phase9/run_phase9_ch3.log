@@ -1,0 +1,76 @@
+P9_E_svtav1_p8_crf32_v3: VMAF=99.771511 en 97s (9.3 fps)
+{
+ "P9_E_svtav1_p8_crf32_v3": {
+  "bitrate_kbps": 3202.0,
+  "size_kb": 11726.0,
+  "encode_fps": 3.3,
+  "encode_s": 270.8,
+  "psnr_avg": 36.97,
+  "ssim_all": 0.908306,
+  "psnr_text_band": 49.18,
+  "psnr_text_after_take": {
+   "300": 52.31,
+   "600": 52.62
+  },
+  "psnr_after_take": {
+   "300": 37.36,
+   "600": 36.93
+  },
+  "keyframes": [
+   0,
+   300,
+   600
+  ],
+  "encoder_opts": "-c:v libsvtav1 -preset 8 -crf 32 -g 300 -pix_fmt yuv420p",
+  "vmaf": {
+   "vmaf_mean": 99.77,
+   "vmaf_min": 96.38,
+   "vmaf_harmonic_mean": 99.77,
+   "vmaf_p1": 98.78,
+   "vmaf_after_take": {
+    "300": 99.78,
+    "600": 99.99
+   },
+   "model": "vmaf_v0.6.1",
+   "n_frames": 900
+  }
+ }
+}
+P9_F25_aom_av1_sc_crf32_lag25_v3: VMAF=99.718966 en 97s (9.3 fps)
+{
+ "P9_F25_aom_av1_sc_crf32_lag25_v3": {
+  "bitrate_kbps": 1885.6,
+  "size_kb": 6905.3,
+  "encode_fps": 0.4,
+  "encode_s": 2267.2,
+  "psnr_avg": 37.0,
+  "ssim_all": 0.907175,
+  "psnr_text_band": 52.14,
+  "psnr_text_after_take": {
+   "300": 56.85,
+   "600": 58.94
+  },
+  "psnr_after_take": {
+   "300": 37.34,
+   "600": 37.05
+  },
+  "keyframes": [
+   0,
+   300,
+   600
+  ],
+  "encoder_opts": "-c:v libaom-av1 -cpu-used 5 -crf 32 -b:v 0 -g 300 -lag-in-frames 25 -row-mt 1 -enable-intrabc 1 -enable-palette 1 -pix_fmt yuv420p",
+  "vmaf": {
+   "vmaf_mean": 99.72,
+   "vmaf_min": 96.09,
+   "vmaf_harmonic_mean": 99.72,
+   "vmaf_p1": 98.75,
+   "vmaf_after_take": {
+    "300": 99.82,
+    "600": 100.0
+   },
+   "model": "vmaf_v0.6.1",
+   "n_frames": 900
+  }
+ }
+}
