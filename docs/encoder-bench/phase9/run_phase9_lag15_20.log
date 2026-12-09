@@ -1,0 +1,91 @@
+P9_F15_aom_av1_sc_crf32_lag15: VMAF=99.104111 en 89s (10.1 fps)
+{
+ "P9_F15_aom_av1_sc_crf32_lag15": {
+  "bitrate_kbps": 176.1,
+  "size_kb": 644.9,
+  "encode_fps": 0.9,
+  "encode_s": 992.6,
+  "psnr_avg": 38.73,
+  "ssim_all": 0.9257,
+  "psnr_text_band": 46.45,
+  "psnr_text_after_take": {
+   "300": 57.83,
+   "600": 58.81
+  },
+  "psnr_after_take": {
+   "300": 38.82,
+   "600": 39.04
+  },
+  "keyframes": [
+   0,
+   300,
+   600
+  ],
+  "encoder_opts": "-c:v libaom-av1 -cpu-used 5 -crf 32 -b:v 0 -g 300 -lag-in-frames 15 -row-mt 1 -enable-intrabc 1 -enable-palette 1 -pix_fmt yuv420p",
+  "psnr_text_segments": {
+   "S0": 46.69,
+   "S1": 46.39,
+   "S2": 46.28,
+   "min_frame": 42.79,
+   "n_frames": 900
+  },
+  "vmaf": {
+   "vmaf_mean": 99.1,
+   "vmaf_min": 96.59,
+   "vmaf_harmonic_mean": 99.1,
+   "vmaf_p1": 98.09,
+   "vmaf_after_take": {
+    "300": 99.47,
+    "600": 99.84
+   },
+   "model": "vmaf_v0.6.1",
+   "n_frames": 900
+  }
+ }
+}
+P9_F20_aom_av1_sc_crf32_lag20: VMAF=99.589515 en 89s (10.1 fps)
+{
+ "P9_F20_aom_av1_sc_crf32_lag20": {
+  "bitrate_kbps": 195.6,
+  "size_kb": 716.3,
+  "encode_fps": 0.8,
+  "encode_s": 1127.9,
+  "psnr_avg": 38.95,
+  "ssim_all": 0.926893,
+  "psnr_text_band": 53.5,
+  "psnr_text_after_take": {
+   "300": 58.0,
+   "600": 59.48
+  },
+  "psnr_after_take": {
+   "300": 38.84,
+   "600": 39.04
+  },
+  "keyframes": [
+   0,
+   300,
+   600
+  ],
+  "encoder_opts": "-c:v libaom-av1 -cpu-used 5 -crf 32 -b:v 0 -g 300 -lag-in-frames 20 -row-mt 1 -enable-intrabc 1 -enable-palette 1 -pix_fmt yuv420p",
+  "psnr_text_segments": {
+   "S0": 53.41,
+   "S1": 53.52,
+   "S2": 53.57,
+   "min_frame": 47.52,
+   "n_frames": 900
+  },
+  "vmaf": {
+   "vmaf_mean": 99.59,
+   "vmaf_min": 96.59,
+   "vmaf_harmonic_mean": 99.59,
+   "vmaf_p1": 98.73,
+   "vmaf_after_take": {
+    "300": 99.52,
+    "600": 99.81
+   },
+   "model": "vmaf_v0.6.1",
+   "n_frames": 900
+  }
+ }
+}
+EXIT=0
