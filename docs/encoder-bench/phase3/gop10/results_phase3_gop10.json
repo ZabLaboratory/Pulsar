@@ -1,0 +1,94 @@
+{
+ "M_gop10_sc40": {
+  "bitrate_kbps": 1157.3,
+  "size_kb": 1412.8,
+  "encode_fps": 32.9,
+  "encode_s": 9.1,
+  "psnr_avg": 61.29,
+  "ssim_all": 0.999672,
+  "psnr_text_band": 56.46,
+  "psnr_text_after_take": {
+   "75": 57.51,
+   "150": 58.51,
+   "225": 58.51
+  },
+  "psnr_after_take": {
+   "75": 62.44,
+   "150": 63.25,
+   "225": 63.3
+  },
+  "keyframes": [
+   0
+  ]
+ },
+ "N_gop10_sc40_vbv4k": {
+  "bitrate_kbps": 1163.1,
+  "size_kb": 1419.8,
+  "encode_fps": 28.6,
+  "encode_s": 10.5,
+  "psnr_avg": 61.23,
+  "ssim_all": 0.99967,
+  "psnr_text_band": 56.38,
+  "psnr_text_after_take": {
+   "75": 57.5,
+   "150": 58.39,
+   "225": 58.37
+  },
+  "psnr_after_take": {
+   "75": 62.42,
+   "150": 63.16,
+   "225": 63.2
+  },
+  "keyframes": [
+   0
+  ]
+ },
+ "O_gop10_sc0": {
+  "bitrate_kbps": 1157.3,
+  "size_kb": 1412.8,
+  "encode_fps": 33.2,
+  "encode_s": 9.0,
+  "psnr_avg": 61.29,
+  "ssim_all": 0.999672,
+  "psnr_text_band": 56.46,
+  "psnr_text_after_take": {
+   "75": 57.51,
+   "150": 58.51,
+   "225": 58.51
+  },
+  "psnr_after_take": {
+   "75": 62.44,
+   "150": 63.25,
+   "225": 63.3
+  },
+  "keyframes": [
+   0
+  ]
+ },
+ "Q_trap_gop2_sc40": {
+  "bitrate_kbps": 1284.6,
+  "size_kb": 1568.2,
+  "encode_fps": 34.8,
+  "encode_s": 8.6,
+  "psnr_avg": 63.2,
+  "ssim_all": 0.999739,
+  "psnr_text_band": 58.23,
+  "psnr_text_after_take": {
+   "75": 58.61,
+   "150": 61.01,
+   "225": 60.88
+  },
+  "psnr_after_take": {
+   "75": 63.64,
+   "150": 65.62,
+   "225": 65.64
+  },
+  "keyframes": [
+   0,
+   60,
+   120,
+   180,
+   240
+  ]
+ }
+}

@@ -1,0 +1,67 @@
+--- a/plugins/pulsar-frontend-stub/src/pulsar-frontend-stub.cpp
++++ b/plugins/pulsar-frontend-stub/src/pulsar-frontend-stub.cpp
+@@ -5046,11 +5046,13 @@
+ }
+ 
+ // Today's exact x264 parameter set (ADR RC2 / §3.2(3) byte-for-byte fallback).
+-void applyX264Defaults(obs_data_t *s, int bitrate)
++// keyintSec is caller-supplied (PULSAR_VIDEO_KEYINT_SEC, default 2): the
++// fallback must not silently reset a GOP length the operator requested.
++void applyX264Defaults(obs_data_t *s, int bitrate, int keyintSec)
+ {
+     obs_data_set_int(s, "bitrate", bitrate);
+     obs_data_set_string(s, "rate_control", "CBR");
+-    obs_data_set_int(s, "keyint_sec", 2);
++    obs_data_set_int(s, "keyint_sec", keyintSec);
+     obs_data_set_string(s, "preset", "veryfast");
+     obs_data_set_string(s, "profile", "high");
+     obs_data_set_string(s, "tune", "zerolatency");
+@@ -6289,6 +6291,19 @@
+     }
+ 
+     OBSDataAutoRelease vEncSettings = obs_data_create();
++    // PULSAR_VIDEO_KEYINT_SEC is parsed here, outside the !encoderFallback
++    // branch: the GOP length is family-independent, so the x264 fallback
++    // (§3.2(3)) must honour it too. Previously the fallback rebuilt x264
++    // with keyint_sec hard-coded to 2, silently dropping a GOP 10 s request
++    // whenever the GPU encoder failed to create. Default stays 2, so the
++    // fallback remains byte-identical when the env var is unset.
++    int keyintSec = 2;
++    if (const char *e = std::getenv("PULSAR_VIDEO_KEYINT_SEC"); e && *e) {
++        int v = std::atoi(e);
++        if (v >= 0 && v <= 20) keyintSec = v;
++        else blog(LOG_WARNING, "[pulsar-frontend-stub] PULSAR_VIDEO_KEYINT_SEC=%s "
++                  "rejected (0..20); using 2", e);
++    }
+     if (!encoderFallback) {
+         // Validate/normalise every knob before create (ADR §3.2) so a bad env
+         // value never reaches obs_video_encoder_create as a hard error.
+@@ -6310,13 +6325,6 @@
+                       "not in {baseline,main,high}; using high", e);
+         }
+ 
+-        int keyintSec = 2;
+-        if (const char *e = std::getenv("PULSAR_VIDEO_KEYINT_SEC"); e && *e) {
+-            int v = std::atoi(e);
+-            if (v >= 0 && v <= 20) keyintSec = v;
+-            else blog(LOG_WARNING, "[pulsar-frontend-stub] PULSAR_VIDEO_KEYINT_SEC=%s "
+-                      "rejected (0..20); using 2", e);
+-        }
+ 
+         PresetSet presets = presetsForFamily(reportFamily);
+         std::string preset = presets.dflt;
+@@ -6365,9 +6373,12 @@
+ 
+     if (encoderFallback) {
+         // §3.2(3): the x264 fallback path is byte-for-byte today's behaviour,
+-        // regardless of any GPU-oriented env knobs.
++        // except keyint_sec, which follows PULSAR_VIDEO_KEYINT_SEC (default 2).
++        // GPU-oriented env knobs are still ignored here by design.
+         obs_data_clear(vEncSettings);
+-        applyX264Defaults(vEncSettings, videoBitrate);
++        applyX264Defaults(vEncSettings, videoBitrate, keyintSec);
++        blog(LOG_INFO, "[pulsar-frontend-stub] x264 fallback: keyint_sec=%d",
++             keyintSec);
+         encoderId = "obs_x264";
+         videoEncoder = obs_video_encoder_create("obs_x264", "PulsarVideoEnc", vEncSettings, nullptr);
+     }
