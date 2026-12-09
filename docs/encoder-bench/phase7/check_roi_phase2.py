@@ -23,10 +23,28 @@ Vérifie, avec fichier + ligne exacte :
         multi-stream) ; seuls pulsar-scene-switch / pulsar-transitions
   P2-9  fail-open : rejets vendor (accepted=false) et rejets stub
         (roi rejected) présents ; pas de crash sur hint malformé
-  P2-10 pas d'API obs_encoder_request_keyframe (IDR toujours en attente ;
-        le DRAFT phase 1 ne doit pas être appliqué)
+  P2-10 pas d'API obs_encoder_request_keyframe hors dispatcher unifié
+        (v2, phase 8 ch. 2 — voir le bloc P2-10 ci-dessous)
 
 Sortie : une ligne PASS/FAIL par check. Code 0 si tout est conforme.
+
+Historique P2-10 :
+  v1 (phase 2) : aucune occurrence de obs_encoder_request_keyframe.
+     Valable quand l'IDR est en attente (branches ROI seules).
+  v2 (phase 8, ch. 2) : le dispatcher unifié (phase 5, branche
+     Anaïs-Recherche-pulsar-idr-unified, repris dans la branche finale)
+     référence l'API légitimement, exactement une fois, dans
+     requestTakeIdrViaPatch62() sous #ifdef OBS_ENCODER_REQUEST_KEYFRAME
+     (U17/U20 de check_idr_unified). La v1 échouait donc par conception
+     sur toute branche unifiée (final 10/11, unifié 1/11 — phases 6-7).
+     La v2 accepte 0 appel (cas ROI seule) ou exactement 1 appel, dans
+     le corps de requestTakeIdrViaPatch62, après la garde #ifdef.
+     Tout autre appel (2e site, hook DRAFT hors dispatcher, appel nu)
+     FAIL — c'est exactement ce que la v1 attrapait (E6 phase 6).
+     Commentaires et littéraux exclus du comptage (strip_code, même
+     helper que check_reconfigure / check_idr_unified) : le stub final
+     mentionne l'API 2 fois en commentaire + 1 fois en littéral de log,
+     sans que ce soient des appels.
 """
 import argparse
 import os
@@ -36,6 +54,10 @@ import sys
 STUB = "plugins/pulsar-frontend-stub/src/pulsar-frontend-stub.cpp"
 HEADER = "plugins/pulsar-frontend-stub/include/pulsar-scene-hints.h"
 MS = "plugins/pulsar-multi-stream/src/plugin-main.cpp"
+
+SIG_PATCH62 = ("bool PulsarFrontendAPI::requestTakeIdrViaPatch62("
+               "const std::string &takeId, uint64_t frameId)")
+GUARD_PATCH62 = "#ifdef OBS_ENCODER_REQUEST_KEYFRAME"
 
 
 def read(root, rel):
@@ -50,6 +72,78 @@ def line_of(text, pattern):
     for i, line in enumerate(text.splitlines(), 1):
         if re.search(pattern, line):
             return i
+    return None
+
+
+def strip_code(s):
+    """Retire commentaires // et /* */, littéraux "..." et 'x' (approximatif
+    mais suffisant pour un comptage d'appels). Repris tel quel de
+    check_reconfigure.py / check_idr_unified.py (même famille)."""
+    out, i, n = [], 0, len(s)
+    while i < n:
+        c = s[i]
+        if s.startswith("//", i):
+            j = s.find("\n", i)
+            i = n if j == -1 else j
+        elif s.startswith("/*", i):
+            j = s.find("*/", i + 2)
+            i = n if j == -1 else j + 2
+        elif c == '"':
+            j = i + 1
+            while j < n and s[j] != '"':
+                j += 2 if s[j] == "\\" else 1
+            i = min(j + 1, n)
+        elif c == "'":
+            j = i + 1
+            while j < n and s[j] != "'":
+                j += 2 if s[j] == "\\" else 1
+            i = min(j + 1, n)
+        else:
+            out.append(c)
+            i += 1
+    return "".join(out)
+
+
+def extract_fn(src, signature):
+    """Extrait le corps d'une fonction (signature -> accolade fermante),
+    en ignorant commentaires et littéraux pour le comptage d'accolades.
+    Retourne None si introuvable. Repris de check_idr_unified.py."""
+    start = src.find(signature)
+    if start == -1:
+        return None
+    brace = src.find("{", start)
+    if brace == -1:
+        return None
+    depth, i, n = 0, brace, len(src)
+    while i < n:
+        if src.startswith("//", i):
+            j = src.find("\n", i)
+            i = n if j == -1 else j
+            continue
+        if src.startswith("/*", i):
+            j = src.find("*/", i + 2)
+            i = n if j == -1 else j + 2
+            continue
+        c = src[i]
+        if c == '"':
+            j = i + 1
+            while j < n and src[j] != '"':
+                j += 2 if src[j] == "\\" else 1
+            i = min(j + 1, n)
+            continue
+        if c == "'":
+            j = i + 1
+            while j < n and src[j] != "'":
+                j += 2 if src[j] == "\\" else 1
+            i = min(j + 1, n)
+            continue
+        if c == "{":
+            depth += 1
+        elif c == "}":
+            depth -= 1
+            if depth == 0:
+                return src[start:i + 1]
+        i += 1
     return None
 
 
@@ -137,11 +231,38 @@ def main():
         rej = line_of(stub, r'roi rejected: ')
         check("P2-9-stub", bool(rej),
               f"rejets stub tracés :{rej}" if rej else "aucun compteur de rejet ROI côté stub")
-        # P2-10 : pas d'API IDR
-        idr = re.search(r"obs_encoder_request_keyframe", stub)
-        check("P2-10", not idr,
-              "aucune référence à obs_encoder_request_keyframe (IDR toujours en attente)" if not idr
-              else "référence IDR présente : le DRAFT ne doit pas être appliqué tel quel")
+        # P2-10 (v2, phase 8 ch. 2) : pas d'API IDR hors dispatcher unifié.
+        # Comptage sur le code nettoyé (commentaires + littéraux exclus) :
+        # 0 appel = cas ROI seule (validation) ; exactement 1 appel, dans
+        # requestTakeIdrViaPatch62() sous #ifdef OBS_ENCODER_REQUEST_KEYFRAME
+        # = cas unifié (final, unified). Tout le reste FAIL.
+        code = strip_code(stub)
+        calls = list(re.finditer(r"obs_encoder_request_keyframe\s*\(", code))
+        if not calls:
+            check("P2-10", True,
+                  "aucun appel à obs_encoder_request_keyframe (IDR en attente, cas ROI seule)")
+        else:
+            body = extract_fn(code, SIG_PATCH62)
+            if body is None:
+                check("P2-10", False,
+                      f"{len(calls)} appel(s) à obs_encoder_request_keyframe mais "
+                      "requestTakeIdrViaPatch62 introuvable (appel hors dispatcher)")
+            else:
+                m_start = code.find(SIG_PATCH62)
+                m_end = m_start + len(body)
+                inside = [m for m in calls if m_start <= m.start() < m_end]
+                guard = code.find(GUARD_PATCH62, m_start, m_end)
+                guarded = guard != -1 and (len(inside) == 1 and guard < inside[0].start())
+                ok = len(calls) == 1 and len(inside) == 1 and guarded
+                check("P2-10", ok,
+                      f"{len(calls)} appel(s) au total, {len(inside)} dans "
+                      "requestTakeIdrViaPatch62, garde #ifdef OBS_ENCODER_REQUEST_KEYFRAME "
+                      f"{'avant l appel' if guarded else 'absente ou apres l appel'}"
+                      if ok else
+                      f"appel IDR hors dispatcher : {len(calls)} appel(s) au total, "
+                      f"{len(inside)} dans requestTakeIdrViaPatch62, garde #ifdef "
+                      f"{'ok' if guarded else 'absente ou mal placee'} — "
+                      "le DRAFT / hook hors dispatcher ne doit pas être appliqué")
 
     if ms is None:
         check("P2-6", False, f"multi-stream absent {MS}")
