@@ -25,6 +25,10 @@ decisions so an older study is not mistaken for today's product behavior.
 | [Distribution invariants](../LICENSE-INVARIANTS.md) | Maintainer's host/native separation policy; not a legal certification. |
 | [Consumer audit](../CONSUMER-AUDIT.md) | Adaptable source/import checks and the limits of static fingerprints. |
 
+## Architecture proposals
+
+[Pulsar Trinity](trinity/README.md) describes the proposed roles of Continuum, Concordia and Theseus in distributed live production, with qualification criteria for each stage.
+
 ## SDKs and packages
 
 | Package | Documentation |
