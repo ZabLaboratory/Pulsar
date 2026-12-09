@@ -10,7 +10,7 @@ parallèle, une branche par solution (6 chantiers).
 
 | Repo | Branche | Base main | Tête | Contenu |
 |---|---|---|---|---|
-| ZabLaboratory/Pulsar | `Anaïs-Recherche-pulsar-roi-prism` | `66bff3f3` | `7cc6f675` (+ docs §6) | Vendor `pulsar:SetSceneHints` + ROI (port Phase 2) + docs phase 3 |
+| ZabLaboratory/Pulsar | `Anaïs-Recherche-pulsar-roi-prism` | `66bff3f3` | `7484fbda` | Vendor `pulsar:SetSceneHints` + ROI (port Phase 2) + docs phase 3 |
 | ZabLaboratory/Prism | `Anaïs-Recherche-pulsar-roi-prism` | `e00c8533` | (voir §5) | Émetteur `PulsarSceneHintsEmitter` + test + câblage `AntennaArm` + doc |
 
 Main des deux repos inchangée. Aucun 403 (arrêt net prévu au premier
@@ -125,7 +125,7 @@ vendor live ; preuve ROI sur vraie scène.
 
 | Repo | Tête | Commits (cette branche) | Vérification |
 |---|---|---|---|
-| Pulsar | `7cc6f675` (+ 4 docs §6) | 3 code (header, stub, multi-stream) + 4 docs | 3 blobs relus sur la branche, octet-identiques (header `aff1171d…`, stub `d47637c6…`, multi-stream `1fa4d3fa…`) |
+| Pulsar | `7484fbda` | 3 code (header, stub, multi-stream) + 5 docs | 3 blobs code relus sur la branche, octet-identiques (header `aff1171d…`, stub `d47637c6…`, multi-stream `1fa4d3fa…`) ; 4 docs relus, octet-identiques |
 | Prism | `3ed6d9aa` | 4 (émetteur, test, câblage, doc) | 4 blobs relus sur la branche, octet-identiques (émetteur `3c0cfe9a…`, test `568b5d11…`, antenna-arm `1c8f2cd3…`, doc `862cb741…`) |
 
 Vérification des bases avant poussée : main Pulsar `66bff3f3`
