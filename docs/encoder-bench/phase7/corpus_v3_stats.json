@@ -1,0 +1,35 @@
+{
+ "frames": 900,
+ "fps": 30,
+ "duration_s": 30,
+ "takes": [
+  300,
+  600
+ ],
+ "background": "testsrc2 30 s (lavfi, r\u00e9el) + grain sigma 8 + 12 unit\u00e9s mobiles + bandes sinuso\u00efdales (synth.)",
+ "changed_pct_thr12_mean": 22.37,
+ "changed_pct_thr12_median": 22.11,
+ "changed_pct_thr30_mean": 6.42,
+ "changed_pct_thr30_median": 6.14,
+ "changed_pct_thr12_at_takes": {
+  "300": 88.63,
+  "600": 88.7
+ },
+ "changed_pct_thr12_per_segment": {
+  "S0_0_299": 21.87,
+  "S1_300_599": 22.32,
+  "S2_600_899": 22.91
+ },
+ "grad_mean_samples_0_300_600": [
+  6.19,
+  6.04,
+  6.63
+ ],
+ "laplacian_mean_samples_0_300_600": [
+  20.79,
+  19.95,
+  21.94
+ ],
+ "build_s": 592.9,
+ "hardness_crf23_3s_kbps": 4432
+}

@@ -1,0 +1,66 @@
+{
+ "corpus": "pulsar-phase7-corpus-v3",
+ "date": "2026-12-09",
+ "format": {
+  "width": 1280,
+  "height": 720,
+  "fps": 30,
+  "frames": 900,
+  "duration_s": 30,
+  "takes_frames": [
+   300,
+   600
+  ],
+  "takes_s": [
+   10,
+   20
+  ]
+ },
+ "reference_file": "corpus_v3_lossless.mkv",
+ "reference": {
+  "size_bytes": 482760628,
+  "sha256": "e2157c4f53e1ff11ea3de9b2a00cf9e36e63cc882d8bc8213b920618ed65f2e3",
+  "codec": "libx264 crf 0 ultrafast, yuv420p"
+ },
+ "layers": [
+  {
+   "name": "fond testsrc2",
+   "source": "R\u00c9EL",
+   "detail": "signal de test broadcast standard ffmpeg lavfi, 30 s continues ; miroir H + BGR (S1), miroir V + R<->G (S2) aux Takes"
+  },
+  {
+   "name": "grain + unit\u00e9s + bandes",
+   "source": "SYNTH\u00c9TIQUE",
+   "detail": "grain sigma 8 (v2 : 4), 12 unit\u00e9s mobiles, bandes sinuso\u00efdales \u2014 repris de v2"
+  },
+  {
+   "name": "cam\u00e9ra PiP 320x180",
+   "source": "SYNTH\u00c9TIQUE (stand-in)",
+   "detail": "identique v2, bas-droite (S0/S2), bas-gauche (S1)"
+  },
+  {
+   "name": "overlay compteur Vision",
+   "source": "R\u00c9EL \u2014 vraies frames Solar/Vision",
+   "detail": "bande 750x125 (x=60, y=255), frames-60 du goal, une vraie frame par 15 frames de corpus"
+  },
+  {
+   "name": "titres + ticker",
+   "source": "SYNTH\u00c9TIQUE",
+   "detail": "PIL / DejaVu Sans Bold, identique v2"
+  }
+ ],
+ "variants": [
+  "P7V3_A_stock",
+  "P7V3_B_take_aware",
+  "P7V3_M_gop10_sc40",
+  "P7V3_K_roi_combined",
+  "P7V3_L_roi_text_only"
+ ],
+ "encodes_sha256": {
+  "P7V3_A_stock": "8143d5b72f3a926669045482c3d7ba6e894828f10839ff400514720384fd1077",
+  "P7V3_B_take_aware": "42c9fe2703db9501045acda50dfa116637025a54868aefdd6003afa23679d0d8",
+  "P7V3_M_gop10_sc40": "75af3be062f0f631f1d242d54ca628d2f1daf6eb4464997ceb92c258d97bab0f",
+  "P7V3_K_roi_combined": "4188c945ee9d0f7b26cab1c3ff3f69cb8245de207b03c2e5172bc8822ba6991d",
+  "P7V3_L_roi_text_only": "df47e6a62a07567c55b163e4e5d3750108b161f914cb3cb15ff66de7f3bd7ed3"
+ }
+}

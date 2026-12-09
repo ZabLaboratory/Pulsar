@@ -1,0 +1,129 @@
+{
+ "P7V3_A_stock": {
+  "bitrate_kbps": 2537.0,
+  "size_kb": 9290.7,
+  "encode_fps": 12.9,
+  "encode_s": 70.0,
+  "psnr_avg": 34.15,
+  "ssim_all": 0.894366,
+  "psnr_text_band": 33.29,
+  "psnr_text_after_take": {
+   "300": 35.03,
+   "600": 35.23
+  },
+  "psnr_after_take": {
+   "300": 35.1,
+   "600": 34.01
+  },
+  "keyframes": [
+   0,
+   60,
+   120,
+   180,
+   240,
+   300,
+   360,
+   420,
+   480,
+   540,
+   600,
+   660,
+   720,
+   780,
+   840
+  ],
+  "log_prefix": "psnr_phase1_"
+ },
+ "P7V3_B_take_aware": {
+  "bitrate_kbps": 2536.9,
+  "size_kb": 9290.3,
+  "encode_fps": 24.6,
+  "encode_s": 36.5,
+  "psnr_avg": 34.05,
+  "ssim_all": 0.8943,
+  "psnr_text_band": 32.58,
+  "psnr_text_after_take": {
+   "300": 35.08,
+   "600": 35.3
+  },
+  "psnr_after_take": {
+   "300": 35.13,
+   "600": 34.61
+  },
+  "keyframes": [
+   0,
+   300,
+   600
+  ],
+  "log_prefix": "psnr_phase1_"
+ },
+ "P7V3_M_gop10_sc40": {
+  "bitrate_kbps": 2536.9,
+  "size_kb": 9290.3,
+  "encode_fps": 24.8,
+  "encode_s": 36.3,
+  "psnr_avg": 34.05,
+  "ssim_all": 0.8943,
+  "psnr_text_band": 32.58,
+  "psnr_text_after_take": {
+   "300": 35.08,
+   "600": 35.3
+  },
+  "psnr_after_take": {
+   "300": 35.13,
+   "600": 34.61
+  },
+  "keyframes": [
+   0,
+   300,
+   600
+  ],
+  "log_prefix": "psnr_phase1_"
+ },
+ "P7V3_K_roi_combined": {
+  "bitrate_kbps": 2536.7,
+  "size_kb": 9289.6,
+  "encode_fps": 26.4,
+  "encode_s": 34.1,
+  "psnr_avg": 34.45,
+  "ssim_all": 0.894749,
+  "psnr_text_band": 40.95,
+  "psnr_text_after_take": {
+   "300": 44.17,
+   "600": 44.46
+  },
+  "psnr_after_take": {
+   "300": 35.37,
+   "600": 34.82
+  },
+  "keyframes": [
+   0,
+   300,
+   600
+  ],
+  "log_prefix": "psnr_phase1_"
+ },
+ "P7V3_L_roi_text_only": {
+  "bitrate_kbps": 2537.0,
+  "size_kb": 9290.6,
+  "encode_fps": 25.9,
+  "encode_s": 34.8,
+  "psnr_avg": 34.46,
+  "ssim_all": 0.895275,
+  "psnr_text_band": 36.69,
+  "psnr_text_after_take": {
+   "300": 39.62,
+   "600": 39.96
+  },
+  "psnr_after_take": {
+   "300": 35.38,
+   "600": 34.84
+  },
+  "keyframes": [
+   0,
+   300,
+   600
+  ],
+  "log_prefix": "psnr_phase1_"
+ }
+}
