@@ -5,6 +5,12 @@ All notable changes to Pulsar are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.0.3] - 2026-12-10
+
+- Present GPU-ready Vision textures on Program output (#307).
+- Update production dependencies (#308).
+- Report the compiled release version with `pulsar.exe --version` before initializing the media runtime.
+
 ## [3.0.0] - 2026-09-07
 
 Pulsar 3.0.0 delivers the dual-lane Preview/Program production core, isolated concurrent runtimes, correlated production telemetry, and measured Windows readback improvements. The release includes the TypeScript client and both Windows x64 bundles.
