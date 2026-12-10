@@ -1,0 +1,15 @@
+{
+  "staged_at_utc": "2026-12-10T13:28:23.7765287Z",
+  "source": "D:\\Documents\\Zab\\Pulsar\\.worktrees\\jarvis-local-20261210-vision-display-144\\build\\backend144\\RelWithDebInfo\\libobs-d3d11.dll",
+  "runtime": "D:/Documents/Zab/Artifacts/2026-12-10/pulsar-vision-affichage-144/runtime/bin/64bit/libobs-d3d11.dll",
+  "backup": "D:\\Documents\\Zab\\Artifacts\\2026-12-10\\pulsar-vision-affichage-144\\backend-backups\\libobs-d3d11-8e296d1c527ed8c26729217d25a3d6510a08ff330a904dccefa73b4b544e3e93.dll",
+  "baseline_sha256": "8e296d1c527ed8c26729217d25a3d6510a08ff330a904dccefa73b4b544e3e93",
+  "candidate_sha256": "aecd287a5f703cfba72ec396632dd9f19b6101c1764adca9de8ac1ff03a5db45",
+  "staged_sha256": "aecd287a5f703cfba72ec396632dd9f19b6101c1764adca9de8ac1ff03a5db45",
+  "missing_exports": [],
+  "added_exports": [
+    "pulsar_d3d11_program_present_snapshot",
+    "pulsar_d3d11_program_present_trace"
+  ],
+  "build_exit": 0
+}

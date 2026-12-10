@@ -1,0 +1,74 @@
+{
+  "task": "pulsar-affichage-144",
+  "actor": "/root/composition",
+  "base": "66bff3f3e17279dbce4c4203bcfeb7f5fb337e22",
+  "scope": "plugins/pulsar-browser",
+  "source_hashes": [
+    {
+      "path": "plugins/pulsar-browser/CMakeLists.txt",
+      "sha256": "989cfb7f00886f14c9a2e9f62597d74d957a8c804d570762ed1d0d8b7dafc9ed"
+    },
+    {
+      "path": "plugins/pulsar-browser/README.md",
+      "sha256": "073600b79dfafce19bb63fe086d5664a563fd46ba872073ec3772a50d6d59e50"
+    },
+    {
+      "path": "plugins/pulsar-browser/browser-client.cpp",
+      "sha256": "6bc0e2178d923ddc1c7b824eb5086d5b82f6c040263626f36d3a9fdc440fd8b7"
+    },
+    {
+      "path": "plugins/pulsar-browser/obs-browser-plugin.cpp",
+      "sha256": "5a1b8d0d723517119d558f8705d49dd9326576f874ffea2782e553bf7d367212"
+    },
+    {
+      "path": "plugins/pulsar-browser/obs-browser-source.cpp",
+      "sha256": "f45f20c0fe6cdece70791a6b9831bb4f46d4618a1ad7e5cf9b93105ae1055e05"
+    },
+    {
+      "path": "plugins/pulsar-browser/obs-browser-source.hpp",
+      "sha256": "c0ebb1748140548dbceb6d7044c4de0e7f31206df188fd8c37ad75bbbf4263e2"
+    },
+    {
+      "path": "plugins/pulsar-browser/ready-texture-order.hpp",
+      "sha256": "80c7b9db141bebb439bf6abbf98f37ad3dfef9e5f16603cc37721a156e2a3152"
+    },
+    {
+      "path": "plugins/pulsar-browser/ready-texture-queue.hpp",
+      "sha256": "ff359d555c1e38efe2a7426f100106591632895c9382a3d8f54e8d07ec48f793"
+    },
+    {
+      "path": "plugins/pulsar-browser/tests/ready-texture-order.cpp",
+      "sha256": "ae2a610dcf47beffe5d15b017bb5128a796278e96bd40f22eb8e7039843e5244"
+    },
+    {
+      "path": "plugins/pulsar-browser/data/locale/en-US.ini",
+      "sha256": "057c7780c837bcb13d875568d76f4606484d362d7cf258344c83a7eae4573f01"
+    },
+    {
+      "path": "plugins/pulsar-browser/data/locale/fr-FR.ini",
+      "sha256": "93612323d1d9537038809abed1a6dccaf8cda1432339aca734d93319d5aeeb21"
+    }
+  ],
+  "checks": [
+    {
+      "kind": "cpu_unit",
+      "actor": "/root/pulsar",
+      "result": "passed",
+      "log": "evidence/local-20261210-vision-display-144/jarvis/20261210T131330Z-ready-texture-order.log"
+    },
+    {
+      "kind": "native_build_public_event",
+      "actor": "/root/pulsar",
+      "result": "passed",
+      "log": "evidence/local-20261210-vision-display-144/jarvis/20261210T131650Z-browser-public-event-build.log"
+    },
+    {
+      "kind": "diff_check",
+      "actor": "/root/composition",
+      "result": "passed"
+    }
+  ],
+  "dll_sha256": "a2cf9363e712d1f36cf6ab00067cde67d0b84164aa52c8188088257f5ae703cf",
+  "hardware_qualification": "pending_owner",
+  "report": "evidence/local-20261210-vision-display-144/composition/20261210T132000Z-integration-plugin.md"
+}

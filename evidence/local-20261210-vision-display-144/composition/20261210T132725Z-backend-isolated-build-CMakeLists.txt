@@ -1,0 +1,17 @@
+cmake_minimum_required(VERSION 3.28)
+project(PulsarProgramPresent LANGUAGES CXX)
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_MSVC_RUNTIME_LIBRARY MultiThreadedDLL)
+get_filename_component(WORKTREE "${CMAKE_CURRENT_LIST_DIR}/../.." ABSOLUTE)
+set(UPSTREAM "${WORKTREE}/upstream")
+file(GLOB BACKEND_SOURCES "${UPSTREAM}/libobs-d3d11/*.cpp")
+add_library(libobs-d3d11 MODULE ${BACKEND_SOURCES})
+target_include_directories(libobs-d3d11 PRIVATE
+  "${UPSTREAM}/libobs" "${WORKTREE}/build/linked-sdk/config"
+  "${UPSTREAM}/deps/w32-pthreads" "${UPSTREAM}/.deps/obs-deps-2025-08-23-x64/include")
+target_compile_definitions(libobs-d3d11 PRIVATE NOMINMAX UNICODE _UNICODE GPU_PRIORITY_VAL=0)
+target_compile_options(libobs-d3d11 PRIVATE /W4 /utf-8 /permissive-)
+target_link_libraries(libobs-d3d11 PRIVATE
+  "${WORKTREE}/build/linked-sdk/libobs/RelWithDebInfo/obs.lib"
+  d3d9 d3d11 d3dcompiler dxgi shcore)
+set_target_properties(libobs-d3d11 PROPERTIES PREFIX "")
