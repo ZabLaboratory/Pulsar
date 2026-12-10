@@ -144,5 +144,6 @@ ou que Twitch est en direct.
 - [docs/runbooks/](docs/runbooks/) — runbooks (Take qui échoue, runtime qui ne démarre pas, drift de version).
 - [docs/adr/ADR-INDEX.md](docs/adr/ADR-INDEX.md) — index ADR, historique conservé.
 - [docs/WORK-ITEMS.md](docs/WORK-ITEMS.md) — problèmes, gravités, actions vers 20/20.
+- [docs/RESTE-A-FAIRE.md](docs/RESTE-A-FAIRE.md) — ce qui reste à faire (preuves PC, décisions Mathias, long terme), état 2026-12-10.
 - Repo : `docs/PROTOCOL.md`, `docs/PRISM-EMBEDDING.md`,
   `docs/LIBOBS-CHANGES.md`, `CHANGELOG.md`, `packages/*/README.md`.
