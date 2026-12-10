@@ -623,10 +623,9 @@ jobs:
         shell: pwsh
         run: ./scripts/detect-hardware-gpu.ps1 -GithubOutput $env:GITHUB_OUTPUT
 
-      - name: Setup ffmpeg
-        uses: FedericoCarboni/setup-ffmpeg@v3
-        with:
-          ffmpeg-version: release
+      - name: Install pinned FFmpeg for Windows
+        shell: pwsh
+        run: ./scripts/setup-ffmpeg-windows.ps1
 
       - name: Install npm workspaces
         # The real pulsar.exe + CEF runtime is already on disk from the
@@ -706,10 +705,9 @@ jobs:
           python -m pip install --upgrade pip
           pip install websockets
 
-      - name: Setup ffmpeg
-        uses: FedericoCarboni/setup-ffmpeg@v3
-        with:
-          ffmpeg-version: release
+      - name: Install pinned FFmpeg for Windows
+        shell: pwsh
+        run: ./scripts/setup-ffmpeg-windows.ps1
 
       - name: Detect physical GPU for live profile
         id: hardware-gpu
