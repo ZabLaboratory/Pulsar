@@ -67,6 +67,8 @@ add_executable(pulsar-headless
     realtime-work-queue.cpp
 )
 
+target_compile_definitions(pulsar-headless PRIVATE PULSAR_RELEASE_VERSION="${PULSAR_VERSION}")
+
 target_include_directories(pulsar-headless PRIVATE
     "${PULSAR_LIBOBS_HEADERS}"   # obs.h, obs-source.h, ...
     "${PULSAR_LIBOBS_BUILD}"     # generated libobs_EXPORT.h

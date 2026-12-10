@@ -1266,6 +1266,11 @@ int main(int argc, char **argv)
     wire_stdio_for_windows_subsystem();
 #endif
 
+    if (argc == 2 && std::strcmp(argv[1], "--version") == 0) {
+        std::puts(PULSAR_RELEASE_VERSION);
+        return 0;
+    }
+
     // #243: resolve and lock the complete process namespace before Qt/libobs
     // can create any config, log, recording, socket or DirectShow resource.
     // This also publishes the validated runtime identity to the upstream

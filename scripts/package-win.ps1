@@ -324,6 +324,10 @@ $readme | Set-Content -Encoding utf8 (Join-Path $dist 'README.txt')
 # before it may be selected over a cached release. Without it, an unpacked
 # full bundle is treated as unverified and Prism silently falls back to the
 # same-version cache, which can omit newly built local outputs.
+$reportedVersion = & (Join-Path $binDst 'pulsar.exe') --version | Out-String
+if ($LASTEXITCODE -ne 0 -or $reportedVersion.Trim() -ne $version) {
+    throw "Packaged pulsar.exe reports '$($reportedVersion.Trim())', expected '$version'."
+}
 $version | Set-Content -Encoding ascii (Join-Path $dist '.version-stamp')
 
 # --- Summary --------------------------------------------------------------

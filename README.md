@@ -7,18 +7,7 @@
 
 **A programmable live production engine, built on OBS.**
 
-> **Statut — dernière vérification : 2026-12-08.**
-> **Version : 3.0.2** (fichier `VERSION` vérifié ; le README disait 3.0.0 avant la
-> correction du 2026-12-08, déjà mergée).
-> **État : actif.** Dernier commit hors-docs 2026-11-21 (#305). **0 issue ouverte.**
-> Mainteneur unique : ClodoCapeo. Pulsar est la pièce la plus solide et la plus
-> proche de la production de l'écosystème ZabLaboratory / Lumencast — ce qui ne
-> veut pas dire sans dette : voir « Risques connus » ci-dessous.
->
-> Ce fichier est la réécriture mergée le 2026-12-08 (docs-rework). Elle prolonge
-> le README corrigé le matin même : elle ajoute la
-> décision d'autorité de switch, les limites de preuve et les risques connus,
-> sans changer les faits vérifiés.
+> **Version du code source au 10 décembre 2026** — Pulsar 3.0.3 intègre la présentation des textures Vision prêtes sur la sortie Program (#307) et la mise à jour des dépendances de production (#308).
 
 ## Ce que c'est
 
@@ -67,13 +56,13 @@ Dépôts liés (org `ZabLaboratory`, sauf mention) : Prism, Orion, Solar,
 
 ## Version
 
-| Élément | Valeur vérifiée 2026-12-08 |
+| Élément | Valeur |
 |---|---|
-| Pulsar | **3.0.2** (`VERSION`, release v3.0.2) |
+| Pulsar | **3.0.3** (`VERSION`) |
 | libobs | fork patché, **61 patch files** — voir `docs/LIBOBS-CHANGES.md` |
 | obs-websocket | v5 + vendors Pulsar |
 | Packages npm | `@clodocapeo/pulsar-bundle-full`, `-bundle`, `-client` |
-| Prism (consommateur) | épingle `pulsar-bundle-full@3.0.1` — **en retard d'une version** (voir Risques) |
+| Prism (consommateur) | voir la version épinglée dans le lockfile de Prism |
 
 ## Stack
 
@@ -101,7 +90,7 @@ Double licence : runtime **GPL-2.0-or-later**, client **MIT**.
 ## Install
 
 ```powershell
-npm install @clodocapeo/pulsar-bundle-full@3.0.2
+npm install @clodocapeo/pulsar-bundle-full@3.0.3
 ```
 
 Voir le README actuel du repo pour le premier lancement (`spawn()`,
@@ -112,10 +101,7 @@ ou que Twitch est en direct.
 
 ## Risques connus / limites honnêtes
 
-- **Drift de version consommateur (P1).** Prism épingle
-  `pulsar-bundle-full@3.0.1` alors que Pulsar est en 3.0.2. Un bump de
-  lockfile seul ne prouve pas que l'exécutable embarqué a changé : vérifier
-  le manifeste SHA-256 et la version rapportée par le binaire.
+- **Version embarquée par Prism.** Vérifier le manifeste SHA-256 et la version de l’exécutable avec `pulsar.exe --version` dans le bundle installé.
 - **Trois chemins de capture qui se chevauchent (P1).** Legacy
   `pulsar-scene-source` (`SetCaptureSource`, remplace les items gérés) vs
   `pulsar-browser` CEF vs `pulsar-capture-effects` (composition native).
