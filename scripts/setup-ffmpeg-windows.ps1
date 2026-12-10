@@ -13,7 +13,7 @@ if (-not $InstallRoot -or -not $PathFile) {
 $version = '9.1'
 $package = "ffmpeg-$version-essentials_build"
 $url = "https://github.com/GyanD/codexffmpeg/releases/download/$version/$package.zip"
-$expectedDigest = 'b9bbbb3acece000cbeec994f856649354e52c773807841e78908374b24d658fd' # Public release SHA-256, pragma: allowlist secret
+$expectedDigest = 'b9bbbb3acece000cbeec994f856649354e52c773807841e78908374b24d658fd' # pragma: allowlist secret (public release SHA-256)
 $archive = Join-Path $InstallRoot "$package.zip"
 Invoke-WebRequest -Uri $url -OutFile $archive
 if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash -ne $expectedDigest) {
