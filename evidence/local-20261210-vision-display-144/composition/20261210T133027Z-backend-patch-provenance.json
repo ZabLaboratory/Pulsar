@@ -1,0 +1,6 @@
+{
+  "base": "e0296c46f1812516be0511444b984c2f69359a7e",
+  "patch_commit": "8e628f94637156c5226f3d71c195181291e3e1c8",
+  "tree": "e9ed4cb016e74a48ea2fb1979a3383aebe435f1c",
+  "patch": "patches/0065-perf-d3d11-opt-in-program-present-queue.patch"
+}

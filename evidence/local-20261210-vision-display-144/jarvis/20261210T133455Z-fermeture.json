@@ -1,0 +1,11 @@
+{
+  "utc": "2026-12-10T13:32:31.4926384Z",
+  "controllerStopped": true,
+  "processExit": 0,
+  "fixtureListening": false,
+  "runtimeRemaining": 0,
+  "activeModes": [
+    "\\\\.\\DISPLAY1 ASUS VG279Q1A pos=0,0 size=1920x1080 refresh=60/1 Hz mode=60 supported=50,59,60,119,120,144,",
+    "\\\\.\\DISPLAY2 S24D330 pos=1920,118 size=1920x1080 refresh=60/1 Hz mode=60 supported=50,59,60,"
+  ]
+}

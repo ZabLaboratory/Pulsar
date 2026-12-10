@@ -24,6 +24,7 @@
 #include "browser-app.hpp"
 #include "browser-source-task-state.hpp"
 #include "browser-render-callback-gate.hpp"
+#include "ready-texture-queue.hpp"
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
@@ -113,6 +114,12 @@ struct BrowserSource {
 	std::string css;
 	gs_texture_t *texture = nullptr;
 	gs_texture_t *extra_texture = nullptr;
+	std::atomic<bool> vision_ready_texture_queue{false};
+	int vision_capture_fps = 288;
+	uint64_t vision_queue_feedback_ns = 0;
+#if defined(_WIN32) && defined(ENABLE_BROWSER_SHARED_TEXTURE)
+	ReadyTextureQueue ready_texture_queue;
+#endif
 	uint32_t last_cx = 0;
 	uint32_t last_cy = 0;
 	gs_color_format last_format = GS_UNKNOWN;
@@ -149,6 +156,9 @@ struct BrowserSource {
 		if (render_callbacks && !callback_pause)
 			return false;
 		obs_enter_graphics();
+#if defined(_WIN32) && defined(ENABLE_BROWSER_SHARED_TEXTURE)
+		ready_texture_queue.reset();
+#endif
 		if (extra_texture) {
 			gs_texture_destroy(extra_texture);
 			extra_texture = nullptr;
@@ -195,6 +205,20 @@ struct BrowserSource {
 	void Update(obs_data_t *settings = nullptr);
 	void Tick();
 	void Render();
+	void UpdateExtraTexture();
+	void SendTextureQueueState();
+	std::string TextureQueueStateJson();
+	bool UsesVisionTextureQueue() const
+	{
+#if defined(_WIN32) && defined(ENABLE_BROWSER_SHARED_TEXTURE)
+		return vision_ready_texture_queue && hwaccel && tex_sharing_avail;
+#else
+		return false;
+#endif
+	}
+#if defined(_WIN32) && defined(ENABLE_BROWSER_SHARED_TEXTURE)
+	bool TryQueueSharedTexture(uint32_t handle);
+#endif
 
 	void SendMouseClick(const struct obs_mouse_event *event, int32_t type, bool mouse_up, uint32_t click_count);
 	void SendMouseMove(const struct obs_mouse_event *event, bool mouse_leave);

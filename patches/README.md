@@ -81,6 +81,12 @@ HEAD. It reuses only an exact clean match; `-RefreshPatches` forces replay.
 This preserves incremental object caches without accepting a different
 patched source tree as the same candidate.
 
+Patch 0065 adds a disabled-by-default Program HWND presentation queue budget
+and bounded DXGI diagnostics. It preserves nonblocking readiness, Present
+synchronization and unmarked displays. Its local compilation and a dedicated
+display campaign are distinct from release qualification; see the complete
+change reference for the window property contract and observation limits.
+
 Use the normal full build for qualification. `-Fast` is only a local target
 loop and does not validate every plugin or the complete release package.
 

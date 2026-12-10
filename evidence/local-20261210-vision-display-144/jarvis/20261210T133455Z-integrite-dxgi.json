@@ -1,0 +1,59 @@
+{
+  "scope": "Consistency of native draw/Present/DXGI telemetry; physical scanout and content identity belong to the separate observer",
+  "telemetry_integrity": "PASS",
+  "checks": {
+    "snapshot_available": true,
+    "full_trace_retained": true,
+    "present_call_count_matches_trace": true,
+    "draw_count_matches_real_present_calls": true,
+    "readiness_accounting": true,
+    "no_present_failure": true,
+    "trace_ordinals_contiguous": true,
+    "draw_ordinals_contiguous": true,
+    "actual_latency_matches_request": true,
+    "final_dxgi_frame_statistics_success": true,
+    "final_last_present_count_matches": true
+  },
+  "draws": 12018,
+  "readiness_checks": 12021,
+  "real_present_calls": 12018,
+  "frame_statistics_hresult_counts": {
+    "-2005270517": 1,
+    "0": 12017
+  },
+  "snapshot": {
+    "available": true,
+    "version": 1,
+    "requested_latency": 2,
+    "actual_latency": 2,
+    "buffer_count": 3,
+    "set_latency_hr": 0,
+    "get_latency_hr": 0,
+    "qpc_frequency": 10000000,
+    "readiness_checks": 12021,
+    "readiness_rejected": 3,
+    "readiness_failed": 0,
+    "present_calls": 12018,
+    "present_failed": 0,
+    "trace_stored": 12021,
+    "trace_overflow": 0,
+    "copied_trace_samples": 12021,
+    "latest": {
+      "check_ordinal": 12021,
+      "ready_qpc": 2400860274874,
+      "present_begin_qpc": 2400860275058,
+      "present_end_qpc": 2400860276611,
+      "wait_status": 0,
+      "present_called": 1,
+      "present_hr": 0,
+      "frame_statistics_hr": 0,
+      "last_present_count_hr": 0,
+      "last_present_count": 12018,
+      "present_count": 12018,
+      "present_refresh_count": 6124417,
+      "sync_refresh_count": 6124417,
+      "sync_qpc": 2400860325234,
+      "sync_gpu_time": 0
+    }
+  }
+}

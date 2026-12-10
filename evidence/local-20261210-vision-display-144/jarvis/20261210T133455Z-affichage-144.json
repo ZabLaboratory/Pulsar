@@ -1,0 +1,235 @@
+{
+  "passed": true,
+  "test_scope": "Measured steady input windows with the opt-in Pulsar RGB Program display on the ASUS, 1280x720, desktop monitor mode 1920x1080 144.013 Hz",
+  "control_one_pending_image": {
+    "run": "temoin1-1-batch",
+    "qpc_checks": 1728,
+    "ready_rejected": 11,
+    "presents": 1717,
+    "hr": {
+      "0": 1717
+    },
+    "actual_latency": 1,
+    "buffers": 2,
+    "stats_valid_rows": 1717,
+    "frame_stats_hr": {
+      "0": 1717
+    },
+    "present_cpu_ms": {
+      "p50": 0.1596,
+      "p95": 0.2137,
+      "p99": 0.2804,
+      "max": 0.6657
+    },
+    "display_pairs": 1717,
+    "present_count_advance": 1716,
+    "refresh_count_advance": 1727,
+    "refreshes_exceeding_present_advance": 11,
+    "present_advance_exceeding_refreshes": 0,
+    "pair_delta_histogram": {
+      "(1, 1)": 1705,
+      "(1, 2)": 11
+    }
+  },
+  "measured_windows": [
+    {
+      "run": "budget2-1-batch",
+      "seconds": 12,
+      "checks": {
+        "native_present_144": true,
+        "queue_limits": true,
+        "presentation_matches_vblank": true,
+        "twenty_fields": true,
+        "producer": true,
+        "queue_no_loss": true
+      },
+      "present_calls": 1728,
+      "advance_on_display": 1728,
+      "advance_vblanks": 1728,
+      "lots_seen_complete": 72,
+      "updates_seen": 1440,
+      "latency_ms": {
+        "p50": 43.0363,
+        "p95": 77.5072,
+        "p99": 80.9802,
+        "max": 82.7681
+      },
+      "multiple_updates_per_frame_max": 12,
+      "scanout_query_histogram": {
+        "(1, 1)": 1610,
+        "(2, 2)": 59
+      },
+      "desktop_accumulated": 2,
+      "color_roi_matches": 2913
+    },
+    {
+      "run": "budget2-2-capacity",
+      "seconds": 12,
+      "checks": {
+        "native_present_144": true,
+        "queue_limits": true,
+        "presentation_matches_vblank": true,
+        "twenty_fields": true,
+        "producer": true,
+        "queue_no_loss": true
+      },
+      "present_calls": 1728,
+      "advance_on_display": 1727,
+      "advance_vblanks": 1727,
+      "lots_seen_complete": 752,
+      "updates_seen": 15040,
+      "latency_ms": {
+        "p50": 48.8057,
+        "p95": 58.6768,
+        "p99": 71.2976,
+        "max": 82.3835
+      },
+      "multiple_updates_per_frame_max": 18,
+      "scanout_query_histogram": {
+        "(1, 1)": 1727
+      },
+      "desktop_accumulated": 0,
+      "color_roi_matches": 2880
+    },
+    {
+      "run": "budget2-3-batch",
+      "seconds": 12,
+      "checks": {
+        "native_present_144": true,
+        "queue_limits": true,
+        "presentation_matches_vblank": true,
+        "twenty_fields": true,
+        "producer": true,
+        "queue_no_loss": true
+      },
+      "present_calls": 1728,
+      "advance_on_display": 1727,
+      "advance_vblanks": 1727,
+      "lots_seen_complete": 72,
+      "updates_seen": 1440,
+      "latency_ms": {
+        "p50": 45.4175,
+        "p95": 91.2686,
+        "p99": 131.9371,
+        "max": 138.9541
+      },
+      "multiple_updates_per_frame_max": 14,
+      "scanout_query_histogram": {
+        "(1, 1)": 1727
+      },
+      "desktop_accumulated": 4,
+      "color_roi_matches": 2877
+    },
+    {
+      "run": "programme2-1-batch",
+      "seconds": 30,
+      "checks": {
+        "native_present_144": true,
+        "queue_limits": true,
+        "presentation_matches_vblank": true,
+        "twenty_fields": true,
+        "producer": true,
+        "queue_no_loss": true
+      },
+      "present_calls": 4320,
+      "advance_on_display": 4320,
+      "advance_vblanks": 4320,
+      "lots_seen_complete": 180,
+      "updates_seen": 3600,
+      "latency_ms": {
+        "p50": 34.3497,
+        "p95": 69.5132,
+        "p99": 77.7715,
+        "max": 81.1304
+      },
+      "multiple_updates_per_frame_max": 12,
+      "scanout_query_histogram": {
+        "(1, 1)": 4190,
+        "(2, 2)": 65
+      },
+      "desktop_accumulated": 10,
+      "color_roi_matches": 5477
+    },
+    {
+      "run": "programme2-2-capacity",
+      "seconds": 30,
+      "checks": {
+        "native_present_144": true,
+        "queue_limits": true,
+        "presentation_matches_vblank": true,
+        "twenty_fields": true,
+        "producer": true,
+        "queue_no_loss": true
+      },
+      "present_calls": 4320,
+      "advance_on_display": 4320,
+      "advance_vblanks": 4320,
+      "lots_seen_complete": 1962,
+      "updates_seen": 39240,
+      "latency_ms": {
+        "p50": 50.8523,
+        "p95": 59.015,
+        "p99": 65.4583,
+        "max": 85.7153
+      },
+      "multiple_updates_per_frame_max": 19,
+      "scanout_query_histogram": {
+        "(1, 1)": 4156,
+        "(2, 2)": 82
+      },
+      "desktop_accumulated": 0,
+      "color_roi_matches": 5476
+    }
+  ],
+  "closure": {
+    "utc": "2026-12-10T13:32:31.4926384Z",
+    "controllerStopped": true,
+    "processExit": 0,
+    "fixtureListening": false,
+    "runtimeRemaining": 0,
+    "activeModes": [
+      "\\\\.\\DISPLAY1 ASUS VG279Q1A pos=0,0 size=1920x1080 refresh=60/1 Hz mode=60 supported=50,59,60,119,120,144,",
+      "\\\\.\\DISPLAY2 S24D330 pos=1920,118 size=1920x1080 refresh=60/1 Hz mode=60 supported=50,59,60,"
+    ]
+  },
+  "sha256": {
+    "runs\\budget2-1-batch\\program-present.csv": "c03a07600376c6c93647220a6f5796c7032a84342abec7ba0b0002318a082a7f",
+    "runs\\budget2-1-batch\\program-present.json": "0984400f934c399f2754a6cf584a05fe489c3a82b205b2b5cbbf2bbdea25a9ab",
+    "runs\\budget2-1-batch\\program-draw.csv": "1efa4139e009418a7e44c0a57b185a1c0f224d05b469d7a678305882331d11e5",
+    "ecran\\runs\\budget2-1-batch\\display.csv": "8123e9332af6f853dbafbf1497dda63ece6f2201932144eb5ad086ad736b183f",
+    "ecran\\runs\\budget2-1-batch\\display.samples": "5ed0a2a373dc8742c0de766530df67d5052fb15efb79b6733826f1313d6b943e",
+    "ecran\\runs\\budget2-1-batch\\display.decoded.jsonl": "f2c325c35c733978fd55442fdc108e191cda8696b04dbf8d2b94b8fd6425ac15",
+    "ecran\\runs\\budget2-1-batch\\swapchain.json": "9cfc43112b4b47307a11a2c0073f5b9faf3496a392c0ae0955558eb965eb9061",
+    "fixture\\runs\\budget2-1-batch\\result.json": "718997fe1062e0a0bc76aa9307a21d82c2063fcb2f6944a6a4cc623d65a9d39f",
+    "ecran\\runs\\budget2-2-capacity\\display.csv": "456b10ebe6ba2b9e1ec691a23485d9a038acbfb016a1d864e38bca14f4d15a5b",
+    "ecran\\runs\\budget2-2-capacity\\display.samples": "c6f792fafa7d48f2d09fa783af94e0f530ec6f4e629c551dfa636a0305903d9a",
+    "ecran\\runs\\budget2-2-capacity\\display.decoded.jsonl": "7a6c2b053cf5a70d2f1d79d76cae46b0b3532d85a29dc73fff40cee4bfc9ed93",
+    "ecran\\runs\\budget2-2-capacity\\swapchain.json": "3ce4cbc00573c9f29e474633f45aca61811568c98d84f34a1a7d629b440c365f",
+    "fixture\\runs\\budget2-2-capacity\\result.json": "1b1bac319c82422f1768df4586f6d917bed816a43b7760f04899e98b7380e454",
+    "ecran\\runs\\budget2-3-batch\\display.csv": "5382aeee1c74084582e925b41f3c487184e9fc06a93463c0a06b1b4bd903e39b",
+    "ecran\\runs\\budget2-3-batch\\display.samples": "a3b484c867e366ba27cb66cdbb17c2cf686134fb420ed98ba3e2bb3d9e296c7d",
+    "ecran\\runs\\budget2-3-batch\\display.decoded.jsonl": "7a65fd11fd3249cfc5135ca7903996da2fdb92fede42e6ca25fafc0a09ee85ba",
+    "ecran\\runs\\budget2-3-batch\\swapchain.json": "317884f82168e6f179684a83bd79d0e659d64eb0c4cb4668a4aaabbdb900e8d1",
+    "fixture\\runs\\budget2-3-batch\\result.json": "c82d655e9c99750e1822593a60c0a943c64f2e4a65980293a28daf4120df3997",
+    "runs\\programme2-1-batch\\program-present.csv": "0c1c62bc66138e36f431b476cc60f4a595010eef77fe8d642d815d4aa8fc83ee",
+    "runs\\programme2-1-batch\\program-present.json": "237032733970bde36a33949ee7b859779094bc9796a9fbcf0bf90f55b810f38e",
+    "runs\\programme2-1-batch\\program-draw.csv": "826c816abffe0f7596df1775b3c4fb1e77208319e25578921916ea764a08881c",
+    "ecran\\runs\\programme2-1-batch\\display.csv": "22f0ef398b2e23caa15961663de84227252a2a79b404fee1b4312ea66266f315",
+    "ecran\\runs\\programme2-1-batch\\display.samples": "5cfcb64076a5d84e0eb102dfebd7ca6b9ec7294a698f6772b6639520a6ebfef5",
+    "ecran\\runs\\programme2-1-batch\\display.decoded.jsonl": "cbaf81005f90a54e95d11d510b471f9bfa9ed56a73c9ff34ba918d5ef5600bd0",
+    "ecran\\runs\\programme2-1-batch\\swapchain.json": "9dd2ca173cec28e36c413ceb34702d0c931184a14166d30af637ee97d26bfc00",
+    "fixture\\runs\\programme2-1-batch\\result.json": "c110057d4e51f764070f78692fcb83cbdd70e74d14b7206b7fcbef3814cd0751",
+    "ecran\\runs\\programme2-2-capacity\\display.csv": "626568cf9b3afa34c2caa98c262f9fcf89fa013c85c9e643f72adb407b24ff7b",
+    "ecran\\runs\\programme2-2-capacity\\display.samples": "3c3ebddd67d0df3cc751975112316837b5b1e5acd176828e2c77891b60002a50",
+    "ecran\\runs\\programme2-2-capacity\\display.decoded.jsonl": "84ec24599f25b911915196b106d492a3a28b89e84193b42ff395e6d996d3dca5",
+    "ecran\\runs\\programme2-2-capacity\\swapchain.json": "7b627458f4e0709037d4bb56b2af0e026a2251912755cc4a66ae13a7c4632f70",
+    "fixture\\runs\\programme2-2-capacity\\result.json": "a5b57c96fbe37283cf348df4bf78cc2c13bac20405629b426d190ad1b2f9d0d4",
+    "runtime\\bin\\64bit\\pulsar.exe": "2e4fd42b0b2d93c13c8cd23961a6dcdba835f546693917ec54a6e39e5f34c02b",
+    "runtime\\bin\\64bit\\libobs-d3d11.dll": "aecd287a5f703cfba72ec396632dd9f19b6101c1764adca9de8ac1ff03a5db45",
+    "runtime\\obs-plugins\\64bit\\pulsar-browser.dll": "a2cf9363e712d1f36cf6ab00067cde67d0b84164aa52c8188088257f5ae703cf",
+    "runtime\\obs-plugins\\64bit\\pulsar-qualification-display.dll": "cf00bf6cfd8f7c0319c2ed9b7535a9c833652284ae827e7a04f475f6e00094a4",
+    "fixture\\ui\\mainpresenter.mjs": "3c7654dfcc612076ae5f951493eacbc51faeeb2ea7ae7d2840d4313e86f634dd",
+    "fixture\\scene\\draft-100-independent.lsmlz": "d0f20f6d6fc5aad087c5ddfecb6b3809ab0e1584fa02e7ed66e72c62cf1b63ff",
+    "fixture\\oracle\\reference.jsonl": "ffce67c096814494e12b6d5d5eb2b2d3d84f5213e5f5de3980ebe3a638cb3f55"
+  }
+}

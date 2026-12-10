@@ -1,0 +1,67 @@
+{
+  "task": "pulsar-affichage-144",
+  "actor": "/root/composition",
+  "parent": "e0296c46f1812516be0511444b984c2f69359a7e",
+  "patch_commit": "8e628f94637156c5226f3d71c195181291e3e1c8",
+  "patch": "patches/0065-perf-d3d11-opt-in-program-present-queue.patch",
+  "patch_sha256": "bbde21d3afdfa3292fe79167858c5a1b8fe86636bbb3862d249288843dc017bc",
+  "source_hashes": [
+    {
+      "path": "libobs-d3d11/CMakeLists.txt",
+      "sha256": "52702fd01b12ea3f0b40b8e4a09d0cab9e776cc0aad588e55bd75be957b7c72d"
+    },
+    {
+      "path": "libobs-d3d11/d3d11-subsystem.cpp",
+      "sha256": "a31a73ae9f5d36e6b9d53fefba79e0cfed9c76cbf01d61817fe27f620b39761d"
+    },
+    {
+      "path": "libobs-d3d11/d3d11-subsystem.hpp",
+      "sha256": "12ee6b4f93901be64812074a1c8fedbe4518e514ea391c2bd12b92e31e2513ff"
+    },
+    {
+      "path": "libobs-d3d11/d3d11-rebuild.cpp",
+      "sha256": "2832ead2d3ae3aac9d8e10ae6364a736b02ac641e94562f2302b55a030a0d75d"
+    },
+    {
+      "path": "libobs-d3d11/pulsar-program-present.hpp",
+      "sha256": "39ef7e02759b1acac4d1db0b179430194437ac9f2918f90b5e5753105d19b1c2"
+    }
+  ],
+  "build_exit": 0,
+  "configure_log": "20261210T132800Z-backend-configure.log",
+  "build_log": "20261210T132800Z-backend-build.log",
+  "toolchain": "MSVC19.44.35228.0 x64; WindowsSDK10.0.26100.0; C++17; /MD",
+  "exports": {
+    "before": 172,
+    "after": 174,
+    "missing": [],
+    "added": [
+      "pulsar_d3d11_program_present_snapshot",
+      "pulsar_d3d11_program_present_trace"
+    ]
+  },
+  "runtime_stage": {
+    "staged_at_utc": "2026-12-10T13:28:23.7765287Z",
+    "source": "D:\\Documents\\Zab\\Pulsar\\.worktrees\\jarvis-local-20261210-vision-display-144\\build\\backend144\\RelWithDebInfo\\libobs-d3d11.dll",
+    "runtime": "D:/Documents/Zab/Artifacts/2026-12-10/pulsar-vision-affichage-144/runtime/bin/64bit/libobs-d3d11.dll",
+    "backup": "D:\\Documents\\Zab\\Artifacts\\2026-12-10\\pulsar-vision-affichage-144\\backend-backups\\libobs-d3d11-8e296d1c527ed8c26729217d25a3d6510a08ff330a904dccefa73b4b544e3e93.dll",
+    "baseline_sha256": "8e296d1c527ed8c26729217d25a3d6510a08ff330a904dccefa73b4b544e3e93",
+    "candidate_sha256": "aecd287a5f703cfba72ec396632dd9f19b6101c1764adca9de8ac1ff03a5db45",
+    "staged_sha256": "aecd287a5f703cfba72ec396632dd9f19b6101c1764adca9de8ac1ff03a5db45",
+    "missing_exports": [],
+    "added_exports": [
+      "pulsar_d3d11_program_present_snapshot",
+      "pulsar_d3d11_program_present_trace"
+    ],
+    "build_exit": 0
+  },
+  "checks": {
+    "signed_commit_verified": true,
+    "clean_parent_patch_application": true,
+    "reverse_application": true,
+    "upstream_head_unchanged": true,
+    "normal_index_unmodified": true,
+    "gitlink_staged": false,
+    "own_gpu_run": false
+  }
+}

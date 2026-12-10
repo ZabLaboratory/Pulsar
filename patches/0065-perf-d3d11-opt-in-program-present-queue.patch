@@ -1,0 +1,306 @@
+From 8e628f94637156c5226f3d71c195181291e3e1c8 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?ClodoCap=C3=A9o?=
+ <159788250+ClodoCapeo@users.noreply.github.com>
+Date: Thu, 10 Dec 2026 14:30:27 +0100
+Subject: [PATCH] perf(d3d11): opt in Program swap-chain queue and bounded
+ presentation trace
+
+Use a Program HWND property to select a per-swapchain latency budget of
+1, 2 or 3 frames with 2, 3 or 4 buffers. The default and unmarked displays
+retain their readiness/Present behavior. Do not block OBS's video thread,
+change device-wide priority, or synthesize successful draws.
+
+Expose bounded runtime-internal metadata for real readiness refusals,
+Present QPC/HRESULT and DXGI completed presentation counters. Restore the
+marked swapchain setting and waitable handle on device recreation.
+
+The swapchain is owned by the graphics backend, so this cannot be expressed
+by a browser-source plugin. Upstream eligibility: opt-in mechanism and
+runtime diagnostics require review; no default performance claim is made.
+Work unit: local-20261210-vision-display-144 / pulsar-affichage-144.
+---
+ libobs-d3d11/CMakeLists.txt             |   1 +
+ libobs-d3d11/d3d11-rebuild.cpp          |   2 +
+ libobs-d3d11/d3d11-subsystem.cpp        | 134 ++++++++++++++++++++++--
+ libobs-d3d11/d3d11-subsystem.hpp        |   5 +
+ libobs-d3d11/pulsar-program-present.hpp |  36 +++++++
+ 5 files changed, 170 insertions(+), 8 deletions(-)
+ create mode 100644 libobs-d3d11/pulsar-program-present.hpp
+
+diff --git a/libobs-d3d11/CMakeLists.txt b/libobs-d3d11/CMakeLists.txt
+index 5889e8501..b143359cb 100644
+--- a/libobs-d3d11/CMakeLists.txt
++++ b/libobs-d3d11/CMakeLists.txt
+@@ -16,6 +16,7 @@ target_sources(
+     d3d11-stagesurf.cpp
+     d3d11-subsystem.cpp
+     d3d11-subsystem.hpp
++    pulsar-program-present.hpp
+     d3d11-texture2d.cpp
+     d3d11-texture3d.cpp
+     d3d11-vertexbuffer.cpp
+diff --git a/libobs-d3d11/d3d11-rebuild.cpp b/libobs-d3d11/d3d11-rebuild.cpp
+index 6912ac1c7..b2ad9e7ca 100644
+--- a/libobs-d3d11/d3d11-rebuild.cpp
++++ b/libobs-d3d11/d3d11-rebuild.cpp
+@@ -252,6 +252,8 @@ void gs_swap_chain::Rebuild(ID3D11Device *dev)
+ 	HRESULT hr = device->factory->CreateSwapChain(dev, &swapDesc, &swap);
+ 	if (FAILED(hr))
+ 		throw HRError("Failed to create swap chain", hr);
++	if (programPresent.requested_latency)
++		InitPresentWaitable();
+ 	Init();
+ }
+ 
+diff --git a/libobs-d3d11/d3d11-subsystem.cpp b/libobs-d3d11/d3d11-subsystem.cpp
+index ff6258d09..a5d4ef900 100644
+--- a/libobs-d3d11/d3d11-subsystem.cpp
++++ b/libobs-d3d11/d3d11-subsystem.cpp
+@@ -29,6 +29,57 @@
+ #include "d3d11-subsystem.hpp"
+ #include <shellscalingapi.h>
+ #include <d3dkmthk.h>
++#include <map>
++
++// Access, including diagnostic exports, is serialized by OBS's graphics lock.
++static std::map<HWND, gs_swap_chain *> program_swapchains;
++
++static int64_t present_qpc()
++{
++	LARGE_INTEGER value;
++	QueryPerformanceCounter(&value);
++	return value.QuadPart;
++}
++
++static void read_present_statistics(gs_swap_chain *chain, PulsarProgramPresentSample &sample)
++{
++	DXGI_FRAME_STATISTICS frame{};
++	sample.frame_statistics_hr = chain->swap->GetFrameStatistics(&frame);
++	if (SUCCEEDED(sample.frame_statistics_hr)) {
++		sample.present_count = frame.PresentCount;
++		sample.present_refresh_count = frame.PresentRefreshCount;
++		sample.sync_refresh_count = frame.SyncRefreshCount;
++		sample.sync_qpc = frame.SyncQPCTime.QuadPart;
++		sample.sync_gpu_time = frame.SyncGPUTime.QuadPart;
++	}
++	sample.last_present_count_hr = chain->swap->GetLastPresentCount(&sample.last_present_count);
++}
++
++extern "C" EXPORT bool pulsar_d3d11_program_present_snapshot(HWND window, PulsarProgramPresentSnapshot *output,
++							    size_t output_size)
++{
++	const auto found = program_swapchains.find(window);
++	if (!output || output_size != sizeof(*output) || found == program_swapchains.end())
++		return false;
++	*output = found->second->programPresent;
++	read_present_statistics(found->second, output->latest);
++	return true;
++}
++
++extern "C" EXPORT size_t pulsar_d3d11_program_present_trace(HWND window, size_t start,
++							   PulsarProgramPresentSample *output, size_t count,
++							   size_t element_size)
++{
++	const auto found = program_swapchains.find(window);
++	if (!output || element_size != sizeof(*output) || found == program_swapchains.end())
++		return 0;
++	const auto &chain = *found->second;
++	if (!chain.programPresentTrace || start >= chain.programPresent.trace_stored)
++		return 0;
++	count = std::min(count, size_t(chain.programPresent.trace_stored) - start);
++	std::copy_n(chain.programPresentTrace.get() + start, count, output);
++	return count;
++}
+ 
+ struct UnsupportedHWError : HRError {
+ 	inline UnsupportedHWError(const char *str, HRESULT hr) : HRError(str, hr) {}
+@@ -227,10 +278,21 @@ gs_swap_chain::gs_swap_chain(gs_device *device, const gs_init_data *data)
+ {
+ 	DXGI_SWAP_EFFECT effect = DXGI_SWAP_EFFECT_DISCARD;
+ 	UINT flags = 0;
++	const auto requested = uintptr_t(GetPropW(hwnd, PulsarProgramFrameLatencyProperty));
++	if (requested >= 1 && requested <= 3) {
++		programPresent.requested_latency = uint32_t(requested);
++		LARGE_INTEGER frequency;
++		QueryPerformanceFrequency(&frequency);
++		programPresent.qpc_frequency = frequency.QuadPart;
++		if (GetPropW(hwnd, PulsarProgramPresentTraceProperty))
++			programPresentTrace = std::make_unique<PulsarProgramPresentSample[]>(PulsarProgramPresentTraceCapacity);
++	}
+ 
+ 	ComQIPtr<IDXGIFactory5> factory5 = device->factory;
+ 	if (factory5) {
+ 		initData.num_backbuffers = std::max(data->num_backbuffers, (uint32_t)2);
++		if (programPresent.requested_latency)
++			initData.num_backbuffers = programPresent.requested_latency + 1;
+ 
+ 		effect = DXGI_SWAP_EFFECT_FLIP_DISCARD;
+ 		flags |= DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT;
+@@ -244,19 +306,37 @@ gs_swap_chain::gs_swap_chain(gs_device *device, const gs_init_data *data)
+ 	/* Ignore Alt+Enter */
+ 	device->factory->MakeWindowAssociation(hwnd, DXGI_MWA_NO_ALT_ENTER);
+ 
+-	if (flags & DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT) {
+-		ComPtr<IDXGISwapChain2> swap2 = ComQIPtr<IDXGISwapChain2>(swap);
+-		hWaitable = swap2->GetFrameLatencyWaitableObject();
+-		if (hWaitable == NULL) {
+-			throw HRError("Failed to GetFrameLatencyWaitableObject", hr);
+-		}
+-	}
++	InitPresentWaitable();
+ 
+ 	Init();
++	if (programPresent.requested_latency)
++		program_swapchains[hwnd] = this;
++}
++
++void gs_swap_chain::InitPresentWaitable()
++{
++	if (!(swapDesc.Flags & DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT))
++		return;
++	ComPtr<IDXGISwapChain2> swap2 = ComQIPtr<IDXGISwapChain2>(swap);
++	if (programPresent.requested_latency) {
++		DXGI_SWAP_CHAIN_DESC actual_desc{};
++		if (SUCCEEDED(swap->GetDesc(&actual_desc)))
++			programPresent.buffer_count = actual_desc.BufferCount;
++		programPresent.set_latency_hr = swap2->SetMaximumFrameLatency(programPresent.requested_latency);
++		programPresent.get_latency_hr = swap2->GetMaximumFrameLatency(&programPresent.actual_latency);
++		blog(LOG_INFO, "PULSAR_PROGRAM_PRESENT hwnd=%p requested=%u actual=%u buffers=%u set_hr=%08lx get_hr=%08lx trace=%d",
++		     hwnd, programPresent.requested_latency, programPresent.actual_latency, programPresent.buffer_count,
++		     long(programPresent.set_latency_hr), long(programPresent.get_latency_hr), bool(programPresentTrace));
++	}
++	hWaitable = swap2->GetFrameLatencyWaitableObject();
++	if (!hWaitable)
++		throw HRError("Failed to GetFrameLatencyWaitableObject", E_FAIL);
+ }
+ 
+ gs_swap_chain::~gs_swap_chain()
+ {
++	if (programPresent.requested_latency)
++		program_swapchains.erase(hwnd);
+ 	if (hWaitable)
+ 		CloseHandle(hWaitable);
+ }
+@@ -2366,7 +2446,30 @@ bool device_is_present_ready(gs_device_t *device)
+ 	bool ready = curSwapChain != nullptr;
+ 	if (ready) {
+ 		const HANDLE hWaitable = curSwapChain->hWaitable;
+-		ready = (hWaitable == NULL) || WaitForSingleObject(hWaitable, 0) == WAIT_OBJECT_0;
++		const DWORD status = hWaitable ? WaitForSingleObject(hWaitable, 0) : WAIT_OBJECT_0;
++		ready = status == WAIT_OBJECT_0;
++		if (curSwapChain->programPresent.requested_latency) {
++			auto &stats = curSwapChain->programPresent;
++			++stats.readiness_checks;
++			stats.readiness_rejected += !ready;
++			stats.readiness_failed += status == WAIT_FAILED;
++			stats.latest = {};
++			stats.latest.check_ordinal = stats.readiness_checks;
++			stats.latest.ready_qpc = present_qpc();
++			stats.latest.wait_status = status;
++			stats.latest.present_hr = E_PENDING;
++			stats.latest.frame_statistics_hr = E_PENDING;
++			stats.latest.last_present_count_hr = E_PENDING;
++			curSwapChain->programPresentPendingTrace = SIZE_MAX;
++			if (curSwapChain->programPresentTrace) {
++				if (stats.trace_stored < PulsarProgramPresentTraceCapacity) {
++					curSwapChain->programPresentPendingTrace = size_t(stats.trace_stored++);
++					curSwapChain->programPresentTrace[curSwapChain->programPresentPendingTrace] = stats.latest;
++				} else {
++					++stats.trace_overflow;
++				}
++			}
++		}
+ 	} else {
+ 		blog(LOG_WARNING, "device_is_present_ready (D3D11): No active swap");
+ 	}
+@@ -2382,7 +2485,22 @@ void device_present(gs_device_t *device)
+ 		device->curFramebufferInvalidate = true;
+ 
+ 		const UINT interval = curSwapChain->hWaitable ? 1 : 0;
++		if (curSwapChain->programPresent.requested_latency)
++			curSwapChain->programPresent.latest.present_begin_qpc = present_qpc();
+ 		const HRESULT hr = curSwapChain->swap->Present(interval, 0);
++		if (curSwapChain->programPresent.requested_latency) {
++			auto &stats = curSwapChain->programPresent;
++			stats.latest.present_end_qpc = present_qpc();
++			stats.latest.present_called = 1;
++			stats.latest.present_hr = hr;
++			++stats.present_calls;
++			stats.present_failed += FAILED(hr);
++			if (curSwapChain->programPresentTrace) {
++				read_present_statistics(curSwapChain, stats.latest);
++				if (curSwapChain->programPresentPendingTrace != SIZE_MAX)
++					curSwapChain->programPresentTrace[curSwapChain->programPresentPendingTrace] = stats.latest;
++			}
++		}
+ 		if (hr == DXGI_ERROR_DEVICE_REMOVED || hr == DXGI_ERROR_DEVICE_RESET) {
+ 			device->RebuildDevice();
+ 		}
+diff --git a/libobs-d3d11/d3d11-subsystem.hpp b/libobs-d3d11/d3d11-subsystem.hpp
+index 1162ce6a7..ecebeaa4c 100644
+--- a/libobs-d3d11/d3d11-subsystem.hpp
++++ b/libobs-d3d11/d3d11-subsystem.hpp
+@@ -34,6 +34,7 @@
+ #include <graphics/device-exports.h>
+ #include <util/windows/ComPtr.hpp>
+ #include <util/windows/HRError.hpp>
++#include "pulsar-program-present.hpp"
+ 
+ // #define DISASSEMBLE_SHADERS
+ 
+@@ -805,6 +806,10 @@ struct gs_swap_chain : gs_obj {
+ 	gs_zstencil_buffer zs;
+ 	ComPtr<IDXGISwapChain> swap;
+ 	HANDLE hWaitable = NULL;
++	PulsarProgramPresentSnapshot programPresent{};
++	std::unique_ptr<PulsarProgramPresentSample[]> programPresentTrace;
++	size_t programPresentPendingTrace = SIZE_MAX;
++	void InitPresentWaitable();
+ 
+ 	void InitTarget(uint32_t cx, uint32_t cy);
+ 	void InitZStencilBuffer(uint32_t cx, uint32_t cy);
+diff --git a/libobs-d3d11/pulsar-program-present.hpp b/libobs-d3d11/pulsar-program-present.hpp
+new file mode 100644
+index 000000000..c8968077d
+--- /dev/null
++++ b/libobs-d3d11/pulsar-program-present.hpp
+@@ -0,0 +1,36 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++#pragma once
++#include <cstddef>
++#include <cstdint>
++#include <windows.h>
++
++// Runtime-internal diagnostic ABI, not a host application FFI. Call while
++// holding obs_enter_graphics, before destroying the HWND's obs_display.
++// Set these HWND properties BEFORE obs_display_create. Absent latency leaves
++// the normal backend unchanged; only integer HANDLE values1,2,3 are accepted.
++inline constexpr wchar_t PulsarProgramFrameLatencyProperty[] = L"Pulsar.ProgramFrameLatency";
++inline constexpr wchar_t PulsarProgramPresentTraceProperty[] = L"Pulsar.ProgramPresentTrace";
++inline constexpr uint32_t PulsarProgramPresentVersion = 1;
++inline constexpr size_t PulsarProgramPresentTraceCapacity = 16384;
++
++struct PulsarProgramPresentSample {
++	uint64_t check_ordinal = 0;
++	int64_t ready_qpc = 0, present_begin_qpc = 0, present_end_qpc = 0;
++	uint32_t wait_status = 0, present_called = 0;
++	int32_t present_hr = 0, frame_statistics_hr = 0, last_present_count_hr = 0;
++	uint32_t last_present_count = 0, present_count = 0, present_refresh_count = 0, sync_refresh_count = 0;
++	int64_t sync_qpc = 0, sync_gpu_time = 0;
++};
++
++struct PulsarProgramPresentSnapshot {
++	uint32_t version = PulsarProgramPresentVersion;
++	uint32_t requested_latency = 0, actual_latency = 0, buffer_count = 0;
++	int32_t set_latency_hr = 0, get_latency_hr = 0;
++	uint64_t readiness_checks = 0, readiness_rejected = 0, readiness_failed = 0;
++	uint64_t present_calls = 0, present_failed = 0, trace_stored = 0, trace_overflow = 0;
++	int64_t qpc_frequency = 0;
++	PulsarProgramPresentSample latest{};
++};
++
++using PulsarProgramPresentSnapshotFn = bool (*)(HWND, PulsarProgramPresentSnapshot *, size_t);
++using PulsarProgramPresentTraceFn = size_t (*)(HWND, size_t, PulsarProgramPresentSample *, size_t, size_t);
+-- 
+2.54.0.windows.1
+

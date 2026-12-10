@@ -1,0 +1,1256 @@
+{
+  "method": "Pulsar Program RGB, draw ordinal, independent DXGI desktop update timestamps and pixel SHA-256 on all 20 text regions",
+  "runs": [
+    {
+      "run": "budget2-1-batch",
+      "mode": "batch",
+      "fixture_revision": "public-texture-queue-active-fonts-20261210T131940Z",
+      "display": {
+        "window_s": 12.0,
+        "producer_counts": {
+          "admitted_lots": 72,
+          "patch_applied_acks": 72,
+          "logical_final_submitted": 72,
+          "missing_logical_final": [],
+          "source_lots": 72
+        },
+        "producer_errors": [],
+        "run_marker_matched_frames": 2913,
+        "all_fields_decoded_frames": 2913,
+        "unmatched_regions": {},
+        "sample_count": 1733,
+        "correct_marker_in_window": 1733,
+        "coalesced_desktop_updates": 2,
+        "observed_program_draws": 1726,
+        "observed_draws_per_second": 143.83333333333334,
+        "counter_skips": 2,
+        "counter_delta_distribution": {
+          "1": 1723,
+          "2": 2
+        },
+        "program_intervals_ms": {
+          "p50": 6.9601,
+          "p95": 8.0293,
+          "p99": 8.9736,
+          "max": 12.9067
+        },
+        "program_intervals_over_1_5_periods": 4,
+        "program_intervals_over_20_ms": 0,
+        "distinct_field_transitions_in_window": 260,
+        "complete_lots_seen": 72,
+        "missing_complete_lots": [],
+        "missing_individual_field_generations": 0,
+        "final_screen_state": [
+          72,
+          72,
+          72,
+          72,
+          72,
+          72,
+          72,
+          72,
+          72,
+          72,
+          72,
+          72,
+          72,
+          72,
+          72,
+          72,
+          72,
+          72,
+          72,
+          72
+        ],
+        "input_to_all_20_seen_ms": {
+          "p50": 43.0363,
+          "p95": 77.5072,
+          "p99": 80.9802,
+          "max": 82.7681
+        }
+      },
+      "draw_marker_enabled": true,
+      "swapchain": {
+        "run": "budget2-1-batch",
+        "qpc_checks": 1728,
+        "ready_rejected": 0,
+        "presents": 1728,
+        "hr": {
+          "0": 1728
+        },
+        "actual_latency": 2,
+        "buffers": 3,
+        "stats_valid_rows": 1728,
+        "frame_stats_hr": {
+          "0": 1728
+        },
+        "present_cpu_ms": {
+          "p50": 0.1688,
+          "p95": 0.2608,
+          "p99": 0.3917,
+          "max": 0.5329
+        },
+        "display_pairs": 1670,
+        "present_count_advance": 1728,
+        "refresh_count_advance": 1728,
+        "refreshes_exceeding_present_advance": 0,
+        "present_advance_exceeding_refreshes": 0,
+        "pair_delta_histogram": {
+          "(1, 1)": 1610,
+          "(2, 2)": 59
+        }
+      },
+      "program": {
+        "draw_rows": 1728,
+        "draw_rate": 144.0,
+        "draw_intervals_ms": {
+          "p50": 6.9456,
+          "p95": 7.1007,
+          "p99": 7.2162,
+          "max": 8.4156
+        },
+        "draw_cpu_ms": {
+          "p50": 0.0294,
+          "p95": 0.0422,
+          "p99": 0.0521,
+          "max": 0.1975
+        },
+        "blank_count": 1728,
+        "blank_rate": 144.0,
+        "vblank_intervals_ms": {
+          "p50": 6.9437,
+          "p95": 7.0009,
+          "p99": 7.0485,
+          "max": 7.1453
+        },
+        "draw_to_desktop_ms": {
+          "p50": 9.1607,
+          "p95": 10.7532,
+          "p99": 11.9179,
+          "max": 18.745
+        }
+      },
+      "queue_delta_first_last_report": {
+        "admitted": 263,
+        "published": 263,
+        "full": 0,
+        "abandoned": 0,
+        "failures": 0
+      },
+      "initial_mode": "\\\\.\\DISPLAY1 ASUS VG279Q1A pos=0,0 size=1920x1080 refresh=144013/1000 Hz mode=144 supported=50,59,60,119,120,144,\n\n\\\\.\\DISPLAY2 S24D330 pos=1920,118 size=1920x1080 refresh=60/1 Hz mode=60 supported=50,59,60,\n\n",
+      "group_size": {
+        "min": 1,
+        "median": 5,
+        "max": 12
+      },
+      "sha256": {
+        "ecran\\runs\\budget2-1-batch\\display.summary.json": "27e29ec0016f7632d667f3e458bf915401c9e958b1ddcc0f6fc0b4870266a68b",
+        "fixture\\runs\\budget2-1-batch\\result.json": "718997fe1062e0a0bc76aa9307a21d82c2063fcb2f6944a6a4cc623d65a9d39f",
+        "ecran\\runs\\budget2-1-batch\\display.csv": "8123e9332af6f853dbafbf1497dda63ece6f2201932144eb5ad086ad736b183f",
+        "ecran\\runs\\budget2-1-batch\\display.clock.json": "6e54b1cc7a1b1efc564dbc9397fea8811db35731ee09b72742dafdbef76ab4cf",
+        "ecran\\runs\\budget2-1-batch\\mode.txt": "8aea5ba6a1a8005dfe4352d62920a77aa96356207d0c27b6e0bad947bc6f1f23",
+        "ecran\\runs\\budget2-1-batch\\program-profile.json": "d497ac88e2c0906cd412c325e564baf0aa7348496f95d84b6a14b4034dcc3d7b",
+        "ecran\\runs\\budget2-1-batch\\swapchain.json": "9cfc43112b4b47307a11a2c0073f5b9faf3496a392c0ae0955558eb965eb9061"
+      }
+    },
+    {
+      "run": "budget2-2-capacity",
+      "mode": "capacity",
+      "fixture_revision": "public-texture-queue-active-fonts-20261210T131940Z",
+      "display": {
+        "window_s": 12.0,
+        "producer_counts": {
+          "admitted_lots": 752,
+          "patch_applied_acks": 752,
+          "logical_final_submitted": 752,
+          "missing_logical_final": [],
+          "source_lots": 752
+        },
+        "producer_errors": [],
+        "run_marker_matched_frames": 2880,
+        "all_fields_decoded_frames": 2880,
+        "unmatched_regions": {},
+        "sample_count": 1728,
+        "correct_marker_in_window": 1728,
+        "coalesced_desktop_updates": 0,
+        "observed_program_draws": 1728,
+        "observed_draws_per_second": 144.0,
+        "counter_skips": 0,
+        "counter_delta_distribution": {
+          "1": 1727
+        },
+        "program_intervals_ms": {
+          "p50": 6.9508,
+          "p95": 7.7547,
+          "p99": 8.2713,
+          "max": 9.2085
+        },
+        "program_intervals_over_1_5_periods": 0,
+        "program_intervals_over_20_ms": 0,
+        "distinct_field_transitions_in_window": 1725,
+        "complete_lots_seen": 752,
+        "missing_complete_lots": [],
+        "missing_individual_field_generations": 0,
+        "final_screen_state": [
+          752,
+          752,
+          752,
+          752,
+          752,
+          752,
+          752,
+          752,
+          752,
+          752,
+          752,
+          752,
+          752,
+          752,
+          752,
+          752,
+          752,
+          752,
+          752,
+          752
+        ],
+        "input_to_all_20_seen_ms": {
+          "p50": 48.8057,
+          "p95": 58.6768,
+          "p99": 71.2976,
+          "max": 82.3835
+        }
+      },
+      "draw_marker_enabled": true,
+      "swapchain": {
+        "run": "budget2-2-capacity",
+        "qpc_checks": 1728,
+        "ready_rejected": 0,
+        "presents": 1728,
+        "hr": {
+          "0": 1728
+        },
+        "actual_latency": 2,
+        "buffers": 3,
+        "stats_valid_rows": 1728,
+        "frame_stats_hr": {
+          "0": 1728
+        },
+        "present_cpu_ms": {
+          "p50": 0.1627,
+          "p95": 0.2464,
+          "p99": 0.3848,
+          "max": 0.5253
+        },
+        "display_pairs": 1728,
+        "present_count_advance": 1727,
+        "refresh_count_advance": 1727,
+        "refreshes_exceeding_present_advance": 0,
+        "present_advance_exceeding_refreshes": 0,
+        "pair_delta_histogram": {
+          "(1, 1)": 1727
+        }
+      },
+      "program": {
+        "draw_rows": 1728,
+        "draw_rate": 144.0,
+        "draw_intervals_ms": {
+          "p50": 6.9457,
+          "p95": 7.1567,
+          "p99": 7.2725,
+          "max": 7.7955
+        },
+        "draw_cpu_ms": {
+          "p50": 0.0307,
+          "p95": 0.0467,
+          "p99": 0.0956,
+          "max": 0.2029
+        },
+        "blank_count": 1728,
+        "blank_rate": 144.0,
+        "vblank_intervals_ms": {
+          "p50": 6.9431,
+          "p95": 6.9853,
+          "p99": 7.0188,
+          "max": 7.1338
+        },
+        "draw_to_desktop_ms": {
+          "p50": 6.0702,
+          "p95": 7.3024,
+          "p99": 7.9068,
+          "max": 8.5811
+        }
+      },
+      "queue_delta_first_last_report": {
+        "admitted": 1726,
+        "published": 1722,
+        "full": 0,
+        "abandoned": 0,
+        "failures": 0
+      },
+      "initial_mode": "\\\\.\\DISPLAY1 ASUS VG279Q1A pos=0,0 size=1920x1080 refresh=144013/1000 Hz mode=144 supported=50,59,60,119,120,144,\n\n\\\\.\\DISPLAY2 S24D330 pos=1920,118 size=1920x1080 refresh=60/1 Hz mode=60 supported=50,59,60,\n\n",
+      "group_size": {
+        "min": 1,
+        "median": 9.0,
+        "max": 18
+      },
+      "sha256": {
+        "ecran\\runs\\budget2-2-capacity\\display.summary.json": "108e74bbfcc54cf4fd0f0fc74796c8435bbf6225a8f730689fd124596fa68551",
+        "fixture\\runs\\budget2-2-capacity\\result.json": "1b1bac319c82422f1768df4586f6d917bed816a43b7760f04899e98b7380e454",
+        "ecran\\runs\\budget2-2-capacity\\display.csv": "456b10ebe6ba2b9e1ec691a23485d9a038acbfb016a1d864e38bca14f4d15a5b",
+        "ecran\\runs\\budget2-2-capacity\\display.clock.json": "b0120b636a219f5719736bd43eb10b6381e245f95399a8a82721fbc19a6a69a4",
+        "ecran\\runs\\budget2-2-capacity\\mode.txt": "8aea5ba6a1a8005dfe4352d62920a77aa96356207d0c27b6e0bad947bc6f1f23",
+        "ecran\\runs\\budget2-2-capacity\\program-profile.json": "1bcbdc3af93592bb7d9c463cbd23e64e5468aa6fe07fd7c6273b5b27a6d90187",
+        "ecran\\runs\\budget2-2-capacity\\swapchain.json": "3ce4cbc00573c9f29e474633f45aca61811568c98d84f34a1a7d629b440c365f"
+      }
+    },
+    {
+      "run": "budget2-3-batch",
+      "mode": "batch",
+      "fixture_revision": "public-texture-queue-active-fonts-20261210T131940Z",
+      "display": {
+        "window_s": 12.0,
+        "producer_counts": {
+          "admitted_lots": 72,
+          "patch_applied_acks": 72,
+          "logical_final_submitted": 72,
+          "missing_logical_final": [],
+          "source_lots": 72
+        },
+        "producer_errors": [],
+        "run_marker_matched_frames": 2877,
+        "all_fields_decoded_frames": 2877,
+        "unmatched_regions": {},
+        "sample_count": 1724,
+        "correct_marker_in_window": 1724,
+        "coalesced_desktop_updates": 4,
+        "observed_program_draws": 1724,
+        "observed_draws_per_second": 143.66666666666666,
+        "counter_skips": 4,
+        "counter_delta_distribution": {
+          "1": 1719,
+          "2": 4
+        },
+        "program_intervals_ms": {
+          "p50": 6.9374,
+          "p95": 7.7769,
+          "p99": 8.2554,
+          "max": 13.8949
+        },
+        "program_intervals_over_1_5_periods": 4,
+        "program_intervals_over_20_ms": 0,
+        "distinct_field_transitions_in_window": 280,
+        "complete_lots_seen": 72,
+        "missing_complete_lots": [],
+        "missing_individual_field_generations": 0,
+        "final_screen_state": [
+          72,
+          72,
+          72,
+          72,
+          72,
+          72,
+          72,
+          72,
+          72,
+          72,
+          72,
+          72,
+          72,
+          72,
+          72,
+          72,
+          72,
+          72,
+          72,
+          72
+        ],
+        "input_to_all_20_seen_ms": {
+          "p50": 45.4175,
+          "p95": 91.2686,
+          "p99": 131.9371,
+          "max": 138.9541
+        }
+      },
+      "draw_marker_enabled": true,
+      "swapchain": {
+        "run": "budget2-3-batch",
+        "qpc_checks": 1728,
+        "ready_rejected": 0,
+        "presents": 1728,
+        "hr": {
+          "0": 1728
+        },
+        "actual_latency": 2,
+        "buffers": 3,
+        "stats_valid_rows": 1728,
+        "frame_stats_hr": {
+          "0": 1728
+        },
+        "present_cpu_ms": {
+          "p50": 0.156,
+          "p95": 0.1889,
+          "p99": 0.2392,
+          "max": 0.3995
+        },
+        "display_pairs": 1728,
+        "present_count_advance": 1727,
+        "refresh_count_advance": 1727,
+        "refreshes_exceeding_present_advance": 0,
+        "present_advance_exceeding_refreshes": 0,
+        "pair_delta_histogram": {
+          "(1, 1)": 1727
+        }
+      },
+      "program": {
+        "draw_rows": 1728,
+        "draw_rate": 144.0,
+        "draw_intervals_ms": {
+          "p50": 6.9451,
+          "p95": 7.066,
+          "p99": 7.1445,
+          "max": 7.2957
+        },
+        "draw_cpu_ms": {
+          "p50": 0.0282,
+          "p95": 0.0374,
+          "p99": 0.0471,
+          "max": 0.2591
+        },
+        "blank_count": 1728,
+        "blank_rate": 144.0,
+        "vblank_intervals_ms": {
+          "p50": 6.9437,
+          "p95": 7.0255,
+          "p99": 7.0567,
+          "max": 7.1525
+        },
+        "draw_to_desktop_ms": {
+          "p50": 10.3559,
+          "p95": 11.2468,
+          "p99": 11.6897,
+          "max": 13.4017
+        }
+      },
+      "queue_delta_first_last_report": {
+        "admitted": 287,
+        "published": 287,
+        "full": 0,
+        "abandoned": 0,
+        "failures": 0
+      },
+      "initial_mode": "\\\\.\\DISPLAY1 ASUS VG279Q1A pos=0,0 size=1920x1080 refresh=144013/1000 Hz mode=144 supported=50,59,60,119,120,144,\n\n\\\\.\\DISPLAY2 S24D330 pos=1920,118 size=1920x1080 refresh=60/1 Hz mode=60 supported=50,59,60,\n\n",
+      "group_size": {
+        "min": 1,
+        "median": 4,
+        "max": 14
+      },
+      "sha256": {
+        "ecran\\runs\\budget2-3-batch\\display.summary.json": "1363e6aa596cd9b203961fddc17b3ae6ee3349dc9ddae18b96f348c80cf7e00d",
+        "fixture\\runs\\budget2-3-batch\\result.json": "c82d655e9c99750e1822593a60c0a943c64f2e4a65980293a28daf4120df3997",
+        "ecran\\runs\\budget2-3-batch\\display.csv": "5382aeee1c74084582e925b41f3c487184e9fc06a93463c0a06b1b4bd903e39b",
+        "ecran\\runs\\budget2-3-batch\\display.clock.json": "767796c782d5b45738e394fc0662b2c86ee10b64e19f1bc9624d5b94a04675dc",
+        "ecran\\runs\\budget2-3-batch\\mode.txt": "8aea5ba6a1a8005dfe4352d62920a77aa96356207d0c27b6e0bad947bc6f1f23",
+        "ecran\\runs\\budget2-3-batch\\program-profile.json": "2b227329415ee9137d11892228d41a5cd70e0a16afee113e8e21135629cd32ea",
+        "ecran\\runs\\budget2-3-batch\\swapchain.json": "317884f82168e6f179684a83bd79d0e659d64eb0c4cb4668a4aaabbdb900e8d1"
+      }
+    },
+    {
+      "run": "obs-capacity-001",
+      "mode": "capacity",
+      "fixture_revision": "public-texture-queue-active-fonts-20261210T131940Z",
+      "display": {
+        "window_s": 12.0,
+        "producer_counts": {
+          "admitted_lots": 606,
+          "patch_applied_acks": 606,
+          "logical_final_submitted": 606,
+          "missing_logical_final": [],
+          "source_lots": 606
+        },
+        "producer_errors": [],
+        "run_marker_matched_frames": 2875,
+        "all_fields_decoded_frames": 2875,
+        "unmatched_regions": {},
+        "sample_count": 1725,
+        "correct_marker_in_window": 1725,
+        "coalesced_desktop_updates": 9,
+        "observed_program_draws": 1721,
+        "observed_draws_per_second": 143.41666666666666,
+        "counter_skips": 8,
+        "counter_delta_distribution": {
+          "1": 1712,
+          "2": 8
+        },
+        "program_intervals_ms": {
+          "p50": 6.9223,
+          "p95": 7.956,
+          "p99": 8.476,
+          "max": 14.071
+        },
+        "program_intervals_over_1_5_periods": 11,
+        "program_intervals_over_20_ms": 0,
+        "distinct_field_transitions_in_window": 1717,
+        "complete_lots_seen": 604,
+        "missing_complete_lots": [
+          41,
+          66
+        ],
+        "missing_individual_field_generations": 0,
+        "final_screen_state": [
+          606,
+          606,
+          606,
+          606,
+          606,
+          606,
+          606,
+          606,
+          606,
+          606,
+          606,
+          606,
+          606,
+          606,
+          606,
+          606,
+          606,
+          606,
+          606,
+          606
+        ],
+        "input_to_all_20_seen_ms": {
+          "p50": 54.5968,
+          "p95": 63.0669,
+          "p99": 72.2859,
+          "max": 143.2314
+        }
+      },
+      "draw_marker_enabled": true,
+      "swapchain": null,
+      "program": {
+        "draw_rows": 1728,
+        "draw_rate": 144.0,
+        "draw_intervals_ms": {
+          "p50": 6.9431,
+          "p95": 7.1294,
+          "p99": 7.2632,
+          "max": 8.6597
+        },
+        "draw_cpu_ms": {
+          "p50": 0.0301,
+          "p95": 0.0458,
+          "p99": 0.0738,
+          "max": 0.2566
+        },
+        "blank_count": 1728,
+        "blank_rate": 144.0,
+        "vblank_intervals_ms": {
+          "p50": 6.9442,
+          "p95": 6.9859,
+          "p99": 7.0261,
+          "max": 11.1284
+        },
+        "draw_to_desktop_ms": {
+          "p50": 4.6044,
+          "p95": 6.2141,
+          "p99": 7.3414,
+          "max": 10.7028
+        }
+      },
+      "queue_delta_first_last_report": {
+        "admitted": 1727,
+        "published": 1723,
+        "full": 0,
+        "abandoned": 0,
+        "failures": 0
+      },
+      "initial_mode": "\\\\.\\DISPLAY1 ASUS VG279Q1A pos=0,0 size=1920x1080 refresh=144013/1000 Hz mode=144 supported=50,59,60,119,120,144,\n\n\\\\.\\DISPLAY2 S24D330 pos=1920,118 size=1920x1080 refresh=60/1 Hz mode=60 supported=50,59,60,\n\n",
+      "group_size": {
+        "min": 1,
+        "median": 7,
+        "max": 15
+      },
+      "sha256": {
+        "ecran\\runs\\obs-capacity-001\\display.summary.json": "adde73ca1a6716008d2bd83eed54346987d5bb4fc333c269b2cb6260edfdd5de",
+        "fixture\\runs\\obs-capacity-001\\result.json": "a15eb2b5a3d915ce415f6bae1eda4c0792672a55d68ef189ccbff34f38b05a92",
+        "ecran\\runs\\obs-capacity-001\\display.csv": "b45d5b27218268cd2f8883bbdee9a90cd586025f58c15d3a39d73198aefa83fc",
+        "ecran\\runs\\obs-capacity-001\\display.clock.json": "6d51caa2b005068758e3f5506d2e428441ee0fd26388006ec33e8a8173ba1d1f",
+        "ecran\\runs\\obs-capacity-001\\mode.txt": "8aea5ba6a1a8005dfe4352d62920a77aa96356207d0c27b6e0bad947bc6f1f23",
+        "ecran\\runs\\obs-capacity-001\\program-profile.json": "976a9084829937dd05154716d94961e9ae021a1949473701ea41f2d55abfcf73"
+      }
+    },
+    {
+      "run": "obs-worker6-002",
+      "mode": "batch",
+      "fixture_revision": "public-texture-queue-active-fonts-20261210T131940Z",
+      "display": {
+        "window_s": 12.0,
+        "producer_counts": {
+          "admitted_lots": 72,
+          "patch_applied_acks": 72,
+          "logical_final_submitted": 72,
+          "missing_logical_final": [],
+          "source_lots": 72
+        },
+        "producer_errors": [],
+        "run_marker_matched_frames": 2522,
+        "all_fields_decoded_frames": 2522,
+        "unmatched_regions": {},
+        "sample_count": 1562,
+        "correct_marker_in_window": 1562,
+        "coalesced_desktop_updates": 4,
+        "observed_program_draws": 1559,
+        "observed_draws_per_second": 129.91666666666666,
+        "counter_skips": 4,
+        "counter_delta_distribution": {
+          "1": 1554,
+          "2": 4
+        },
+        "program_intervals_ms": {
+          "p50": 6.9992,
+          "p95": 13.9023,
+          "p99": 14.5206,
+          "max": 15.177
+        },
+        "program_intervals_over_1_5_periods": 168,
+        "program_intervals_over_20_ms": 0,
+        "distinct_field_transitions_in_window": 196,
+        "complete_lots_seen": 72,
+        "missing_complete_lots": [],
+        "missing_individual_field_generations": 0,
+        "final_screen_state": [
+          72,
+          72,
+          72,
+          72,
+          72,
+          72,
+          72,
+          72,
+          72,
+          72,
+          72,
+          72,
+          72,
+          72,
+          72,
+          72,
+          72,
+          72,
+          72,
+          72
+        ],
+        "input_to_all_20_seen_ms": {
+          "p50": 38.9725,
+          "p95": 59.5335,
+          "p99": 93.7155,
+          "max": 98.9646
+        }
+      },
+      "draw_marker_enabled": true,
+      "swapchain": null,
+      "program": {
+        "draw_rows": 1563,
+        "draw_rate": 130.25,
+        "draw_intervals_ms": {
+          "p50": 6.9574,
+          "p95": 13.8847,
+          "p99": 14.0009,
+          "max": 14.5913
+        },
+        "draw_cpu_ms": {
+          "p50": 0.0296,
+          "p95": 0.0433,
+          "p99": 0.0587,
+          "max": 0.2922
+        },
+        "blank_count": 1729,
+        "blank_rate": 144.08333333333334,
+        "vblank_intervals_ms": {
+          "p50": 6.9428,
+          "p95": 6.9884,
+          "p99": 7.0434,
+          "max": 7.5922
+        },
+        "draw_to_desktop_ms": {
+          "p50": 7.542,
+          "p95": 8.6632,
+          "p99": 9.9209,
+          "max": 15.7397
+        }
+      },
+      "queue_delta_first_last_report": {
+        "admitted": 220,
+        "published": 220,
+        "full": 0,
+        "abandoned": 0,
+        "failures": 0
+      },
+      "initial_mode": "\\\\.\\DISPLAY1 ASUS VG279Q1A pos=0,0 size=1920x1080 refresh=144013/1000 Hz mode=144 supported=50,59,60,119,120,144,\n\n\\\\.\\DISPLAY2 S24D330 pos=1920,118 size=1920x1080 refresh=60/1 Hz mode=60 supported=50,59,60,\n\n",
+      "group_size": {
+        "min": 1,
+        "median": 8.0,
+        "max": 12
+      },
+      "sha256": {
+        "ecran\\runs\\obs-worker6-002\\display.summary.json": "119e7980e34c0f8fecc0d92e5b63a4005a047f2bf11edc931a4acc373dc19f93",
+        "fixture\\runs\\obs-worker6-002\\result.json": "832a48ba89894cd91e682febb532a093c58b9ba95829e8b5613185598040d59b",
+        "ecran\\runs\\obs-worker6-002\\display.csv": "69bb653475512f7fba22014f55953394bb4262166b12943944712c6152122457",
+        "ecran\\runs\\obs-worker6-002\\display.clock.json": "173cb80c90cf75e3d471fa3e9b3d43984a8058f0830792572723c582dc345c99",
+        "ecran\\runs\\obs-worker6-002\\mode.txt": "8aea5ba6a1a8005dfe4352d62920a77aa96356207d0c27b6e0bad947bc6f1f23",
+        "ecran\\runs\\obs-worker6-002\\program-profile.json": "0a78b3c98266d42fd693f95de543ccadc2a56c8ae74c96e38eade0fc9d8ad0ae"
+      }
+    },
+    {
+      "run": "obs-worker6-003",
+      "mode": "batch",
+      "fixture_revision": "public-texture-queue-active-fonts-20261210T131940Z",
+      "display": {
+        "window_s": 12.0,
+        "producer_counts": {
+          "admitted_lots": 72,
+          "patch_applied_acks": 72,
+          "logical_final_submitted": 72,
+          "missing_logical_final": [],
+          "source_lots": 72
+        },
+        "producer_errors": [],
+        "run_marker_matched_frames": 2755,
+        "all_fields_decoded_frames": 2755,
+        "unmatched_regions": {},
+        "sample_count": 1727,
+        "correct_marker_in_window": 1727,
+        "coalesced_desktop_updates": 0,
+        "observed_program_draws": 1727,
+        "observed_draws_per_second": 143.91666666666666,
+        "counter_skips": 0,
+        "counter_delta_distribution": {
+          "1": 1726
+        },
+        "program_intervals_ms": {
+          "p50": 6.8994,
+          "p95": 7.9148,
+          "p99": 8.3335,
+          "max": 13.3179
+        },
+        "program_intervals_over_1_5_periods": 1,
+        "program_intervals_over_20_ms": 0,
+        "distinct_field_transitions_in_window": 351,
+        "complete_lots_seen": 72,
+        "missing_complete_lots": [],
+        "missing_individual_field_generations": 0,
+        "final_screen_state": [
+          72,
+          72,
+          72,
+          72,
+          72,
+          72,
+          72,
+          72,
+          72,
+          72,
+          72,
+          72,
+          72,
+          72,
+          72,
+          72,
+          72,
+          72,
+          72,
+          72
+        ],
+        "input_to_all_20_seen_ms": {
+          "p50": 49.7975,
+          "p95": 98.3126,
+          "p99": 110.1702,
+          "max": 115.6443
+        }
+      },
+      "draw_marker_enabled": true,
+      "swapchain": null,
+      "program": {
+        "draw_rows": 1727,
+        "draw_rate": 143.91666666666666,
+        "draw_intervals_ms": {
+          "p50": 6.9454,
+          "p95": 7.1086,
+          "p99": 7.2288,
+          "max": 13.6256
+        },
+        "draw_cpu_ms": {
+          "p50": 0.0299,
+          "p95": 0.0437,
+          "p99": 0.0535,
+          "max": 0.1623
+        },
+        "blank_count": 1728,
+        "blank_rate": 144.0,
+        "vblank_intervals_ms": {
+          "p50": 6.9439,
+          "p95": 6.9835,
+          "p99": 7.0159,
+          "max": 7.1625
+        },
+        "draw_to_desktop_ms": {
+          "p50": 7.2457,
+          "p95": 8.3735,
+          "p99": 8.7566,
+          "max": 9.4045
+        }
+      },
+      "queue_delta_first_last_report": {
+        "admitted": 355,
+        "published": 355,
+        "full": 0,
+        "abandoned": 0,
+        "failures": 0
+      },
+      "initial_mode": "\\\\.\\DISPLAY1 ASUS VG279Q1A pos=0,0 size=1920x1080 refresh=144013/1000 Hz mode=144 supported=50,59,60,119,120,144,\n\n\\\\.\\DISPLAY2 S24D330 pos=1920,118 size=1920x1080 refresh=60/1 Hz mode=60 supported=50,59,60,\n\n",
+      "group_size": {
+        "min": 1,
+        "median": 3,
+        "max": 9
+      },
+      "sha256": {
+        "ecran\\runs\\obs-worker6-003\\display.summary.json": "e27311321a2e74af18ad54da91cc6fe9553ba56e4b0c37e6f8d19f13f7ff2270",
+        "fixture\\runs\\obs-worker6-003\\result.json": "9b8236a089627e9eeba25223ed6a4aa60311990ce44d16c455b716b7fffe73e3",
+        "ecran\\runs\\obs-worker6-003\\display.csv": "12db6cef97c9a58196d55fa47107d020aacb6c779bb8b1688cd3f27997f885d7",
+        "ecran\\runs\\obs-worker6-003\\display.clock.json": "ee54ea8c6a1aa4746c5129d9560b4c09eab801d53a9eaf85038ea303cc8e584f",
+        "ecran\\runs\\obs-worker6-003\\mode.txt": "8aea5ba6a1a8005dfe4352d62920a77aa96356207d0c27b6e0bad947bc6f1f23",
+        "ecran\\runs\\obs-worker6-003\\program-profile.json": "2b6bbec2a530f33dcd029c5561e4d21d2c33af0009c348d3954476f5d643e995"
+      }
+    },
+    {
+      "run": "programme2-1-batch",
+      "mode": "batch",
+      "fixture_revision": "public-texture-queue-active-fonts-20261210T131940Z",
+      "display": {
+        "window_s": 30.0,
+        "producer_counts": {
+          "admitted_lots": 180,
+          "patch_applied_acks": 180,
+          "logical_final_submitted": 180,
+          "missing_logical_final": [],
+          "source_lots": 180
+        },
+        "producer_errors": [],
+        "run_marker_matched_frames": 5477,
+        "all_fields_decoded_frames": 5477,
+        "unmatched_regions": {},
+        "sample_count": 4321,
+        "correct_marker_in_window": 4321,
+        "coalesced_desktop_updates": 10,
+        "observed_program_draws": null,
+        "observed_draws_per_second": null,
+        "counter_skips": null,
+        "counter_delta_distribution": null,
+        "program_intervals_ms": null,
+        "program_intervals_over_1_5_periods": null,
+        "program_intervals_over_20_ms": null,
+        "distinct_field_transitions_in_window": 468,
+        "complete_lots_seen": 180,
+        "missing_complete_lots": [],
+        "missing_individual_field_generations": 0,
+        "final_screen_state": [
+          180,
+          180,
+          180,
+          180,
+          180,
+          180,
+          180,
+          180,
+          180,
+          180,
+          180,
+          180,
+          180,
+          180,
+          180,
+          180,
+          180,
+          180,
+          180,
+          180
+        ],
+        "input_to_all_20_seen_ms": {
+          "p50": 34.3497,
+          "p95": 69.5132,
+          "p99": 77.7715,
+          "max": 81.1304
+        }
+      },
+      "draw_marker_enabled": false,
+      "swapchain": {
+        "run": "programme2-1-batch",
+        "qpc_checks": 4320,
+        "ready_rejected": 0,
+        "presents": 4320,
+        "hr": {
+          "0": 4320
+        },
+        "actual_latency": 2,
+        "buffers": 3,
+        "stats_valid_rows": 4320,
+        "frame_stats_hr": {
+          "0": 4320
+        },
+        "present_cpu_ms": {
+          "p50": 0.1578,
+          "p95": 0.2077,
+          "p99": 0.329,
+          "max": 0.578
+        },
+        "display_pairs": 4256,
+        "present_count_advance": 4320,
+        "refresh_count_advance": 4320,
+        "refreshes_exceeding_present_advance": 0,
+        "present_advance_exceeding_refreshes": 0,
+        "pair_delta_histogram": {
+          "(1, 1)": 4190,
+          "(2, 2)": 65
+        }
+      },
+      "program": {
+        "draw_rows": 4320,
+        "draw_rate": 144.0,
+        "draw_intervals_ms": {
+          "p50": 6.9434,
+          "p95": 7.0931,
+          "p99": 7.1903,
+          "max": 7.8542
+        },
+        "draw_cpu_ms": {
+          "p50": 0.0068,
+          "p95": 0.0133,
+          "p99": 0.0178,
+          "max": 0.1558
+        },
+        "blank_count": 4320,
+        "blank_rate": 144.0,
+        "vblank_intervals_ms": {
+          "p50": 6.9435,
+          "p95": 6.9833,
+          "p99": 7.028,
+          "max": 7.2134
+        },
+        "draw_to_desktop_ms": null
+      },
+      "queue_delta_first_last_report": {
+        "admitted": 471,
+        "published": 471,
+        "full": 0,
+        "abandoned": 0,
+        "failures": 0
+      },
+      "initial_mode": "\\\\.\\DISPLAY1 ASUS VG279Q1A pos=0,0 size=1920x1080 refresh=144013/1000 Hz mode=144 supported=50,59,60,119,120,144,\n\n\\\\.\\DISPLAY2 S24D330 pos=1920,118 size=1920x1080 refresh=60/1 Hz mode=60 supported=50,59,60,\n\n",
+      "group_size": {
+        "min": 1,
+        "median": 9,
+        "max": 12
+      },
+      "sha256": {
+        "ecran\\runs\\programme2-1-batch\\display.summary.json": "c89bb04091ef89711dc2d7f5aa739b8fa097c55da7d41df81a29016d095345df",
+        "fixture\\runs\\programme2-1-batch\\result.json": "c110057d4e51f764070f78692fcb83cbdd70e74d14b7206b7fcbef3814cd0751",
+        "ecran\\runs\\programme2-1-batch\\display.csv": "22f0ef398b2e23caa15961663de84227252a2a79b404fee1b4312ea66266f315",
+        "ecran\\runs\\programme2-1-batch\\display.clock.json": "2f72eb9e00b9871a636f491789e396487de83c6a58040af30fd78971e44e4893",
+        "ecran\\runs\\programme2-1-batch\\mode.txt": "8aea5ba6a1a8005dfe4352d62920a77aa96356207d0c27b6e0bad947bc6f1f23",
+        "ecran\\runs\\programme2-1-batch\\program-profile.json": "1e674b71f5e5786d278efce31bd46fadb1d3e550a4b704dc3c75e313c653bcdf",
+        "ecran\\runs\\programme2-1-batch\\swapchain.json": "9dd2ca173cec28e36c413ceb34702d0c931184a14166d30af637ee97d26bfc00"
+      }
+    },
+    {
+      "run": "programme2-2-capacity",
+      "mode": "capacity",
+      "fixture_revision": "public-texture-queue-active-fonts-20261210T131940Z",
+      "display": {
+        "window_s": 30.0,
+        "producer_counts": {
+          "admitted_lots": 1962,
+          "patch_applied_acks": 1962,
+          "logical_final_submitted": 1962,
+          "missing_logical_final": [],
+          "source_lots": 1962
+        },
+        "producer_errors": [],
+        "run_marker_matched_frames": 5476,
+        "all_fields_decoded_frames": 5476,
+        "unmatched_regions": {},
+        "sample_count": 4323,
+        "correct_marker_in_window": 4323,
+        "coalesced_desktop_updates": 0,
+        "observed_program_draws": null,
+        "observed_draws_per_second": null,
+        "counter_skips": null,
+        "counter_delta_distribution": null,
+        "program_intervals_ms": null,
+        "program_intervals_over_1_5_periods": null,
+        "program_intervals_over_20_ms": null,
+        "distinct_field_transitions_in_window": 4316,
+        "complete_lots_seen": 1962,
+        "missing_complete_lots": [],
+        "missing_individual_field_generations": 0,
+        "final_screen_state": [
+          1962,
+          1962,
+          1962,
+          1962,
+          1962,
+          1962,
+          1962,
+          1962,
+          1962,
+          1962,
+          1962,
+          1962,
+          1962,
+          1962,
+          1962,
+          1962,
+          1962,
+          1962,
+          1962,
+          1962
+        ],
+        "input_to_all_20_seen_ms": {
+          "p50": 50.8523,
+          "p95": 59.015,
+          "p99": 65.4583,
+          "max": 85.7153
+        }
+      },
+      "draw_marker_enabled": false,
+      "swapchain": {
+        "run": "programme2-2-capacity",
+        "qpc_checks": 4320,
+        "ready_rejected": 0,
+        "presents": 4320,
+        "hr": {
+          "0": 4320
+        },
+        "actual_latency": 2,
+        "buffers": 3,
+        "stats_valid_rows": 4320,
+        "frame_stats_hr": {
+          "0": 4320
+        },
+        "present_cpu_ms": {
+          "p50": 0.1589,
+          "p95": 0.2331,
+          "p99": 0.3723,
+          "max": 0.6421
+        },
+        "display_pairs": 4239,
+        "present_count_advance": 4320,
+        "refresh_count_advance": 4320,
+        "refreshes_exceeding_present_advance": 0,
+        "present_advance_exceeding_refreshes": 0,
+        "pair_delta_histogram": {
+          "(1, 1)": 4156,
+          "(2, 2)": 82
+        }
+      },
+      "program": {
+        "draw_rows": 4320,
+        "draw_rate": 144.0,
+        "draw_intervals_ms": {
+          "p50": 6.9466,
+          "p95": 7.1527,
+          "p99": 7.2918,
+          "max": 10.5132
+        },
+        "draw_cpu_ms": {
+          "p50": 0.0073,
+          "p95": 0.0168,
+          "p99": 0.0202,
+          "max": 0.2829
+        },
+        "blank_count": 4320,
+        "blank_rate": 144.0,
+        "vblank_intervals_ms": {
+          "p50": 6.9434,
+          "p95": 7.0123,
+          "p99": 7.0696,
+          "max": 10.5453
+        },
+        "draw_to_desktop_ms": null
+      },
+      "queue_delta_first_last_report": {
+        "admitted": 4315,
+        "published": 4312,
+        "full": 0,
+        "abandoned": 0,
+        "failures": 0
+      },
+      "initial_mode": "\\\\.\\DISPLAY1 ASUS VG279Q1A pos=0,0 size=1920x1080 refresh=144013/1000 Hz mode=144 supported=50,59,60,119,120,144,\n\n\\\\.\\DISPLAY2 S24D330 pos=1920,118 size=1920x1080 refresh=60/1 Hz mode=60 supported=50,59,60,\n\n",
+      "group_size": {
+        "min": 1,
+        "median": 9,
+        "max": 19
+      },
+      "sha256": {
+        "ecran\\runs\\programme2-2-capacity\\display.summary.json": "3e9c3be0bb85550a53bde39a1d6668f07205c0381b7d85daa073a5d6438a97ca",
+        "fixture\\runs\\programme2-2-capacity\\result.json": "a5b57c96fbe37283cf348df4bf78cc2c13bac20405629b426d190ad1b2f9d0d4",
+        "ecran\\runs\\programme2-2-capacity\\display.csv": "626568cf9b3afa34c2caa98c262f9fcf89fa013c85c9e643f72adb407b24ff7b",
+        "ecran\\runs\\programme2-2-capacity\\display.clock.json": "381bee17e19bc6d167fa3b37f322fb09edd774fe59ab850a5feec4db6c50daef",
+        "ecran\\runs\\programme2-2-capacity\\mode.txt": "8aea5ba6a1a8005dfe4352d62920a77aa96356207d0c27b6e0bad947bc6f1f23",
+        "ecran\\runs\\programme2-2-capacity\\program-profile.json": "9d311f51b4f0014705a6fbb3b3f87cfdfe10905cf0a4285d8d01ea3e140b3118",
+        "ecran\\runs\\programme2-2-capacity\\swapchain.json": "7b627458f4e0709037d4bb56b2af0e026a2251912755cc4a66ae13a7c4632f70"
+      }
+    },
+    {
+      "run": "temoin1-1-batch",
+      "mode": "batch",
+      "fixture_revision": "public-texture-queue-active-fonts-20261210T131940Z",
+      "display": {
+        "window_s": 12.0,
+        "producer_counts": {
+          "admitted_lots": 72,
+          "patch_applied_acks": 72,
+          "logical_final_submitted": 72,
+          "missing_logical_final": [],
+          "source_lots": 72
+        },
+        "producer_errors": [],
+        "run_marker_matched_frames": 2885,
+        "all_fields_decoded_frames": 2885,
+        "unmatched_regions": {},
+        "sample_count": 1730,
+        "correct_marker_in_window": 1730,
+        "coalesced_desktop_updates": 3,
+        "observed_program_draws": 1716,
+        "observed_draws_per_second": 143.0,
+        "counter_skips": 2,
+        "counter_delta_distribution": {
+          "1": 1713,
+          "2": 2
+        },
+        "program_intervals_ms": {
+          "p50": 6.9456,
+          "p95": 7.9178,
+          "p99": 9.8216,
+          "max": 15.812
+        },
+        "program_intervals_over_1_5_periods": 14,
+        "program_intervals_over_20_ms": 0,
+        "distinct_field_transitions_in_window": 234,
+        "complete_lots_seen": 72,
+        "missing_complete_lots": [],
+        "missing_individual_field_generations": 0,
+        "final_screen_state": [
+          72,
+          72,
+          72,
+          72,
+          72,
+          72,
+          72,
+          72,
+          72,
+          72,
+          72,
+          72,
+          72,
+          72,
+          72,
+          72,
+          72,
+          72,
+          72,
+          72
+        ],
+        "input_to_all_20_seen_ms": {
+          "p50": 38.489,
+          "p95": 71.3737,
+          "p99": 78.4266,
+          "max": 79.2881
+        }
+      },
+      "draw_marker_enabled": true,
+      "swapchain": {
+        "run": "temoin1-1-batch",
+        "qpc_checks": 1728,
+        "ready_rejected": 11,
+        "presents": 1717,
+        "hr": {
+          "0": 1717
+        },
+        "actual_latency": 1,
+        "buffers": 2,
+        "stats_valid_rows": 1717,
+        "frame_stats_hr": {
+          "0": 1717
+        },
+        "present_cpu_ms": {
+          "p50": 0.1596,
+          "p95": 0.2137,
+          "p99": 0.2804,
+          "max": 0.6657
+        },
+        "display_pairs": 1717,
+        "present_count_advance": 1716,
+        "refresh_count_advance": 1727,
+        "refreshes_exceeding_present_advance": 11,
+        "present_advance_exceeding_refreshes": 0,
+        "pair_delta_histogram": {
+          "(1, 1)": 1705,
+          "(1, 2)": 11
+        }
+      },
+      "program": {
+        "draw_rows": 1717,
+        "draw_rate": 143.08333333333334,
+        "draw_intervals_ms": {
+          "p50": 6.9445,
+          "p95": 7.0905,
+          "p99": 7.2353,
+          "max": 14.028
+        },
+        "draw_cpu_ms": {
+          "p50": 0.0282,
+          "p95": 0.039,
+          "p99": 0.0541,
+          "max": 0.2179
+        },
+        "blank_count": 1728,
+        "blank_rate": 144.0,
+        "vblank_intervals_ms": {
+          "p50": 6.9432,
+          "p95": 6.9892,
+          "p99": 7.0394,
+          "max": 7.2046
+        },
+        "draw_to_desktop_ms": {
+          "p50": 5.2958,
+          "p95": 6.3689,
+          "p99": 9.0206,
+          "max": 21.5345
+        }
+      },
+      "queue_delta_first_last_report": {
+        "admitted": 238,
+        "published": 238,
+        "full": 0,
+        "abandoned": 0,
+        "failures": 0
+      },
+      "initial_mode": "\\\\.\\DISPLAY1 ASUS VG279Q1A pos=0,0 size=1920x1080 refresh=144013/1000 Hz mode=144 supported=50,59,60,119,120,144,\n\n\\\\.\\DISPLAY2 S24D330 pos=1920,118 size=1920x1080 refresh=60/1 Hz mode=60 supported=50,59,60,\n\n",
+      "group_size": {
+        "min": 1,
+        "median": 7.0,
+        "max": 12
+      },
+      "sha256": {
+        "ecran\\runs\\temoin1-1-batch\\display.summary.json": "005c97d0cf8a2ff74d4e614da1275cd0a66b464779020aaddd25fa116d27267f",
+        "fixture\\runs\\temoin1-1-batch\\result.json": "91e310f08eff8a202e54e6170455f02ef996b73d33993ae2c961abf8ed604411",
+        "ecran\\runs\\temoin1-1-batch\\display.csv": "d4c23637a13fe4df22dcf22a9e5a761f1015559276dd0f010e99f2f2c50ddd90",
+        "ecran\\runs\\temoin1-1-batch\\display.clock.json": "b07beef0d33853ce354adc24a9be24a4bb11c8922e9e4c02b8a68d01c7bad41f",
+        "ecran\\runs\\temoin1-1-batch\\mode.txt": "8aea5ba6a1a8005dfe4352d62920a77aa96356207d0c27b6e0bad947bc6f1f23",
+        "ecran\\runs\\temoin1-1-batch\\program-profile.json": "5a66d4b765360443f7a8a594184126b1cbaff3a716ab7a96c1043d2fec8af257",
+        "ecran\\runs\\temoin1-1-batch\\swapchain.json": "a2430add36810f1d80a54f9b6f7ef03c279a1b7b0a6d4fb319c73d3091b9ba52"
+      }
+    }
+  ]
+}

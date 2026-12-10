@@ -256,6 +256,10 @@ BrowserSource::BrowserSource(obs_data_t *, obs_source_t *source_)
 	proc_handler_t *ph = obs_source_get_proc_handler(source);
 	proc_handler_add(ph, "void javascript_event(string eventName, string jsonString)", jsEventFunction,
 			 (void *)this);
+	proc_handler_add(ph, "void vision_texture_queue_stats(out string json)", [](void *p, calldata_t *data) {
+		const auto json = static_cast<BrowserSource *>(p)->TextureQueueStateJson();
+		calldata_set_string(data, "json", json.c_str());
+	}, this);
 
 	/* defer update */
 	obs_source_update(source, nullptr);
@@ -1187,6 +1191,12 @@ bool BrowserSource::CreateBrowser()
 
 		CefBrowserSettings cefBrowserSettings;
 
+		if (source->UsesVisionTextureQueue()) {
+			// Capture can replenish the reserve faster than the OBS output clock.
+			// CEF drives its own begin frames here; OBS still publishes at most
+			// once per actual video frame. Other sources retain their settings.
+			cefBrowserSettings.windowless_frame_rate = source->vision_capture_fps;
+		} else {
 #ifdef ENABLE_BROWSER_SHARED_TEXTURE
 #ifdef BROWSER_EXTERNAL_BEGIN_FRAME_ENABLED
 		if (!source->fps_custom) {
@@ -1204,6 +1214,7 @@ bool BrowserSource::CreateBrowser()
 #else
 		cefBrowserSettings.windowless_frame_rate = source->fps;
 #endif
+		}
 
 		cefBrowserSettings.default_font_size = 16;
 		cefBrowserSettings.default_fixed_font_size = 16;
@@ -1436,7 +1447,7 @@ obs_source_t *BrowserSource::GetStrongSource()
 #ifdef BROWSER_EXTERNAL_BEGIN_FRAME_ENABLED
 inline void BrowserSource::SignalBeginFrame()
 {
-	if (reset_frame) {
+	if (reset_frame && !UsesVisionTextureQueue()) {
 		ExecuteOnBrowser(
 			[](CefRefPtr<CefBrowser> cefBrowser) { cefBrowser->GetHost()->SendExternalBeginFrame(); },
 			true);
@@ -1447,6 +1458,93 @@ inline void BrowserSource::SignalBeginFrame()
 #endif
 #endif
 
+#if defined(_WIN32) && defined(ENABLE_BROWSER_SHARED_TEXTURE)
+bool BrowserSource::TryQueueSharedTexture(uint32_t handle)
+{
+	gs_texture_t *incoming = gs_texture_open_nt_shared(handle);
+	if (!incoming)
+		return false;
+	const auto admission = ready_texture_queue.admit(incoming, os_gettime_ns());
+	gs_texture_destroy(incoming);
+	// On pressure keep the previous output and the admitted FIFO intact.
+	// CEF's borrowed handle cannot be kept for a later retry. The full counter
+	// explicitly records this rejected callback, rather than silently dropping
+	// an older admitted capture or claiming a new presentation.
+	return admission != ReadyTextureQueue::Admission::unavailable;
+}
+#endif
+
+void BrowserSource::UpdateExtraTexture()
+{
+	if (!texture)
+		return;
+	const auto cx = gs_texture_get_width(texture);
+	const auto cy = gs_texture_get_height(texture);
+	const auto format = gs_texture_get_color_format(texture);
+	const auto linear_format = gs_generalize_format(format);
+	if (linear_format != format) {
+		if (!extra_texture || last_format != linear_format || last_cx != cx || last_cy != cy) {
+			if (extra_texture)
+				gs_texture_destroy(extra_texture);
+			extra_texture = gs_texture_create(cx, cy, linear_format, 1, nullptr, 0);
+			last_cx = cx;
+			last_cy = cy;
+			last_format = linear_format;
+		}
+	} else if (extra_texture) {
+		gs_texture_destroy(extra_texture);
+		extra_texture = nullptr;
+		last_cx = last_cy = 0;
+		last_format = GS_UNKNOWN;
+	}
+}
+
+std::string BrowserSource::TextureQueueStateJson()
+{
+#if defined(_WIN32) && defined(ENABLE_BROWSER_SHARED_TEXTURE)
+	const auto now = os_gettime_ns();
+	obs_enter_graphics();
+	const auto state = ready_texture_queue.stats(now);
+	obs_leave_graphics();
+	struct obs_video_info ovi{};
+	obs_get_video_info(&ovi);
+	const double output_hz = ovi.fps_den ? double(ovi.fps_num) / ovi.fps_den : 0;
+	const nlohmann::json payload{
+		{"schema", "pulsar.vision-texture-queue.v1"},
+		{"sourceGeneration", source_generation}, {"enabled", UsesVisionTextureQueue()},
+		{"queued", state.ready}, {"pending", state.pending},
+		{"capacity", ReadyTextureOrder::capacity}, {"desired", ReadyTextureOrder::desired},
+		{"outputHz", output_hz}, {"active", state.active},
+		{"received", state.received}, {"admitted", state.admitted}, {"published", state.published},
+		{"repeated", state.repeated}, {"full", state.full}, {"abandoned", state.abandoned},
+		{"failures", state.failures}, {"captureOrdinal", state.ordinal},
+		{"arrivalNs", state.arrival_ns}, {"readyObservedNs", state.ready_ns},
+		{"publicationNs", state.publication_ns}};
+	return payload.dump();
+#else
+	return "{\"schema\":\"pulsar.vision-texture-queue.v1\",\"enabled\":false,\"active\":false}";
+#endif
+}
+
+void BrowserSource::SendTextureQueueState()
+{
+	if (!UsesVisionTextureQueue())
+		return;
+	const auto now = os_gettime_ns();
+	if (vision_queue_feedback_ns && now - vision_queue_feedback_ns < 50000000)
+		return;
+	vision_queue_feedback_ns = now;
+	const std::string script = "(()=>{const s=" + TextureQueueStateJson() +
+		";globalThis.dispatchEvent(new CustomEvent('visionTextureQueue',{detail:s}));})();";
+	// Existing source-task ownership guards this async CEF UI delivery. Neither
+	// the OBS graphics lock nor the source pointer is captured by the task.
+	ExecuteOnBrowser([script](CefRefPtr<CefBrowser> browser) {
+		auto frame = browser->GetMainFrame();
+		if (frame)
+			frame->ExecuteJavaScript(script, frame->GetURL(), 0);
+	}, true);
+}
+
 void BrowserSource::Update(obs_data_t *settings)
 {
 	if (settings) {
@@ -1455,6 +1553,8 @@ void BrowserSource::Update(obs_data_t *settings)
 		int n_height;
 		bool n_fps_custom;
 		int n_fps;
+		const bool n_vision_queue = obs_data_get_bool(settings, "vision_ready_texture_queue");
+		const int n_vision_capture_fps = std::clamp(int(obs_data_get_int(settings, "vision_capture_fps")), 30, 360);
 		bool n_shutdown;
 		bool n_restart;
 		bool n_reroute;
@@ -1496,7 +1596,8 @@ void BrowserSource::Update(obs_data_t *settings)
 			n_url = "http://absolute/" + n_url;
 		}
 
-		if (n_is_local == is_local && n_fps_custom == fps_custom && n_fps == fps &&
+		if (n_vision_queue == vision_ready_texture_queue && n_vision_capture_fps == vision_capture_fps &&
+		    n_is_local == is_local && n_fps_custom == fps_custom && n_fps == fps &&
 		    n_shutdown == shutdown_on_invisible && n_restart == restart && n_css == css && n_url == url &&
 		    n_reroute == reroute_audio && n_webpage_control_level == webpage_control_level) {
 
@@ -1522,6 +1623,9 @@ void BrowserSource::Update(obs_data_t *settings)
 		height = n_height;
 		fps = n_fps;
 		fps_custom = n_fps_custom;
+		vision_ready_texture_queue = n_vision_queue;
+		vision_capture_fps = n_vision_capture_fps;
+		vision_queue_feedback_ns = 0;
 		shutdown_on_invisible = n_shutdown;
 		reroute_audio = n_reroute;
 		webpage_control_level = n_webpage_control_level;
@@ -1545,16 +1649,17 @@ void BrowserSource::Tick()
 {
 	if (create_browser && CreateBrowser())
 		create_browser = false;
+	SendTextureQueueState();
 #if defined(ENABLE_BROWSER_SHARED_TEXTURE)
 #if defined(BROWSER_EXTERNAL_BEGIN_FRAME_ENABLED)
-	if (!fps_custom)
+	if (!fps_custom && !UsesVisionTextureQueue())
 		reset_frame = true;
 #else
 	struct obs_video_info ovi;
 	obs_get_video_info(&ovi);
 	double video_fps = (double)ovi.fps_num / (double)ovi.fps_den;
 
-	if (!fps_custom) {
+	if (!fps_custom && !UsesVisionTextureQueue()) {
 		if (!!cefBrowser && canvas_fps != video_fps) {
 			cefBrowser->GetHost()->SetWindowlessFrameRate(video_fps);
 			canvas_fps = video_fps;
@@ -1568,6 +1673,10 @@ extern void ProcessCef();
 
 void BrowserSource::Render()
 {
+#if defined(_WIN32) && defined(ENABLE_BROWSER_SHARED_TEXTURE)
+	if (vision_ready_texture_queue && ready_texture_queue.publish(texture, obs_get_video_frame_time(), os_gettime_ns()))
+		UpdateExtraTexture();
+#endif
 	bool flip = false;
 #if defined(ENABLE_BROWSER_SHARED_TEXTURE) && CHROME_VERSION_BUILD < 6367
 	flip = hwaccel;

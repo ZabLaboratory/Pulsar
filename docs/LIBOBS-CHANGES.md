@@ -692,3 +692,49 @@ Historical study results retain their original candidate and hardware scope.
 Current release CI, release assets and their hashes are separate evidence.
 No 4K, multi-camera capacity, universal NVENC gain or physical-display result
 is inferred from a passing native unit test.
+
+## 0065 — opt-in Program swap-chain queue
+
+[Source patch](../patches/0065-perf-d3d11-opt-in-program-present-queue.patch)
+
+Local experimental setting, disabled on ordinary displays. Before creating a
+Program `obs_display`, its native window owner can set the HWND property
+`Pulsar.ProgramFrameLatency` to the integer HANDLE value 1, 2 or 3. The D3D11
+backend applies `IDXGISwapChain2::SetMaximumFrameLatency` only to that marked
+waitable swap chain and verifies it with `GetMaximumFrameLatency`. The swap
+chain contains respectively 2, 3 or 4 buffers, leaving an additional buffer
+for display while queued frames are prepared. `GetDesc` reports the effective
+buffer count. An unmarked Preview or other swap chain keeps its original
+settings; no device-wide latency or GPU thread priority is changed.
+
+The existing nonblocking readiness test and `Present(1,0)` remain active,
+including the first readiness test. A false readiness result still skips the
+draw, rather than blocking the shared OBS video thread or inventing a frame.
+The requested setting and waitable handle are restored on device recreation
+for marked displays. Resize keeps the original swap-chain flags and count.
+The window property is a runtime-internal integration contract; it is not a
+host application FFI, and the window owner must mark Program explicitly.
+
+`Pulsar.ProgramPresentTrace` enables a bounded 16,384-entry metadata trace on
+a marked window. It records every readiness check, including rejected checks,
+and the real `Present` entry/exit QPC, HRESULT, `GetLastPresentCount` and
+`GetFrameStatistics` counters/timestamps/HRESULT. Full traces increment an
+overflow counter. The runtime-internal exports
+`pulsar_d3d11_program_present_snapshot` and `pulsar_d3d11_program_present_trace`
+use the versioned POD contract in `libobs-d3d11/pulsar-program-present.hpp`.
+Consumers must hold `obs_enter_graphics` and copy before destroying the
+`obs_display`; output serialization belongs outside that lock. The snapshot
+contains actual queue settings, readiness rejects/failures and Present errors.
+
+DXGI frame statistics describe completed presentation history, which may lag
+the row's current submission; the completed `PresentCount` must be joined to
+the separately observed submitted count. A failed/disjoint statistics query
+is retained as such, never replaced with synthetic refresh counts. These
+observations supplement independently captured display pixels; a successful
+Present or a raised queue budget alone does not establish physical display
+cadence, unique changed images or freedom from coalescence. The extra queue
+also adds bounded presentation latency that hardware qualification must
+measure. The opt-in is not promoted to a default by this patch.
+
+Affected files: `libobs-d3d11/d3d11-subsystem.cpp/.hpp`,
+`d3d11-rebuild.cpp`, `pulsar-program-present.hpp`, and backend `CMakeLists.txt`.
