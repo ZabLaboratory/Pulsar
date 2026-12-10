@@ -747,7 +747,7 @@ bool reset_video()
     int fps = 60;
     if (const char *e = std::getenv("PULSAR_FPS"); e && *e) {
         int v = std::atoi(e);
-        if (v == 24 || v == 30 || v == 48 || v == 60 || v == 120)
+        if (v == 24 || v == 30 || v == 48 || v == 60 || v == 120 || v == 144)
             fps = v;
         else
             blog(LOG_WARNING, "[pulsar-headless] PULSAR_FPS=%s rejected; using %d", e, fps);

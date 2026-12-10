@@ -449,32 +449,7 @@ void BrowserClient::OnPaint(CefRefPtr<CefBrowser>, PaintElementType type, const 
 #ifdef ENABLE_BROWSER_SHARED_TEXTURE
 void BrowserClient::UpdateExtraTexture()
 {
-	if (bs->texture) {
-		const uint32_t cx = gs_texture_get_width(bs->texture);
-		const uint32_t cy = gs_texture_get_height(bs->texture);
-		const gs_color_format format = gs_texture_get_color_format(bs->texture);
-		const gs_color_format linear_format = gs_generalize_format(format);
-
-		if (linear_format != format) {
-			if (!bs->extra_texture || bs->last_format != linear_format || bs->last_cx != cx ||
-			    bs->last_cy != cy) {
-				if (bs->extra_texture) {
-					gs_texture_destroy(bs->extra_texture);
-					bs->extra_texture = nullptr;
-				}
-				bs->extra_texture = gs_texture_create(cx, cy, linear_format, 1, nullptr, 0);
-				bs->last_cx = cx;
-				bs->last_cy = cy;
-				bs->last_format = linear_format;
-			}
-		} else if (bs->extra_texture) {
-			gs_texture_destroy(bs->extra_texture);
-			bs->extra_texture = nullptr;
-			bs->last_cx = 0;
-			bs->last_cy = 0;
-			bs->last_format = GS_UNKNOWN;
-		}
-	}
+	bs->UpdateExtraTexture();
 }
 
 void BrowserClient::OnAcceleratedPaint(CefRefPtr<CefBrowser>, PaintElementType type, const RectList &,
@@ -546,6 +521,10 @@ void BrowserClient::OnAcceleratedPaint(CefRefPtr<CefBrowser>, PaintElementType t
 #else
 		(uint32_t)(uintptr_t)shared_handle;
 #endif
+	if (bs->vision_ready_texture_queue && bs->TryQueueSharedTexture(direct_shared_handle)) {
+		obs_leave_graphics();
+		return;
+	}
 	if (bs->texture && gs_copy_texture_from_nt_shared(bs->texture, direct_shared_handle)) {
 		UpdateExtraTexture();
 		obs_leave_graphics();
@@ -640,6 +619,10 @@ void BrowserClient::OnAcceleratedPaint2(CefRefPtr<CefBrowser>, PaintElementType 
 	obs_enter_graphics();
 
 #if defined(_WIN32) && CHROME_VERSION_BUILD > 4183
+	if (bs->vision_ready_texture_queue && bs->TryQueueSharedTexture((uint32_t)(uintptr_t)shared_handle)) {
+		obs_leave_graphics();
+		return;
+	}
 	if (bs->texture && gs_copy_texture_from_nt_shared(bs->texture, (uint32_t)(uintptr_t)shared_handle)) {
 		UpdateExtraTexture();
 		obs_leave_graphics();

@@ -114,7 +114,7 @@ START_DEST_BOOT_ERRORS = frozenset({
 })
 START_DEST_RETRY_BUDGET = 20.0   # seconds to wait out the boot race
 START_DEST_RETRY_DELAY  = 1.0    # poll cadence between attempts
-NATIVE_SUPPORTED_FPS = frozenset({24, 30, 48, 60, 120})
+NATIVE_SUPPORTED_FPS = frozenset({24, 30, 48, 60, 120, 144})
 
 # Benign log substrings that do not constitute failure.
 BENIGN_LOG_SUBSTRINGS = [

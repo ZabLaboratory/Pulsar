@@ -1159,7 +1159,7 @@ reconfigure an already running child.
 | `PULSAR_PASSWORD` | `pulsar-headless` | fresh 22-char random string | obs-websocket session password, seeded into `obs-websocket/config.json` before module load. |
 | `PULSAR_SESSION_ID` | `pulsar-headless` | fresh 16-char random string | Correlation key (ADR-005 §3.3), echoed verbatim if set. Printed as `PULSAR_SESSION <id>` on stdout right before the `PULSAR_READY` sentinel; stamps every log line and every `pulsar:*` vendor event for the life of the process. |
 | `PULSAR_WS_BIND` | `pulsar-websocket` | `127.0.0.1` | Address the obs-websocket server binds. The default keeps the v5 surface off the network entirely; any other value is an explicit decision and logs a warning when it is not a loopback address. Not persisted in `config.json`. |
-| `PULSAR_FPS` | `pulsar-headless` | `60` | Output fps. Accepts only `24`/`30`/`48`/`60`/`120`; anything else is rejected with a warning. Boot-fixed (no live change). |
+| `PULSAR_FPS` | `pulsar-headless` | `60` | Output fps at boot. Supported rates are `24`, `30`, `48`, `60`, `120` and `144`. Unsupported rates fall back to 60 with a warning. |
 | `PULSAR_RESOLUTION` | `pulsar-headless` | `1920x1080` | Base/output resolution, format `<W>x<H>`, up to `7680x4320`. Boot-fixed. |
 | `PULSAR_CAPTURE_WINDOW` | `pulsar-frontend-stub` | unset | `window_capture` target, format `<title>:<class>:<exe>`. Unset ⇒ source produces black frames (pipeline still encodes/records). Superseded per-scene by `pulsar-scene:SetCaptureSource` when used. |
 | `PULSAR_VIDEO_BITRATE` | `pulsar-frontend-stub` | `6000` (kbps) | Boot video bitrate, `200..50000`. Mutable live afterwards via `pulsar:SetVideoSettings`. |
