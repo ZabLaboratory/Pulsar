@@ -87,17 +87,24 @@ Double licence : runtime **GPL-2.0-or-later**, client **MIT**.
   Fade/Stinger. Audio Preview et audio-follow-video hors contrat audio
   dual-lane supporté.
 
-## Install
+## Installer Pulsar 3.0.3 sous Windows
+
+Télécharger l’archive complète `pulsar-windows-x64-full-v3.0.3.zip` et le manifeste `prism-pulsar-runtime-manifest.json` depuis la [release GitHub v3.0.3](https://github.com/ZabLaboratory/Pulsar/releases/tag/v3.0.3). L’archive complète contient le moteur CEF utilisé par Prism. L’archive légère s’adresse aux hôtes qui n’utilisent pas de sources navigateur.
+
+Depuis le dossier des téléchargements, contrôler l’empreinte avant extraction, puis lire la version de l’exécutable.
 
 ```powershell
-npm install @clodocapeo/pulsar-bundle-full@3.0.3
+$manifest = Get-Content -Raw -LiteralPath 'prism-pulsar-runtime-manifest.json' | ConvertFrom-Json
+$archive = 'pulsar-windows-x64-full-v3.0.3.zip'
+$hash = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash
+if ($manifest.version -ne '3.0.3' -or $manifest.artifact_name -ne $archive -or "sha256:$hash" -ne $manifest.artifact_sha256) {
+    throw 'Archive Pulsar différente du manifeste de la release'
+}
+Expand-Archive -LiteralPath $archive -DestinationPath '.\pulsar-3.0.3'
+& '.\pulsar-3.0.3\bin\64bit\pulsar.exe' --version | Out-String
 ```
 
-Voir le README actuel du repo pour le premier lancement (`spawn()`,
-`PULSAR_READY`, répertoire runtime privé par instance, `PULSAR_RUNTIME_DIR` /
-`PULSAR_RECORD_DIR` pour la persistance). `READY` signale le service et le
-listener WebSocket — pas qu'une URL a rendu, qu'une caméra fournit des frames
-ou que Twitch est en direct.
+La commande affiche `3.0.3`. Les archives du client TypeScript et des deux bundles Node sont également distribuées comme assets de cette release. Pour le lancement et les répertoires privés de chaque instance, voir le [contrat d’intégration de Prism](docs/PRISM-EMBEDDING.md).
 
 ## Risques connus / limites honnêtes
 
