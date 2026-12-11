@@ -28,7 +28,7 @@ def _crc32_mpeg(data: bytes) -> int:
     return crc
 
 
-def _is_keyframe(payload: bytes) -> bool:
+def is_keyframe_payload(payload: bytes) -> bool:
     """H.264 IDR (NAL 5) or SPS (7) present in Annex B payload."""
     i = 0
     while True:
@@ -154,7 +154,7 @@ class TsMuxer:
             pcr = None
             ra = False
             if first and essence == "video":
-                ra = _is_keyframe(payload)
+                ra = is_keyframe_payload(payload)
                 if self._last_pcr_us is None or \
                         media_time_us - self._last_pcr_us >= 40_000:
                     pcr = dts_us if dts_us is not None else media_time_us
@@ -174,3 +174,28 @@ class TsMuxer:
         caller re-sends PAT/PMT. Decoders see an explicit break."""
         self._cc.clear()
         self._last_pcr_us = None
+
+
+def split_adts_frames(payload: bytes) -> list[bytes]:
+    """Split a stored audio payload into individual ADTS frames.
+
+    The gateway stores one sample per PES, and ffmpeg packs ~8 AAC
+    frames (170 ms) per PES. Re-muxing that as a single PES every
+    170 ms makes downstream engines (OBS ffmpeg_source) mis-sync
+    audio against video by seconds (measured 2026-12-11). Egress
+    therefore emits one PES per AAC frame at 21.333 ms cadence.
+    Non-ADTS payloads are returned unsplit."""
+    frames = []
+    i = 0
+    while i + 7 <= len(payload):
+        if payload[i] != 0xFF or (payload[i + 1] & 0xF0) != 0xF0:
+            return [payload]
+        frame_len = ((payload[i + 3] & 0x03) << 11) | \
+            (payload[i + 4] << 3) | (payload[i + 5] >> 5)
+        if frame_len < 7 or i + frame_len > len(payload):
+            return [payload]
+        frames.append(payload[i:i + frame_len])
+        i += frame_len
+    if i != len(payload) or not frames:
+        return [payload]
+    return frames

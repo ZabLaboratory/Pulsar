@@ -23,6 +23,18 @@ Périmètre :
   pré-bufferé (keyframe + audio) ; bascule automatique sur déconnexion de
   l'active ou silence > watchdog (moteur figé), sans intervention, en
   rejouant le GOP pré-bufferé depuis l'IDR ;
+- bascule frame-accurate (2026-12-11) : quand primaire et standby sont
+  alimentées par la même source (egress Concordia multi-client), leurs
+  paquets de même temps média arrivent au même instant mural. Theseus
+  corrèle les arrivées (médiane) et aligne le GOP standby sur la
+  timeline aval existante au lieu de le rejouer à last+33 : l'audio
+  déjà entendu est jeté (continuité à la trame AAC près, 21,333 ms à
+  48 kHz -- sous-trame impossible sans décodage/ré-encodage), la vidéo
+  est rejouée depuis l'IDR pour la chaîne de référence avec PTS
+  clampés monotones, et la timeline ne dérive pas : les remplacements
+  répétés n'accumulent plus ~1 GOP de latence chacun. Corrélation
+  invalide (source standby non alignée, filler actif) : repli explicite
+  sur l'ancien replay à last+33, mode journalisé à chaque bascule ;
 - timeline aval monotone, timestamps transposés par offset par génération ;
 - sans standby, pendant le trou : filler = freeze dernière keyframe
   (cadence configurable, 200 ms par défaut) + silence AAC à cadence normale ;
@@ -372,7 +384,11 @@ class Generation:
         self.delta_max = None
         self.first_keyframe_in_ts = None
         self.last_media_wall = None     # monotonic, watchdog
-        self.buffer = []                # standby : GOP pré-bufferé [(type,ts,payload)]
+        self.last_audio_wall = None     # monotonic, trou audio actif
+        self.buffer = []                # standby : GOP pré-bufferé [(type,ts,payload,arrival_wall_ms)]
+        self.video_arrivals = []        # [(in_ts, arrival_wall_ms)] récents, corrélation frame-accurate
+        self.audio_arrivals = []        # idem audio : offset par essence
+        self.audio_target_ts = None     # cible egress audio (skew A/V moteur)
         self.buffer_idr_ts = None
         self.buffer_bytes = 0
         self.standby_ready = False
@@ -409,8 +425,13 @@ class Theseus:
         self.filler_active = False
         self.filler_video_frames = 0
         self.filler_audio_frames = 0
+        self.audio_hole_filler_frames = 0
+        self.audio_hole_events = 0
+        self._audio_hole_open = False
         self.handoffs = []
         self.failovers = []
+        self.active_video_ref = []      # [(egress_ts, arrival_wall_ms)] génération active
+        self.active_audio_ref = []      # idem audio
         self.egress_connections = 0
         self.stop_flag = threading.Event()
 
@@ -527,6 +548,7 @@ class Theseus:
             target = 0 if first else self.last_egress_ts + 33
             gen.offset = target - keyframe_ts
             gen.target_ts = target
+            gen.audio_target_ts = target
             gen.committed = True
             gen.first_keyframe_in_ts = keyframe_ts
             was_filler = self.filler_active
@@ -554,6 +576,13 @@ class Theseus:
         if gen.rejected:
             return
         gen.last_media_wall = time.monotonic()
+        if mtype == 9 and not is_avc_sequence_header(payload):
+            gen.video_arrivals.append((ts, gen.last_media_wall * 1000.0))
+            del gen.video_arrivals[:-60]
+        if mtype == 8 and not is_aac_sequence_header(payload):
+            gen.last_audio_wall = gen.last_media_wall
+            gen.audio_arrivals.append((ts, gen.last_media_wall * 1000.0))
+            del gen.audio_arrivals[:-60]
         if mtype == 18:
             gen.metadata = payload
             return
@@ -593,24 +622,67 @@ class Theseus:
             if out_ts <= self.last_egress_ts:
                 shift = self.last_egress_ts + 33 - out_ts
                 gen.target_ts += shift
+                if gen.audio_target_ts is not None:
+                    gen.audio_target_ts += shift
                 log("active_resumed_rebased", epoch=gen.epoch, shift_ms=shift)
         delta = ((ts - gen.first_keyframe_in_ts + 2**31) % 2**32) - 2**31
         gen.delta_min = delta if gen.delta_min is None else min(gen.delta_min, delta)
         gen.delta_max = delta if gen.delta_max is None else max(gen.delta_max, delta)
-        out_ts = gen.target_ts + delta
+        base = gen.target_ts if mtype == 9 else (
+            gen.audio_target_ts if gen.audio_target_ts is not None
+            else gen.target_ts)
+        out_ts = base + delta
         if mtype == 9:
             if out_ts < self.last_video_egress_ts - 1000:
                 gen.dropped_stale += 1
                 return
-            self._send_egress(9, out_ts, payload)
+            sent_ts = self._send_egress(9, out_ts, payload)
+            if gen.last_media_wall is not None:
+                self.active_video_ref.append(
+                    (sent_ts, gen.last_media_wall * 1000.0))
+                del self.active_video_ref[:-60]
             gen.video_frames += 1
             if is_video_keyframe_nalu(payload):
                 self.last_idr_payload = payload
         elif mtype == 8:
-            if out_ts < self.last_audio_egress_ts - 1000:
+            if self.last_audio_egress_ts - out_ts > 2000 \
+                    and gen.audio_target_ts is not None:
+                # Audio actif durablement périmé (alignement initial
+                # faux, skew moteur extrême) : rebaser l'offset audio
+                # pour resynchroniser au lieu de jeter l'audio pour
+                # toujours et de le remplacer par du silence.
+                shift = self.last_audio_egress_ts + 21 - out_ts
+                gen.audio_target_ts += shift
+                out_ts += shift
+                log("audio_resynced", epoch=gen.epoch, shift_ms=shift)
+            if 66 < out_ts - self.last_audio_egress_ts <= 10000 \
+                    and self.last_audio_egress_ts >= 0:
+                # Trou PTS audio constaté à l'arrivée (skew moteur,
+                # estimation d'alignement imparfaite) : remplir en
+                # silence rétroactif avant de forwarder le vrai audio,
+                # qui est préservé. Aucun contenu remplacé.
+                nxt = self.last_audio_egress_ts + AAC_FRAME_MS
+                filled = 0
+                while nxt < out_ts - AAC_FRAME_MS / 2:
+                    self._send_egress(8, round(nxt), SILENT_AAC_FLV)
+                    self.audio_hole_filler_frames += 1
+                    filled += 1
+                    nxt += AAC_FRAME_MS
+                if filled:
+                    self.audio_hole_events += 1
+                    log("audio_gap_filled_on_arrival", epoch=gen.epoch,
+                        filled_ms=filled * round(AAC_FRAME_MS),
+                        filler_frames=filled)
+            if out_ts <= self.last_audio_egress_ts:
+                # Déjà couvert (filler silence pendant un trou audio, ou
+                # doublon) : jeter plutôt que compresser en clamp +1 ms.
                 gen.dropped_stale += 1
                 return
-            self._send_egress(8, out_ts, payload)
+            sent_ts = self._send_egress(8, out_ts, payload)
+            if gen.last_media_wall is not None:
+                self.active_audio_ref.append(
+                    (sent_ts, gen.last_media_wall * 1000.0))
+                del self.active_audio_ref[:-60]
             gen.audio_frames += 1
 
     def _buffer_standby(self, gen, mtype, ts, payload):
@@ -643,8 +715,10 @@ class Theseus:
             gen.standby_ready = False
             log("standby_registered", epoch=gen.epoch,
                 active_epoch=self.active.epoch if self.active else None)
+        arrival_ms = (gen.last_media_wall * 1000.0
+                      if gen.last_media_wall is not None else None)
         if mtype == 9 and is_video_keyframe_nalu(payload):
-            gen.buffer = [(mtype, ts, payload)]
+            gen.buffer = [(mtype, ts, payload, arrival_ms)]
             gen.buffer_idr_ts = ts
             gen.buffer_bytes = len(payload)
             if not gen.standby_ready:
@@ -658,6 +732,12 @@ class Theseus:
             gen.dropped_pre_commit += 1
             return
         delta = ((ts - gen.buffer_idr_ts + 2**31) % 2**32) - 2**31
+        if mtype == 8 and (delta < -1000 or delta > STANDBY_BUFFER_MAX_MS):
+            # Audio standby périmé/désynchronisé : jeter le paquet, pas
+            # le GOP vidéo pré-bufferé (mesuré 2026-12-11 : un skew A/V
+            # moteur détruisait la standby et forçait le filler).
+            gen.dropped_stale += 1
+            return
         if delta < -1000 or delta > STANDBY_BUFFER_MAX_MS or \
                 gen.buffer_bytes + len(payload) > STANDBY_BUFFER_MAX_BYTES:
             # GOP anormalement long/gros : on abandonne ce GOP, la
@@ -666,12 +746,81 @@ class Theseus:
             gen.standby_ready = False
             log("standby_buffer_reset", epoch=gen.epoch, delta_ms=delta)
             return
-        gen.buffer.append((mtype, ts, payload))
+        gen.buffer.append((mtype, ts, payload, arrival_ms))
         gen.buffer_bytes += len(payload)
+
+    def _aligned_idr_target(self, gen):
+        """Egress ts équivalent de l'IDR standby si les deux générations
+        portent le même temps média au même instant mural (même source
+        Concordia multi-client), sinon None (repli legacy).
+
+        const_active = médiane(egress_ts - arrivée_murale) sur les
+        dernières frames vidéo actives ; pour chaque frame vidéo du GOP
+        standby, cible_IDR = arrivée + const_active - delta_IDR ;
+        médiane sur le GOP. Robuste au jitter d'encodage des deux
+        moteurs, sans supposer des payloads identiques."""
+        if self.filler_active or not self.active_video_ref:
+            return None
+        consts = sorted(e - w for e, w in self.active_video_ref)
+        const_active = consts[len(consts) // 2]
+        estimates = []
+        # Historique d'arrivées standby récent (1 s) : le GOP
+        # pré-bufferé peut ne contenir qu'une frame si le kill tombe
+        # juste après un IDR, mais les arrivées anciennes (rattrapage
+        # au démarrage du moteur) polluent la corrélation.
+        arrivals = gen.video_arrivals
+        if arrivals:
+            recent = [(ts, w) for ts, w in arrivals
+                      if w >= arrivals[-1][1] - 1000.0]
+            if len(recent) >= 3:
+                arrivals = recent
+        for ts, arrival_ms in arrivals:
+            delta = ((ts - gen.buffer_idr_ts + 2**31) % 2**32) - 2**31
+            estimates.append(arrival_ms + const_active - delta)
+        if len(estimates) < 3:
+            return None
+        estimates.sort()
+        return estimates[len(estimates) // 2]
+
+    def _aligned_audio_target(self, gen, video_target):
+        """Cible egress audio alignée par corrélation des arrivées
+        audio standby. Un moteur peut timestamp son audio avec des
+        secondes de skew vs sa vidéo à la jonction (mesuré 2,6 s) :
+        aligner l'audio par sa propre corrélation restaure la synchro
+        A/V aval au lieu de jeter des secondes d'audio comme périmé.
+        None si corrélation invalide (repli : cible vidéo)."""
+        if self.filler_active or not self.active_audio_ref \
+                or len(gen.audio_arrivals) < 3:
+            return None
+        consts = sorted(e - w for e, w in self.active_audio_ref)
+        const_active = consts[len(consts) // 2]
+        arrivals = gen.audio_arrivals
+        recent = [(ts, w) for ts, w in arrivals
+                  if w >= arrivals[-1][1] - 2000.0]
+        if len(recent) >= 3:
+            arrivals = recent
+        estimates = []
+        for ts, arrival_ms in arrivals:
+            delta = ((ts - gen.buffer_idr_ts + 2**31) % 2**32) - 2**31
+            estimates.append(arrival_ms + const_active - delta)
+        estimates.sort()
+        target = estimates[len(estimates) // 2]
+        # Skew A/V moteur mesuré jusqu'à 3,5 s : borne sur l'écart à la
+        # cible vidéo, pas sur la timeline audio aval.
+        if abs(target - video_target) > STANDBY_BUFFER_MAX_MS:
+            return None
+        return int(round(target))
 
     def failover(self, reason, previous_epoch=None):
         """Bascule automatique vers la standby pré-bufferée. Lock détenu
-        ou acquis ici (RLock). Retourne True si bascule effectuée."""
+        ou acquis ici (RLock). Retourne True si bascule effectuée.
+
+        Frame-accurate quand la corrélation murale est valide : le GOP
+        standby est aligné sur la timeline aval (target = ts équivalent
+        de son IDR), l'audio déjà entendu est jeté, la vidéo est
+        rejouée depuis l'IDR (chaîne de référence) avec PTS clampés
+        monotones par _send_egress. Sinon repli legacy : replay du GOP
+        à last_egress+33 (continuité PTS, mais latence +âge du GOP)."""
         with self.lock:
             gen = self.standby
             if gen is None or not gen.standby_ready or not gen.buffer:
@@ -680,28 +829,67 @@ class Theseus:
             if self.active is not None:
                 self.active.superseded = True
             last_video, last_audio = self.last_video_egress_ts, self.last_audio_egress_ts
-            target = self.last_egress_ts + 33 if self.last_egress_ts >= 0 else 0
+            legacy_target = self.last_egress_ts + 33 if self.last_egress_ts >= 0 else 0
+            aligned = self._aligned_idr_target(gen) \
+                if self.last_egress_ts >= 0 else None
+            aligned_raw = int(round(aligned)) if aligned is not None else None
+            if aligned is not None and \
+                    self.last_egress_ts - STANDBY_BUFFER_MAX_MS <= aligned \
+                    <= legacy_target + 2000:
+                if aligned <= legacy_target:
+                    target = int(round(aligned))
+                    alignment = "frame-accurate"
+                else:
+                    # Standby en avance média sur l'active (latence
+                    # moteur plus faible, IDR récent) : aligner
+                    # exactement créerait un saut PTS en avant.
+                    # Clamp sur la cible legacy pour la vidéo, l'audio
+                    # reste aligné par sa propre corrélation.
+                    target = legacy_target
+                    alignment = "frame-accurate-clamped"
+            else:
+                # Corrélation absente ou standby absurdement en retard
+                # (source non alignée) : repli legacy explicite.
+                target = legacy_target
+                alignment = "legacy-replay"
             gen.committed = True
             gen.first_keyframe_in_ts = gen.buffer_idr_ts
             gen.target_ts = target
+            audio_target = self._aligned_audio_target(gen, target) \
+                if alignment.startswith("frame-accurate") else None
+            gen.audio_target_ts = audio_target if audio_target is not None \
+                else target
             gen.offset = target - gen.buffer_idr_ts
             contract_change = False
             h = contract_hash(gen.avc_seq, gen.aac_seq)
             if self.contract is None or self.contract[2] != h:
                 contract_change = self.contract is not None
                 self.contract = (gen.avc_seq, gen.aac_seq, h)
-                self._send_egress(9, target, gen.avc_seq)
-                self._send_egress(8, target, gen.aac_seq)
+                self._send_egress(9, max(target, legacy_target), gen.avc_seq)
+                self._send_egress(8, max(target, legacy_target), gen.aac_seq)
             self.active = gen
             self.standby = None
             self.filler_active = False
             replayed = 0
+            dropped_audio = 0
+            clamped_video = 0
             first_video_ts = first_audio_ts = None
-            for mtype, ts, payload in gen.buffer:
+            for mtype, ts, payload, _arrival_ms in gen.buffer:
                 delta = ((ts - gen.buffer_idr_ts + 2**31) % 2**32) - 2**31
-                if delta < 0:
+                if delta < 0 and not (mtype == 8
+                                      and alignment.startswith(
+                                          "frame-accurate")):
                     continue  # audio antérieur à l'IDR : silence < 1 trame
-                sent_ts = self._send_egress(mtype, target + delta, payload)
+                if alignment.startswith("frame-accurate") and mtype == 8 \
+                        and gen.audio_target_ts + delta <= last_audio:
+                    # Audio déjà entendu via l'active : le jeter est ce
+                    # qui ramène le gap audio à <= 1 trame AAC.
+                    dropped_audio += 1
+                    continue
+                if mtype == 9 and target + delta <= self.last_video_egress_ts:
+                    clamped_video += 1
+                base = target if mtype == 9 else gen.audio_target_ts
+                sent_ts = self._send_egress(mtype, base + delta, payload)
                 if mtype == 9 and first_video_ts is None:
                     first_video_ts = sent_ts
                 if mtype == 8 and first_audio_ts is None:
@@ -717,11 +905,19 @@ class Theseus:
             record = {
                 "epoch": gen.epoch, "previous_epoch": previous,
                 "reason": reason, "egress_target_ts": target,
+                "alignment": alignment,
+                "aligned_raw_target_ts": aligned_raw,
+                "audio_target_ts": gen.audio_target_ts,
+                "audio_shift_ms": gen.audio_target_ts - target,
+                "legacy_target_ts": legacy_target,
+                "timeline_shift_ms": target - legacy_target,
                 "video_gap_ms": (first_video_ts - last_video
                                  if first_video_ts is not None and last_video >= 0 else None),
                 "audio_gap_ms": (first_audio_ts - last_audio
                                  if first_audio_ts is not None and last_audio >= 0 else None),
                 "replayed_packets": replayed,
+                "dropped_audio_replay": dropped_audio,
+                "clamped_video_replay": clamped_video,
                 "contract_change": contract_change,
                 "wall": round(time.time(), 3)}
             self.failovers.append(record)
@@ -788,7 +984,10 @@ class Theseus:
         while not self.stop_flag.is_set():
             time.sleep(0.005)
             with self.lock:
-                if not self.filler_active or self.egress is None:
+                if self.egress is None:
+                    continue
+                if not self.filler_active:
+                    self._audio_hole_filler_locked()
                     continue
                 now_ts = self._filler_base_ts + (time.monotonic() - self._filler_base_wall) * 1000
                 try:
@@ -804,6 +1003,54 @@ class Theseus:
                 except Exception as e:
                     log("filler_error", error=f"{type(e).__name__}: {e}")
                     self.filler_active = False
+
+    def _audio_hole_filler_locked(self):
+        """Trou audio en régime établi : la vidéo active continue mais
+        l'audio décroche (skew moteur, source qui hoquette). Injecter du
+        silence AAC à cadence normale jusqu'à la timeline vidéo, pour
+        que le gap audio aval reste ~1 trame au lieu d'un trou de
+        secondes. L'audio actif qui reprend en retard est jeté comme
+        périmé (voir _forward_active). Lock détenu."""
+        gen = self.active
+        if gen is None or gen.last_audio_wall is None:
+            return
+        if self.last_audio_egress_ts < 0 or self.last_video_egress_ts < 0:
+            return
+        silence_ms = (time.monotonic() - gen.last_audio_wall) * 1000
+        behind_ms = self.last_video_egress_ts - self.last_audio_egress_ts
+        # Seuil 2 s : l'audio moteur arrive en rafales et son PTS
+        # retarde structurellement sur la vidéo (~1,2 s mesuré) ;
+        # injecter du silence jusqu'à la timeline vidéo pousse
+        # last_audio devant le vrai audio, qui est ensuite jeté comme
+        # périmé en boucle (mesuré : 604 s de silence sur un soak de
+        # 615 s, gaps PTS parfaits mais contenu détruit). Le trou PTS
+        # est comblé rétroactivement à l'arrivée du vrai audio ; ce
+        # filler-ci ne sert que si l'audio est vraiment mort.
+        if silence_ms < 2000 or behind_ms < 250:
+            if self._audio_hole_open and silence_ms < 2000:
+                self._audio_hole_open = False
+                log("audio_hole_closed", epoch=gen.epoch,
+                    filler_frames=self.audio_hole_filler_frames)
+            return
+        if not self._audio_hole_open:
+            self._audio_hole_open = True
+            self.audio_hole_events += 1
+            log("audio_hole_filler_started", epoch=gen.epoch,
+                silence_ms=round(silence_ms), behind_ms=behind_ms)
+        try:
+            # Borne : n'avancer le PTS audio que du silence mural écoulé.
+            # Un behind énorme vient d'un skew d'offset, pas d'une mort
+            # audio de cette durée ; remplir jusqu'à la vidéo injectait
+            # des dizaines de secondes de silence en rafale (mesuré).
+            limit = min(self.last_video_egress_ts - 50,
+                        self.last_audio_egress_ts + silence_ms)
+            nxt = self.last_audio_egress_ts + AAC_FRAME_MS
+            while nxt <= limit:
+                self._send_egress(8, round(nxt), SILENT_AAC_FLV)
+                self.audio_hole_filler_frames += 1
+                nxt += AAC_FRAME_MS
+        except Exception as e:
+            log("audio_hole_filler_error", error=f"{type(e).__name__}: {e}")
 
     # -- ingest : serveur RTMP local pour le moteur ------------------------
     def serve_ingest(self, host, port):
@@ -897,6 +1144,8 @@ class Theseus:
             "standby_epoch": self.standby.epoch if self.standby else None,
             "filler_video_frames": self.filler_video_frames,
             "filler_audio_frames": self.filler_audio_frames,
+            "audio_hole_filler_frames": self.audio_hole_filler_frames,
+            "audio_hole_events": self.audio_hole_events,
             "last_egress_ts": self.last_egress_ts,
             "contract": self.contract[2] if self.contract else None,
         }
