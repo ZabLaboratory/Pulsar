@@ -25,9 +25,14 @@ puis `MediaSample` mesurés (jamais synthétisés) + gaps explicites.
 
 ## NDI
 
-- SDK : NDI SDK (Vizrt ; gratuit avec conditions de licence, la
-  redistribution dans un binaire livré est encadrée). Pas de
-  réimplémentation clean-room : protocole propriétaire.
+- Backend sender+receiver écrit (`concordia/ndi.py`, dlopen du
+  runtime opérateur, identité NDI → `source_id` testée), **jamais
+  exercé** : gate licence. Détail complet : `concordia-ndi.md`.
+- SDK : NDI SDK 6.4 (Vizrt) ; formulaire + lien e-mail + acceptation
+  de la licence par Mathias, redistribution encadrée (seuil
+  commercial 50 kUSD/12 mois). Aucune réimplémentation libre
+  interopérable (GStreamer/DistroAV chargent le même SDK ;
+  oximedia-ndi = format filaire inventé, rejeté sur source).
 - Réseau : LAN gigabit+, découverte mDNS/multicast autorisée,
   ~100–250 Mb/s par flux 1080p budgétés ; échoue silencieusement sur
   Wi-Fi congestionné.
@@ -64,6 +69,8 @@ puis `MediaSample` mesurés (jamais synthétisés) + gaps explicites.
 
 1. Choisir une carte SDI + SDK, écrire le backend contre
    `ISampleSink` (C++) ou le gateway Python, prouver format/timecode.
-2. Licence NDI + backend receiver, prouver découverte + timestamps.
+2. Licence NDI acceptée par Mathias + `scripts/prove_ndi.py` sur
+   runtime officiel (VPS/LAN, UDP libre), prouver découverte +
+   frames comptées + latence + identité stable.
 3. Réseau 2110/PTP complet (grandmaster, A/B, NMOS) : chantier infra,
    pas un incrément logiciel.
