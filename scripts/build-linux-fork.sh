@@ -1,17 +1,20 @@
 #!/usr/bin/env bash
-# build-linux-fork.sh — Build amont Linux du fork OBS (socle Pulsar, etape 1).
+# build-linux-fork.sh — Build amont Linux du fork OBS (socle Pulsar, etape 1+2).
 #
-# Reproduit la procedure validee le 2026-12-11 (rapport docs/linux-port/ETAPE1.md) :
+# Reproduit la procedure validee le 2026-12-11 (rapports docs/linux-port/ETAPE1.md
+# et ETAPE2.md) :
 #   1. dependances apt (Ubuntu 24.04 noble, avec les 2 renommages constates)
 #   2. clone du fork ZabLaboratory/obs-studio au pin bd73b922
-#   3. application des 23 patches LF portables (etape 0)
+#   3. application des 23 patches LF portables (etape 0) + des 4 extraits
+#      libobs des patches gardes + du fix-up -Werror (etape 2, patches-linux/)
 #   4. configure preset ubuntu + -DENABLE_BROWSER=OFF (pas de CEF)
 #   5. build ninja -j2 des cibles libobs-opengl obs-x264 obs-ffmpeg obs-nvenc
+#      obs-frontend-api
 #
-# Resultat mesure le 2026-12-11 : 15/23 patches appliques, 8 en echec documente
-# (dependances aux patches gardes 0009/0017/0019/0050 — voir ETAPE1.md §3) ;
-# configure OK (FFnvcodec 12.1.14.0) ; build 154/154 pas, 20 s, 0 erreur,
-# 0 warning ; les 4 composants compilent et lient.
+# Resultat mesure le 2026-12-11 (etape 2) : 15/23 patches portables appliques
+# a l'etape 1 + 12/12 (4 extraits libobs + 8 portables dependants + fix-up)
+# a l'etape 2, 0 echec ; configure OK (FFnvcodec 12.1.14.0) ; build 55 pas,
+# 34 s, 0 erreur, 0 warning ; les 5 composants compilent et lient.
 #
 # Usage :
 #   scripts/build-linux-fork.sh [--patches-dir DIR] [--work-dir DIR] [--skip-apt]
@@ -82,29 +85,38 @@ cd "$FORK_DIR"
 git checkout --quiet "$PIN"
 git submodule update --init --quiet plugins/obs-browser plugins/obs-websocket
 
-# --- 3. Application des 23 patches LF, ordre numerique ---
-# 8 echouent dans le sous-ensemble seul (dependances aux patches gardes
-# 0009/0017/0019/0050) : le script les consigne et CONTINUE — ne pas appliquer
-# les patches gardes pour compenser (decision d'etape ulterieure).
+# --- 3. Application des patches LF, ordre numerique ---
+# Etape 2 : les extraits libobs des patches gardes (patches-linux/) sont
+# appliques A LEUR PLACE dans la serie numerique -- c'est ce qui fait
+# appliquer les 8 portables en echec a l'etape 1 (0016/0018/0026/0045/
+# 0046b/0053/0055/0056 attendaient les hunks libobs de 0009/0017/0019/0050).
+# Le fix-up -Werror s'applique juste apres 0056. Voir patches-linux/README.md.
 PATCH_LOG="$LOG_DIR/patches-apply.log"
 : > "$PATCH_LOG"
+EXTRACTS_DIR="$(dirname "$0")/../patches-linux"
 apply_one() {
-  local file="$1" dir="$2"
+  local file="$1" dir="$2" srcdir="${3:-$PATCHES_DIR}"
   echo "=== $file ===" | tee -a "$PATCH_LOG"
-  if (cd "$dir" && git apply --verbose "$PATCHES_DIR/$file" >> "$PATCH_LOG" 2>&1); then
+  if (cd "$dir" && git apply --verbose "$srcdir/$file" >> "$PATCH_LOG" 2>&1); then
     echo "APPLY $file rc=0" | tee -a "$PATCH_LOG"
   else
     echo "APPLY $file rc=1 (voir $PATCH_LOG)" | tee -a "$PATCH_LOG"
   fi
 }
 apply_one "0006-obs-browser-software-osr-and-helper.patch" "$FORK_DIR/plugins/obs-browser"
+apply_one "0009-libobs.patch" "$FORK_DIR" "$EXTRACTS_DIR"
 for f in \
   0012-feat-libobs-add-low-latency-output-interleaving.patch \
   0013-perf-libobs-decouple-live-video-from-audio-watermark.patch \
   0014-perf-nvenc-drain-ULL-bitstreams-immediately.patch \
   0015-perf-libobs-configurable-aux-view-cache.patch \
-  0016-feat-libobs-expose-video-pipeline-stage-telemetry.patch \
-  0018-feat-libobs-close-video-mix-stage-accounting.patch \
+  0016-feat-libobs-expose-video-pipeline-stage-telemetry.patch ; do
+  apply_one "$f" "$FORK_DIR"
+done
+apply_one "0017-libobs.patch" "$FORK_DIR" "$EXTRACTS_DIR"
+apply_one "0018-feat-libobs-close-video-mix-stage-accounting.patch" "$FORK_DIR"
+apply_one "0019-libobs.patch" "$FORK_DIR" "$EXTRACTS_DIR"
+for f in \
   0022-perf-libobs-remove-initial-gpu-encode-frame-delay.patch \
   0026-fix-libobs-pipeline-stats-atomic-snapshot.patch \
   0028-feat-libobs-telemetry-output-enqueue-timestamp.patch \
@@ -112,12 +124,20 @@ for f in \
   0031-fix-replay-buffer-stop-without-timestamp.patch \
   0045-perf-libobs-preserve-hot-lane-activation.patch \
   0046-perf-libobs-preserve-equal-view-activation.patch \
-  0049-fix-telemetry-encode-content-time.patch \
+  0049-fix-telemetry-encode-content-time.patch ; do
+  apply_one "$f" "$FORK_DIR"
+done
+apply_one "0050-libobs.patch" "$FORK_DIR" "$EXTRACTS_DIR"
+for f in \
   0051-perf-nvenc-drain-ready-batches.patch \
   0053-fix-libobs-current-readback-audio-alignment.patch \
   0054-fix-libobs-gpu-error-stop-lifecycle.patch \
   0055-perf-libobs-default-qualified-current-readback.patch \
-  0056-fix-libobs-auto-readback-hardware-gate.patch \
+  0056-fix-libobs-auto-readback-hardware-gate.patch ; do
+  apply_one "$f" "$FORK_DIR"
+done
+apply_one "0056-linux-unused-var-fixup.patch" "$FORK_DIR" "$EXTRACTS_DIR"
+for f in \
   0057-feat-source-core-memory-readback.patch \
   0058-fix-build-provision-cef-for-full-pulsar.patch \
   0059-fix-source-telemetry-profiling-lease.patch ; do
@@ -125,15 +145,25 @@ for f in \
 done
 echo "--- resume patches ---"
 grep -E '^APPLY' "$PATCH_LOG"
-echo "appliques: $(grep -c '^APPLY .* rc=0' "$PATCH_LOG") / 23"
+echo "appliques: $(grep -c '^APPLY .* rc=0' "$PATCH_LOG") / 28 (23 portables + 4 extraits + 1 fix-up)"
 
 # --- 4. Configure preset ubuntu, sans browser (evite le telechargement CEF) ---
 cmake --preset ubuntu -DENABLE_BROWSER=OFF 2>&1 | tee "$LOG_DIR/configure.log"
 
 # --- 5. Build ninja -j2 (RAM limitee : 8 Go, ~1-2 Go libres) ---
 # Forme exacte validee le 2026-12-11 (ninja direct dans build_ubuntu).
+# Etape 2 : obs-frontend-api rejoint les 4 cibles de l'etape 1 -- le stub
+# et pulsar-websocket lient libobs-frontend-api.so.
 START=$(date +%s)
 cd "$FORK_DIR/build_ubuntu"
-ninja -j2 libobs-opengl obs-x264 obs-ffmpeg obs-nvenc 2>&1 | tee "$LOG_DIR/build.log"
+ninja -j2 libobs-opengl obs-x264 obs-ffmpeg obs-nvenc obs-frontend-api 2>&1 | tee "$LOG_DIR/build.log"
 echo "BUILD_SECONDS=$(( $(date +%s) - START ))"
-echo "OK : artefacts dans $FORK_DIR/build_ubuntu/{libobs,libobs-opengl,plugins/{obs-ffmpeg,obs-nvenc,obs-x264}}"
+echo "OK : artefacts dans $FORK_DIR/build_ubuntu/{libobs,libobs-opengl,plugins/{obs-ffmpeg,obs-nvenc,obs-x264},frontend/api}"
+# Etape 2 : le staging rundir du fork copie libobs-opengl.so.30 et cree le
+# lien .so.0, mais pas le lien non versionne libobs-opengl.so que
+# os_dlopen("libobs-opengl.so") exige au reset_video. Sans lui, le premier
+# demarrage echoue avec "libobs-opengl.so: cannot open shared object file".
+# (Ecart de staging du fork, pas du code Pulsar.)
+ln -sf libobs-opengl.so.30 \
+  "$FORK_DIR/build_ubuntu/rundir/Debug/lib/x86_64-linux-gnu/libobs-opengl.so"
+echo "OK : lien libobs-opengl.so -> libobs-opengl.so.30 dans le rundir"

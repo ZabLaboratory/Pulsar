@@ -18,9 +18,19 @@ project(Pulsar
 # upstream build directory exists and links Pulsar-owned plugins against the
 # libobs that upstream produced.
 
-set(PULSAR_UPSTREAM_DIR "${CMAKE_CURRENT_SOURCE_DIR}/upstream")
+set(PULSAR_UPSTREAM_DIR "${CMAKE_CURRENT_SOURCE_DIR}/upstream" CACHE PATH
+    "Upstream OBS fork source directory")
 get_filename_component(PULSAR_UPSTREAM_DIR "${PULSAR_UPSTREAM_DIR}" ABSOLUTE)
-set(PULSAR_UPSTREAM_BUILD_DIR "${PULSAR_UPSTREAM_DIR}/build_x64" CACHE PATH
+# A2 (Linux): the upstream build directory is platform-named --
+# build_x64 on Windows, build_ubuntu for the fork's ubuntu preset.
+# Override with -DPULSAR_UPSTREAM_BUILD_DIR=... when the fork lives
+# outside the in-repo upstream/ submodule (Linux: scripts/build-linux-fork.sh).
+if(WIN32)
+    set(PULSAR_UPSTREAM_BUILD_DEFAULT "${PULSAR_UPSTREAM_DIR}/build_x64")
+else()
+    set(PULSAR_UPSTREAM_BUILD_DEFAULT "${PULSAR_UPSTREAM_DIR}/build_ubuntu")
+endif()
+set(PULSAR_UPSTREAM_BUILD_DIR "${PULSAR_UPSTREAM_BUILD_DEFAULT}" CACHE PATH
     "External upstream OBS CMake build directory")
 get_filename_component(PULSAR_UPSTREAM_BUILD_DIR "${PULSAR_UPSTREAM_BUILD_DIR}" ABSOLUTE
     BASE_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
@@ -48,6 +58,7 @@ option(PULSAR_BUILD_MULTISTREAM   "Build the pulsar-multi-stream plugin"        
 option(PULSAR_BUILD_SCENE_SOURCE  "Build the pulsar-scene-source plugin"            ON)
 option(PULSAR_BUILD_BROWSER       "Build the pulsar-browser plugin (forked CEF)"    ON)
 option(PULSAR_BUILD_CAMERA_EFFECTS "Build native GPU camera effects"               ON)
+option(PULSAR_BUILD_CAPTURE_EFFECTS "Build the pulsar-capture-effects plugin"      ON)
 
 # Header-only, no build of its own, and needed by pulsar-multi-stream and
 # by tests/nv-probe -- so it is added before both. (upstream's nv-filters
@@ -84,7 +95,11 @@ if(PULSAR_BUILD_SCENE_SOURCE)
 endif()
 
 # Authored capture paint is scene-owned and separate from physical camera effects.
-add_subdirectory(plugins/pulsar-capture-effects)
+# A2 (Linux): off in the iteration-2 minimal build (its CMakeLists still
+# hardcodes the Windows .lib path); on by default so Windows is unchanged.
+if(PULSAR_BUILD_CAPTURE_EFFECTS)
+    add_subdirectory(plugins/pulsar-capture-effects)
+endif()
 
 if(PULSAR_BUILD_CAMERA_EFFECTS)
     add_subdirectory(plugins/pulsar-camera-effects)

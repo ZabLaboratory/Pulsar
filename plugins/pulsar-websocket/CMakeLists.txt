@@ -20,55 +20,90 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
 # --- Resolve upstream paths -------------------------------------------------
+# E1 (Linux): same platform rules as pulsar-headless -- a caller may
+# override PULSAR_UPSTREAM_DIR / PULSAR_UPSTREAM_BUILD_DIR; the default
+# build directory is build_x64 on Windows, build_ubuntu on Linux.
 
-set(PULSAR_UPSTREAM_DIR "${PROJECT_SOURCE_DIR}/../../upstream")
-get_filename_component(PULSAR_UPSTREAM_DIR "${PULSAR_UPSTREAM_DIR}" ABSOLUTE)
+if(NOT DEFINED PULSAR_UPSTREAM_DIR)
+    set(PULSAR_UPSTREAM_DIR "${PROJECT_SOURCE_DIR}/../../upstream")
+    get_filename_component(PULSAR_UPSTREAM_DIR "${PULSAR_UPSTREAM_DIR}" ABSOLUTE)
+endif()
 if(NOT DEFINED PULSAR_UPSTREAM_BUILD_DIR)
-    set(PULSAR_UPSTREAM_BUILD_DIR "${PULSAR_UPSTREAM_DIR}/build_x64")
+    if(WIN32)
+        set(PULSAR_UPSTREAM_BUILD_DIR "${PULSAR_UPSTREAM_DIR}/build_x64")
+    else()
+        set(PULSAR_UPSTREAM_BUILD_DIR "${PULSAR_UPSTREAM_DIR}/build_ubuntu")
+    endif()
     get_filename_component(PULSAR_UPSTREAM_BUILD_DIR "${PULSAR_UPSTREAM_BUILD_DIR}" ABSOLUTE)
+endif()
+
+if(WIN32)
+    set(PULSAR_RUNDIR_CONFIG "RelWithDebInfo")
+else()
+    set(PULSAR_RUNDIR_CONFIG "${CMAKE_BUILD_TYPE}")
+    if(NOT PULSAR_RUNDIR_CONFIG)
+        set(PULSAR_RUNDIR_CONFIG "Debug")
+    endif()
 endif()
 
 set(PULSAR_LIBOBS_HEADERS  "${PULSAR_UPSTREAM_DIR}/libobs")
 set(PULSAR_LIBOBS_BUILD    "${PULSAR_UPSTREAM_BUILD_DIR}/libobs")
 set(PULSAR_LIBOBS_CONFIG   "${PULSAR_UPSTREAM_BUILD_DIR}/config")
-set(PULSAR_LIBOBS_LIB      "${PULSAR_LIBOBS_BUILD}/RelWithDebInfo/obs.lib")
+if(WIN32)
+    set(PULSAR_LIBOBS_LIB      "${PULSAR_LIBOBS_BUILD}/RelWithDebInfo/obs.lib")
+else()
+    set(PULSAR_LIBOBS_LIB      "${PULSAR_LIBOBS_BUILD}/libobs.so")
+endif()
 
 set(PULSAR_FRONTEND_HEADERS "${PULSAR_UPSTREAM_DIR}/frontend/api")
 set(PULSAR_FRONTEND_BUILD   "${PULSAR_UPSTREAM_BUILD_DIR}/frontend/api")
-set(PULSAR_FRONTEND_LIB     "${PULSAR_FRONTEND_BUILD}/RelWithDebInfo/obs-frontend-api.lib")
+if(WIN32)
+    set(PULSAR_FRONTEND_LIB     "${PULSAR_FRONTEND_BUILD}/RelWithDebInfo/obs-frontend-api.lib")
+else()
+    set(PULSAR_FRONTEND_LIB     "${PULSAR_FRONTEND_BUILD}/libobs-frontend-api.so")
+endif()
 
 if(NOT EXISTS "${PULSAR_LIBOBS_LIB}")
     message(FATAL_ERROR
-        "libobs.lib not found at ${PULSAR_LIBOBS_LIB}. "
-        "Build upstream first via scripts/build-win.ps1 -Stage build.")
+        "libobs library not found at ${PULSAR_LIBOBS_LIB}. "
+        "Build upstream first via scripts/build-win.ps1 -Stage build (Windows) or "
+        "scripts/build-linux-fork.sh (Linux).")
 endif()
 
 if(NOT EXISTS "${PULSAR_FRONTEND_LIB}")
     message(FATAL_ERROR
-        "obs-frontend-api.lib not found at ${PULSAR_FRONTEND_LIB}. "
+        "obs-frontend-api library not found at ${PULSAR_FRONTEND_LIB}. "
         "Build upstream first.")
 endif()
 
 # --- Locate obs-deps (header-only Asio/Websocketpp + nlohmann_json) ---------
+# E1 (Linux): Asio, websocketpp and nlohmann_json come from the system
+# packages (libasio-dev, libwebsocketpp-dev, nlohmann-json3-dev, step-1
+# dependencies) -- /usr/include is already on the default search path,
+# so no obs-deps directory is needed at all.
 
-file(GLOB _deps_dirs LIST_DIRECTORIES true
-     "${PULSAR_UPSTREAM_DIR}/.deps/obs-deps-*-x64")
-list(FILTER _deps_dirs EXCLUDE REGEX "obs-deps-qt6-")
-list(GET _deps_dirs 0 PULSAR_OBS_DEPS)
+if(WIN32)
+    file(GLOB _deps_dirs LIST_DIRECTORIES true
+         "${PULSAR_UPSTREAM_DIR}/.deps/obs-deps-*-x64")
+    list(FILTER _deps_dirs EXCLUDE REGEX "obs-deps-qt6-")
+    list(GET _deps_dirs 0 PULSAR_OBS_DEPS)
 
-if(NOT EXISTS "${PULSAR_OBS_DEPS}/include/asio.hpp")
-    message(FATAL_ERROR
-        "obs-deps not found at ${PULSAR_OBS_DEPS}. "
-        "Run scripts/build-win.ps1 -Stage configure first.")
+    if(NOT EXISTS "${PULSAR_OBS_DEPS}/include/asio.hpp")
+        message(FATAL_ERROR
+            "obs-deps not found at ${PULSAR_OBS_DEPS}. "
+            "Run scripts/build-win.ps1 -Stage configure first.")
+    endif()
 endif()
 
 # --- Locate Qt6 -------------------------------------------------------------
 
-file(GLOB _qt6_dirs LIST_DIRECTORIES true
-     "${PULSAR_UPSTREAM_DIR}/.deps/obs-deps-qt6-*-x64")
-list(GET _qt6_dirs 0 PULSAR_QT6_ROOT)
+if(WIN32)
+    file(GLOB _qt6_dirs LIST_DIRECTORIES true
+         "${PULSAR_UPSTREAM_DIR}/.deps/obs-deps-qt6-*-x64")
+    list(GET _qt6_dirs 0 PULSAR_QT6_ROOT)
 
-list(APPEND CMAKE_PREFIX_PATH "${PULSAR_QT6_ROOT}" "${PULSAR_OBS_DEPS}")
+    list(APPEND CMAKE_PREFIX_PATH "${PULSAR_QT6_ROOT}" "${PULSAR_OBS_DEPS}")
+endif()
 
 # Upstream's source pulls in Qt Widgets + Gui types beyond just
 # Core/Network -- screenshot helpers (QImageWriter, QGuiApplication),
@@ -114,7 +149,7 @@ target_sources(pulsar-websocket PRIVATE
 target_compile_definitions(pulsar-websocket PRIVATE
     ASIO_STANDALONE
     _WEBSOCKETPP_CPP11_STL_
-    _WIN32_WINNT=0x0603
+    "$<$<PLATFORM_ID:Windows>:_WIN32_WINNT=0x0603>"
 )
 set(OBS_WEBSOCKET_RPC_VERSION 1)
 set(obs-websocket_VERSION ${PROJECT_VERSION})
@@ -125,10 +160,12 @@ configure_file(
     "${PROJECT_SOURCE_DIR}/src/plugin-macros.h.in"
     "${CMAKE_CURRENT_BINARY_DIR}/plugin-macros.generated.h" @ONLY)
 
-target_compile_options(pulsar-websocket PRIVATE
-    /wd4267   # size_t conversion warnings inside websocketpp
-    /wd4996   # deprecated function warnings in Qt + Asio
-)
+if(MSVC)
+    target_compile_options(pulsar-websocket PRIVATE
+        /wd4267   # size_t conversion warnings inside websocketpp
+        /wd4996   # deprecated function warnings in Qt + Asio
+    )
+endif()
 
 target_include_directories(pulsar-websocket PRIVATE
     "${CMAKE_CURRENT_BINARY_DIR}"        # plugin-macros.generated.h
@@ -144,7 +181,9 @@ target_include_directories(pulsar-websocket PRIVATE
     "${PULSAR_LIBOBS_CONFIG}"
     "${PULSAR_FRONTEND_HEADERS}"
     "${PULSAR_FRONTEND_BUILD}"
-    "${PULSAR_OBS_DEPS}/include"          # asio.hpp, websocketpp/
+    # E1 (Linux): system Asio/websocketpp live in /usr/include; on Windows
+    # they come from obs-deps.
+    "$<$<PLATFORM_ID:Windows>:${PULSAR_OBS_DEPS}/include>"
 )
 
 target_link_libraries(pulsar-websocket PRIVATE
@@ -157,22 +196,37 @@ target_link_libraries(pulsar-websocket PRIVATE
     nlohmann_json::nlohmann_json
 )
 
-# Drop the .dll into the rundir so libobs's default module path
-# picks it up. obs-plugins/64bit/ relative to bin/64bit/ is what
-# add_default_module_paths() searches.
-set(_rundir_plugins
-    "${PULSAR_UPSTREAM_BUILD_DIR}/rundir/RelWithDebInfo/obs-plugins/64bit")
+# Drop the module into the rundir so libobs's default module path
+# picks it up. Windows: obs-plugins/64bit/ relative to bin/64bit/.
+# E1 (Linux): lib/x86_64-linux-gnu/obs-plugins/ relative to the rundir
+# root -- OBS_PLUGIN_PATH in the fork's build_ubuntu/config/obsconfig.h,
+# reached as ../lib/.../obs-plugins from bin/64bit/ by
+# obs-nix.c:add_default_module_paths().
+if(WIN32)
+    set(_rundir_plugins
+        "${PULSAR_UPSTREAM_BUILD_DIR}/rundir/RelWithDebInfo/obs-plugins/64bit")
+else()
+    set(_rundir_plugins
+        "${PULSAR_UPSTREAM_BUILD_DIR}/rundir/${PULSAR_RUNDIR_CONFIG}/lib/x86_64-linux-gnu/obs-plugins")
+endif()
 
 set_target_properties(pulsar-websocket PROPERTIES
     LIBRARY_OUTPUT_DIRECTORY                "${_rundir_plugins}"
     LIBRARY_OUTPUT_DIRECTORY_RELWITHDEBINFO "${_rundir_plugins}"
+    LIBRARY_OUTPUT_DIRECTORY_DEBUG          "${_rundir_plugins}"
     RUNTIME_OUTPUT_DIRECTORY                "${_rundir_plugins}"
     RUNTIME_OUTPUT_DIRECTORY_RELWITHDEBINFO "${_rundir_plugins}"
+    RUNTIME_OUTPUT_DIRECTORY_DEBUG          "${_rundir_plugins}"
 )
 
 # Stage the locale data so obs_module_text() resolves at runtime.
-set(_rundir_data
-    "${PULSAR_UPSTREAM_BUILD_DIR}/rundir/RelWithDebInfo/data/obs-plugins/obs-websocket")
+if(WIN32)
+    set(_rundir_data
+        "${PULSAR_UPSTREAM_BUILD_DIR}/rundir/RelWithDebInfo/data/obs-plugins/obs-websocket")
+else()
+    set(_rundir_data
+        "${PULSAR_UPSTREAM_BUILD_DIR}/rundir/${PULSAR_RUNDIR_CONFIG}/share/obs/obs-plugins/obs-websocket")
+endif()
 add_custom_command(TARGET pulsar-websocket POST_BUILD
     COMMAND "${CMAKE_COMMAND}" -E make_directory "${_rundir_data}/locale"
     COMMAND "${CMAKE_COMMAND}" -E copy_if_different
