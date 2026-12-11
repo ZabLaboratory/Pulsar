@@ -148,12 +148,20 @@ DESCRIPTORS = {
         "st2110", "SMPTE ST 2110-20/-30/-40 (RTP/UDP)", "ptp:<domain>",
         ("video", "audio"), ST2110_REQUIREMENTS,
         notes="separate essences, one identity; redundant legs = "
-              "ST 2022-7 A/B in redundant_legs"),
+              "ST 2022-7 A/B in redundant_legs. SOFTWARE backend "
+              "exists (concordia/st2110.py, RFC 4175, unicast+"
+              "multicast UDP, ptp-soft label, proven 640x360@25 "
+              "10-bit 0 loss on VPS netns); this descriptor stays "
+              "the HARDWARE contract (NIC PTP/NMOS/2022-7 unproven)"),
     "ptp": GatewayDescriptor(
         "ptp", "IEEE 1588 PTP / ST 2059-2 clock", "ptp:<domain>",
         (), PTP_REQUIREMENTS,
         notes="clock service, not a media gateway: provides measured "
-              "offset/delay + disciplined wall clock to Concordia"),
+              "offset/delay + disciplined wall clock to Concordia. "
+              "SOFTWARE clock exists (concordia/ptp_soft.py + ptp4l "
+              "interop, virtual clock, ptp-soft:<domain> label); "
+              "this descriptor stays the HARDWARE contract "
+              "(PHC/grandmaster traceability unproven)"),
 }
 
 
