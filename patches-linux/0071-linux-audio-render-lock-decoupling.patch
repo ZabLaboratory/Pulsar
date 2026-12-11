@@ -1,0 +1,259 @@
+0071 -- audio thread must not wait for scene render (Linux socle)
+
+Measured 2026-12-11 (Pulsar Linux CPU, RTMP local test, llvmpipe):
+AAC audio stopped at ~5 s of a 35 s stream, a 2.0 s video gap at
+startup (59 P-frames dropped, whole GOP), adaptive bitrate cut
+2500 -> 2125 kbps.  One root cause: the audio thread builds the
+audio tree every 21 ms tick and blocked ~100 ms per tick behind
+the graphics thread, so the audio timeline advanced ~21 ms per
+rendered frame (~1/8 realtime) and encoded audio fell seconds
+behind video.  Three locks were held across the whole render:
+
+- output_frames() held mixes_mutex across output_frame() for
+  every mix; audio_callback() locks mixes_mutex first.
+- obs_view_render() held channels_mutex across scene render;
+  audio_callback() locks it per view.
+- scene_enum_sources() held full_lock (video+audio) across the
+  enumeration callbacks; the audio tree build enumerates active
+  sources, scene_video_render() holds video_lock while rendering.
+
+Invisible on a GPU (1-2 ms renders), fatal with software
+rendering.  Fix: snapshot under the lock, work unlocked, with
+references keeping objects alive (channel sources, enumerated
+sources, and a new refcount on obs_core_video_mix so a mix
+removed mid-render is destroyed by the last release on the
+graphics thread).  Concurrent edits take effect next frame/tick.
+
+After: 35 s RTMP, audio packets to PTS 35.03 s, video max PTS
+gap 34 ms, 0 dropped frames, no adaptive cut, 2672 kbps average
+for a 2628 kbps target.  Rendering lag itself is unchanged
+(llvmpipe composition, ~68% lagged frames at 720p30).
+
+diff --git a/libobs/obs-internal.h b/libobs/obs-internal.h
+index e37e10b75..69ee99169 100644
+--- a/libobs/obs-internal.h
++++ b/libobs/obs-internal.h
+@@ -376,6 +376,11 @@ struct obs_borrowed_video_callback {
+ 
+ struct obs_core_video_mix {
+ 	struct obs_view *view;
++	/* Lifetime refcount: 1 for the owner (canvas/encoder/view mix
++	 * registration), +1 while the graphics thread renders a snapshot
++	 * of the mixes array outside mixes_mutex. obs_free_video_mix()
++	 * only destroys on the last release. */
++	volatile long refs;
+ 
+ 	gs_stagesurf_t *active_copy_surfaces[NUM_TEXTURES][NUM_CHANNELS];
+ 	gs_stagesurf_t *copy_surfaces[NUM_TEXTURES][NUM_CHANNELS];
+@@ -441,6 +446,7 @@ struct obs_core_video_mix {
+ extern struct obs_core_video_mix *obs_create_video_mix(struct obs_video_info *ovi);
+ extern struct obs_core_video_mix *obs_create_video_mix_with_cache(struct obs_video_info *ovi, size_t cache_size);
+ extern void obs_free_video_mix(struct obs_core_video_mix *video);
++extern void obs_video_mix_addref(struct obs_core_video_mix *video);
+ 
+ struct obs_core_video {
+ 	graphics_t *graphics;
+diff --git a/libobs/obs-scene.c b/libobs/obs-scene.c
+index 02fa144a2..c1cf27861 100644
+--- a/libobs/obs-scene.c
++++ b/libobs/obs-scene.c
+@@ -249,36 +249,54 @@ static void scene_enum_sources(void *data, obs_source_enum_proc_t enum_callback,
+ {
+ 	struct obs_scene *scene = data;
+ 	struct obs_scene_item *item;
+-	struct obs_scene_item *next;
++
++	/* Snapshot the sources to enumerate under the lock, then run the
++	 * callbacks unlocked. The audio thread enumerates the active tree
++	 * on every audio tick (21 ms); holding full_lock across the
++	 * callbacks made it wait for scene_video_render, which holds
++	 * video_lock for the whole render -- invisible on a GPU, but
++	 * with software rendering (~100 ms/frame) the audio timeline
++	 * advanced ~21 ms per rendered frame and encoded audio fell
++	 * seconds behind video (measured 2026-12-11, Pulsar Linux RTMP
++	 * test: AAC stopped at ~5 s of a 35 s stream). References keep
++	 * the sources alive across the unlocked callbacks; a concurrent
++	 * scene edit simply takes effect on the next enumeration. */
++	DARRAY(obs_source_t *) sources;
++	da_init(sources);
+ 
+ 	full_lock(scene);
+ 	item = scene->first_item;
+ 
+ 	while (item) {
+-		next = item->next;
+-
+-		obs_sceneitem_addref(item);
+ 		if (active) {
+ 			if (item->visible && transition_active(item->show_transition))
+-				enum_callback(scene->source, item->show_transition, param);
++				da_push_back(sources, &item->show_transition);
+ 			else if (!item->visible && transition_active(item->hide_transition))
+-				enum_callback(scene->source, item->hide_transition, param);
++				da_push_back(sources, &item->hide_transition);
+ 			if (os_atomic_load_long(&item->active_refs) > 0)
+-				enum_callback(scene->source, item->source, param);
++				da_push_back(sources, &item->source);
+ 		} else {
+ 			if (item->show_transition)
+-				enum_callback(scene->source, item->show_transition, param);
++				da_push_back(sources, &item->show_transition);
+ 			if (item->hide_transition)
+-				enum_callback(scene->source, item->hide_transition, param);
+-			enum_callback(scene->source, item->source, param);
++				da_push_back(sources, &item->hide_transition);
++			da_push_back(sources, &item->source);
+ 		}
+ 
+-		obs_sceneitem_release(item);
+-
+-		item = next;
++		item = item->next;
+ 	}
+ 
++	for (size_t i = 0; i < sources.num; i++)
++		obs_source_get_ref(sources.array[i]);
++
+ 	full_unlock(scene);
++
++	for (size_t i = 0; i < sources.num; i++) {
++		enum_callback(scene->source, sources.array[i], param);
++		obs_source_release(sources.array[i]);
++	}
++
++	da_free(sources);
+ }
+ 
+ static void scene_enum_active_sources(void *data, obs_source_enum_proc_t enum_callback, void *param)
+diff --git a/libobs/obs-video.c b/libobs/obs-video.c
+index 7a132bba8..9dfb31bea 100644
+--- a/libobs/obs-video.c
++++ b/libobs/obs-video.c
+@@ -1033,20 +1033,39 @@ static inline void output_frame(struct obs_core_video_mix *video)
+ 
+ static inline void output_frames(void)
+ {
++	/* Snapshot the mixes under the lock, render without holding it.
++	 * Holding mixes_mutex across output_frame() blocks the audio
++	 * thread (audio_callback locks the same mutex to build the
++	 * audio tree) for the full render duration of every mix:
++	 * invisible on a GPU, but with software rendering
++	 * (~100 ms/frame) the audio timeline advanced ~21 ms per
++	 * rendered frame and encoded audio fell seconds behind video
++	 * (measured 2026-12-11, Pulsar Linux RTMP test: AAC stopped at
++	 * ~5 s of a 35 s stream). Mix references keep the mixes alive
++	 * across the unlocked render; removal takes effect next frame. */
++	DARRAY(struct obs_core_video_mix *) mixes;
++	da_init(mixes);
++
+ 	pthread_mutex_lock(&obs->video.mixes_mutex);
+-	for (size_t i = 0, num = obs->video.mixes.num; i < num; i++) {
++	for (size_t i = 0; i < obs->video.mixes.num; i++) {
+ 		struct obs_core_video_mix *mix = obs->video.mixes.array[i];
+ 		if (mix->view) {
+-			output_frame(mix);
++			obs_video_mix_addref(mix);
++			da_push_back(mixes, &mix);
+ 		} else {
+ 			obs->video.mixes.array[i] = NULL;
+ 			obs_free_video_mix(mix);
+ 			da_erase(obs->video.mixes, i);
+ 			i--;
+-			num--;
+ 		}
+ 	}
+ 	pthread_mutex_unlock(&obs->video.mixes_mutex);
++
++	for (size_t i = 0; i < mixes.num; i++) {
++		output_frame(mixes.array[i]);
++		obs_free_video_mix(mixes.array[i]);
++	}
++	da_free(mixes);
+ }
+ 
+ #define NBSP "\xC2\xA0"
+diff --git a/libobs/obs-view.c b/libobs/obs-view.c
+index aa83d2c9d..7769aadd7 100644
+--- a/libobs/obs-view.c
++++ b/libobs/obs-view.c
+@@ -318,24 +318,42 @@ void obs_view_render(obs_view_t *view)
+ 	if (!view)
+ 		return;
+ 
++	/* Snapshot the channel sources under the lock, then render
++	 * without holding it. Holding channels_mutex across the whole
++	 * scene render blocks the audio thread (audio_callback locks the
++	 * same mutex to build the audio tree) for the full render
++	 * duration: invisible on a GPU (1-2 ms), but with software
++	 * rendering (llvmpipe, ~100 ms/frame) the audio timeline then
++	 * advances ~21 ms per rendered frame and the encoded audio
++	 * falls seconds behind video (measured 2026-12-11, Pulsar
++	 * Linux RTMP test: AAC stopped at ~5 s of a 35 s stream).
++	 * References keep the sources alive across the unlocked render;
++	 * a concurrent channel change simply takes effect next frame. */
++	struct obs_source *sources[MAX_CHANNELS] = {0};
++
+ 	pthread_mutex_lock(&view->channels_mutex);
+ 
+ 	for (size_t i = 0; i < MAX_CHANNELS; i++) {
+-		struct obs_source *source;
+-
+-		source = view->channels[i];
++		struct obs_source *source = view->channels[i];
+ 
+ 		if (source) {
+ 			if (source->removed) {
+ 				obs_source_release(source);
+ 				view->channels[i] = NULL;
+ 			} else {
+-				obs_source_video_render(source);
++				sources[i] = obs_source_get_ref(source);
+ 			}
+ 		}
+ 	}
+ 
+ 	pthread_mutex_unlock(&view->channels_mutex);
++
++	for (size_t i = 0; i < MAX_CHANNELS; i++) {
++		if (sources[i]) {
++			obs_source_video_render(sources[i]);
++			obs_source_release(sources[i]);
++		}
++	}
+ }
+ 
+ video_t *obs_view_add(obs_view_t *view)
+diff --git a/libobs/obs.c b/libobs/obs.c
+index 7f2b7d8c4..4683a5201 100644
+--- a/libobs/obs.c
++++ b/libobs/obs.c
+@@ -740,6 +740,8 @@ struct obs_core_video_mix *obs_create_video_mix_with_cache(struct obs_video_info
+ 	if (obs_init_video_mix(ovi, video, cache_size) != OBS_VIDEO_SUCCESS) {
+ 		bfree(video);
+ 		video = NULL;
++	} else {
++		video->refs = 1;
+ 	}
+ 	return video;
+ }
+@@ -880,8 +882,20 @@ static void obs_free_render_textures(struct obs_core_video_mix *video)
+ 	gs_leave_context();
+ }
+ 
++void obs_video_mix_addref(struct obs_core_video_mix *video)
++{
++	if (video)
++		os_atomic_inc_long(&video->refs);
++}
++
+ void obs_free_video_mix(struct obs_core_video_mix *video)
+ {
++	if (!video)
++		return;
++	/* Deferred destruction: a render snapshot may still hold the
++	 * mix; the last release (graphics thread) destroys it. */
++	if (os_atomic_dec_long(&video->refs) > 0)
++		return;
+ 	free_borrowed_video(video);
+ 	if (video->video) {
+ 		video_output_close(video->video);

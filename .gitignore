@@ -85,3 +85,6 @@ _live_records/
 # tracked — #181 veto V8, Bastion 2026-08-10)
 /.agent-report-*.md
 /.pr-body.md
+
+# CEF Linux provisionne par scripts/fetch-cef-linux.sh (chantier 5)
+.deps/

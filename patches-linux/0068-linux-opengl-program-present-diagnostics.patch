@@ -1,0 +1,204 @@
+Patch libobs-opengl presentation Program Linux — fork ZabLaboratory/obs-studio, pin bd73b922
+====================================================================================
+Fichier : patches-linux/0068-linux-opengl-program-present-diagnostics.patch
+Origine : itération 5 du socle Linux (F1), 2026-12-11. Contrepartie Linux
+du patch 0065 (file de présentation Program D3D11) : EGL n'a pas
+d'équivalent DXGI (maximum frame latency / waitable object), donc pas de
+file à borner — le compositeur (Wayland) ou le serveur X possède le
+rythme de présentation. Ce patch apporte ce qui est portable :
+  - knob opt-in PULSAR_EGL_SWAP_INTERVAL=0|1 (défaut 0, valeur
+    historiquement codée en dur ; 1 = eglSwapBuffers rythmé vsync),
+    appliqué par les chemins present X11 et Wayland ;
+  - compteurs bornés readiness/present + timestamps CLOCK_MONOTONIC,
+    exportés par pulsar_opengl_program_present_snapshot(), pour qu'une
+    preuve d'affichage énonce les frames réellement présentées.
+Défaut inchangé (interval 0), Windows inchangé (libobs-opengl Linux
+uniquement, gl-nix/gl-x11-egl/gl-wayland-egl). Généré par git diff sur la
+copie de build après la série complète + 0066 ; application en dernier.
+Numéro : 0068 alloué dans la file d'allocation
+(docs/linux-port/NUMEROTATION-PATCHES.md) ; ex-0067, renommé le
+2026-12-11 quand 0067 a été alloué au patch ROI QSV. Entrée dans
+patches/ de main sans renommage.
+Vérifié : compilation libobs-opengl 0 erreur, probe
+tests/program-present-linux-probe PASS sous Xvfb/llvmpipe (voir
+docs/linux-port/ETAPE5.md). Preuve GPU/écran réel : non simulée.
+
+diff --git a/libobs-opengl/CMakeLists.txt b/libobs-opengl/CMakeLists.txt
+index ca21d9976..c8c3725e2 100644
+--- a/libobs-opengl/CMakeLists.txt
++++ b/libobs-opengl/CMakeLists.txt
+@@ -42,6 +42,7 @@ target_sources(
+     gl-texturecube.c
+     gl-vertexbuffer.c
+     gl-zstencil.c
++    $<$<PLATFORM_ID:Linux,FreeBSD,OpenBSD>:pulsar-program-present-linux.h>
+ )
+ 
+ target_compile_options(libobs-opengl PRIVATE $<$<COMPILE_LANG_AND_ID:C,AppleClang,Clang>:-Wno-strict-prototypes>)
+diff --git a/libobs-opengl/gl-nix.c b/libobs-opengl/gl-nix.c
+index 3b8c2204a..5473d9bf2 100644
+--- a/libobs-opengl/gl-nix.c
++++ b/libobs-opengl/gl-nix.c
+@@ -17,6 +17,47 @@
+ 
+ #include "gl-nix.h"
+ #include "gl-x11-egl.h"
++#include "pulsar-program-present-linux.h"
++
++#include <stdlib.h>
++#include <string.h>
++#include <time.h>
++
++/* Program presentation diagnostics (Linux counterpart of patch 0065).
++ * Access is serialized by OBS's graphics lock, like the D3D11 side. */
++static struct pulsar_opengl_program_present_snapshot program_present = {
++	.version = PULSAR_OPENGL_PROGRAM_PRESENT_VERSION,
++	.swap_interval = -1, /* unresolved until first present */
++};
++
++static int64_t present_now_ns(void)
++{
++	struct timespec ts;
++	clock_gettime(CLOCK_MONOTONIC, &ts);
++	return (int64_t)ts.tv_sec * 1000000000LL + ts.tv_nsec;
++}
++
++int pulsar_opengl_swap_interval(void)
++{
++	if (program_present.swap_interval < 0) {
++		const char *env = getenv("PULSAR_EGL_SWAP_INTERVAL");
++		/* Default 0: the historical hardcoded interval. Only an
++		 * explicit "1" opts into vsync-paced presentation. */
++		program_present.swap_interval = (env && strcmp(env, "1") == 0) ? 1 : 0;
++	}
++	return program_present.swap_interval;
++}
++
++EXPORT bool pulsar_opengl_program_present_snapshot(struct pulsar_opengl_program_present_snapshot *output,
++						   size_t output_size)
++{
++	if (!output || output_size != sizeof(*output))
++		return false;
++	*output = program_present;
++	if (output->swap_interval < 0)
++		output->swap_interval = pulsar_opengl_swap_interval();
++	return true;
++}
+ 
+ #ifdef ENABLE_WAYLAND
+ #include "gl-wayland-egl.h"
+@@ -127,12 +168,23 @@ extern void device_load_swapchain(gs_device_t *device, gs_swapchain_t *swap)
+ extern bool device_is_present_ready(gs_device_t *device)
+ {
+ 	UNUSED_PARAMETER(device);
++	/* No readiness gate exists on EGL (no waitable swapchain object);
++	 * counted so a proof can show checks == presents. */
++	program_present.readiness_checks++;
+ 	return true;
+ }
+ 
+ extern void device_present(gs_device_t *device)
+ {
++	const int64_t begin = present_now_ns();
+ 	gl_vtable->device_present(device);
++	const int64_t end = present_now_ns();
++	program_present.last_present_begin_ns = begin;
++	program_present.last_present_end_ns = end;
++	program_present.present_total_ns += end - begin;
++	if (end - begin > program_present.present_max_ns)
++		program_present.present_max_ns = end - begin;
++	program_present.present_calls++;
+ }
+ 
+ extern bool device_is_monitor_hdr(gs_device_t *device, void *monitor)
+diff --git a/libobs-opengl/gl-wayland-egl.c b/libobs-opengl/gl-wayland-egl.c
+index 110803f8e..38ff9e590 100644
+--- a/libobs-opengl/gl-wayland-egl.c
++++ b/libobs-opengl/gl-wayland-egl.c
+@@ -21,6 +21,7 @@
+ #include <wayland-egl.h>
+ 
+ #include "gl-egl-common.h"
++#include "pulsar-program-present-linux.h"
+ 
+ #include <glad/glad_egl.h>
+ 
+@@ -332,7 +333,7 @@ static void gl_wayland_egl_device_present(gs_device_t *device)
+ {
+ 	struct gl_platform *plat = device->plat;
+ 	struct gl_windowinfo *wi = device->cur_swap->wi;
+-	if (eglSwapInterval(plat->display, 0) == EGL_FALSE) {
++	if (eglSwapInterval(plat->display, pulsar_opengl_swap_interval()) == EGL_FALSE) {
+ 		blog(LOG_ERROR, "eglSwapInterval failed");
+ 	}
+ 	if (eglSwapBuffers(plat->display, wi->egl_surface) == EGL_FALSE) {
+diff --git a/libobs-opengl/gl-x11-egl.c b/libobs-opengl/gl-x11-egl.c
+index a8d1d5d12..9759da61a 100644
+--- a/libobs-opengl/gl-x11-egl.c
++++ b/libobs-opengl/gl-x11-egl.c
+@@ -31,6 +31,7 @@
+ 
+ #include "gl-egl-common.h"
+ #include "gl-x11-egl.h"
++#include "pulsar-program-present-linux.h"
+ 
+ #include <glad/glad_egl.h>
+ 
+@@ -525,7 +526,7 @@ static void gl_x11_egl_device_present(gs_device_t *device)
+ 		free(xcb_event);
+ 	}
+ 
+-	if (eglSwapInterval(device->plat->edisplay, 0) == EGL_FALSE) {
++	if (eglSwapInterval(device->plat->edisplay, pulsar_opengl_swap_interval()) == EGL_FALSE) {
+ 		blog(LOG_ERROR, "eglSwapInterval failed");
+ 	}
+ 	if (!eglSwapBuffers(device->plat->edisplay, device->cur_swap->wi->surface))
+diff --git a/libobs-opengl/pulsar-program-present-linux.h b/libobs-opengl/pulsar-program-present-linux.h
+new file mode 100644
+index 000000000..7363b21fd
+--- /dev/null
++++ b/libobs-opengl/pulsar-program-present-linux.h
+@@ -0,0 +1,43 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++#pragma once
++#include <stdbool.h>
++#include <stddef.h>
++#include <stdint.h>
++
++/* Linux counterpart of the D3D11 Program present queue diagnostics
++ * (patch 0065, libobs-d3d11/pulsar-program-present.hpp). EGL has no
++ * DXGI-style maximum-frame-latency / waitable-object API, so there is
++ * no queue to bound here: the compositor (Wayland) or the X server
++ * owns presentation pacing. What this provides instead:
++ *
++ *   - an opt-in swap-interval knob, PULSAR_EGL_SWAP_INTERVAL=0|1
++ *     (default 0, the historical hardcoded value; 1 = vsync-paced
++ *     eglSwapBuffers), read once at first present;
++ *   - bounded counters for readiness checks and present calls with
++ *     monotonic timestamps, so a display proof can state how many
++ *     frames were actually presented and at what cadence instead of
++ *     inferring it from draw callbacks alone.
++ *
++ * Runtime-internal diagnostic ABI, not a host application FFI. Call
++ * while holding obs_enter_graphics, before destroying the display.
++ * Counters cover every swapchain of the process (the headless Pulsar
++ * creates none; a Program display is normally the only one).
++ */
++#define PULSAR_OPENGL_PROGRAM_PRESENT_VERSION 1
++
++struct pulsar_opengl_program_present_snapshot {
++	uint32_t version;
++	int32_t swap_interval;
++	uint64_t readiness_checks;
++	uint64_t present_calls;
++	int64_t last_present_begin_ns; /* CLOCK_MONOTONIC */
++	int64_t last_present_end_ns;
++	int64_t present_total_ns; /* sum of eglSwapBuffers call durations */
++	int64_t present_max_ns;
++};
++
++/* Defined in gl-nix.c. Returns false on size mismatch. */
++bool pulsar_opengl_program_present_snapshot(struct pulsar_opengl_program_present_snapshot *output,
++					    size_t output_size);
++/* Swap interval applied by the X11/Wayland present paths. */
++int pulsar_opengl_swap_interval(void);

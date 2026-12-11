@@ -1,0 +1,29 @@
+diff --git a/libobs/obs-video.c b/libobs/obs-video.c
+index 4087b4e22..7a132bba8 100644
+--- a/libobs/obs-video.c
++++ b/libobs/obs-video.c
+@@ -927,7 +927,10 @@ static inline void output_frame(struct obs_core_video_mix *video)
+ 	 * decoded-image, flash/click, cadence and output-lifecycle probes.
+ 	 * Other formats/platforms and texture encoders retain their pipeline. */
+ 	static int current_readback_mode = -1;
++#ifdef _WIN32
+ 	static int hardware_readback_capable = -1;
++#endif /* _WIN32 -- its only use (gs_get_adapter_count gate) is Windows-only;
++	 * unguarded it trips -Werror=unused-variable on Linux (0056 Linux fix-up) */
+ 	if (current_readback_mode < 0) {
+ 		const char *setting = getenv("PULSAR_RAW_CURRENT_READBACK");
+ #ifdef _WIN32
+@@ -939,9 +942,13 @@ static inline void output_frame(struct obs_core_video_mix *video)
+ 	const uint64_t frame_start = os_gettime_ns();
+ 	const bool raw_active = video->raw_was_active;
+ 	const bool gpu_active = video->gpu_was_active;
++#ifdef _WIN32 /* 0053/0055/0056 Linux fix-up: qualified_readback feeds only the
++	 * Windows gs_get_adapter_count gate below; unguarded it trips
++	 * -Werror=unused-variable on Linux */
+ 	const struct video_output_info *readback_info = video_output_get_info(video->video);
+ 	const bool qualified_readback = readback_info->width == 1920 && readback_info->height == 1080 &&
+ 		readback_info->fps_num == 60 && readback_info->fps_den == 1 && readback_info->format == VIDEO_FORMAT_NV12;
++#endif
+ 	bool current_readback = !gpu_active && current_readback_mode == 1;
+ 
+ 	int cur_texture = video->cur_texture;

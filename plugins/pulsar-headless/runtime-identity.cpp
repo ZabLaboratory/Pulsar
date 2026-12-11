@@ -10,7 +10,10 @@
 #include <array>
 #include <chrono>
 #include <cerrno>
+#include <cstddef> // C5: offsetof() for the abstract Unix socket address
+#include <cstdio>  // C5: bind-failure diagnostic in ExclusiveLease::acquire
 #include <cstdlib>
+#include <cstring> // C5: memcpy() for the abstract Unix socket address
 #include <fstream>
 #include <iomanip>
 #include <memory>
@@ -33,6 +36,7 @@
 #include <sys/file.h>
 #include <sys/socket.h>
 #include <sys/types.h>
+#include <sys/un.h> // C5: abstract Unix socket for the legacy-alias authority
 #include <unistd.h>
 #endif
 
@@ -367,6 +371,12 @@ std::string authority_key(const fs::path &path, std::string_view owner,
         return "runtime-instance:" + std::string(owner);
     if (resource_kind == "directshow-legacy-alias")
         return "directshow-legacy-alias";
+    // C5 (Linux): the legacy alias is a fixed, process-singleton name, not
+    // a DirectShow mapping. Its POSIX key is the fixed alias name; the
+    // kernel-backed authority is the flock file plus the abstract Unix
+    // socket bound in ExclusiveLease::acquire below.
+    if (resource_kind == "legacy-alias")
+        return "legacy-alias";
 #ifdef _WIN32
     if (resource_kind == "runtime-directory") {
         HANDLE handle = nullptr;
@@ -574,6 +584,8 @@ void ExclusiveLease::move_from(ExclusiveLease &&other) noexcept
 #else
     fd_ = other.fd_;
     other.fd_ = -1;
+    alias_socket_fd_ = other.alias_socket_fd_; // C5: move the alias socket with the lease
+    other.alias_socket_fd_ = -1;
 #endif
     other.operational_path_.clear();
     other.held_ = false;
@@ -726,6 +738,49 @@ bool ExclusiveLease::acquire(const fs::path &path, std::string_view owner_runtim
     }
     held_ = true;
     holder_runtime_id_ = owner_runtime_id_;
+#ifndef _WIN32
+    if (resource_kind_ == "legacy-alias") {
+        // C5 (Linux): second kernel-backed singleton for the fixed alias
+        // name -- an abstract Unix socket "@pulsar-program-preview". A
+        // second process binding the same name gets EADDRINUSE, so the
+        // alias cannot be shared even if the flock file were replaced.
+        // The socket is held for the lease lifetime and closed on release;
+        // it is never connected to and carries no data.
+        const int alias_fd = ::socket(AF_UNIX, SOCK_STREAM, 0);
+        if (alias_fd >= 0) {
+            sockaddr_un address{};
+            address.sun_family = AF_UNIX;
+            static const char kAliasSocketName[] = "pulsar-program-preview";
+            address.sun_path[0] = '\0';
+            std::memcpy(&address.sun_path[1], kAliasSocketName, sizeof(kAliasSocketName) - 1);
+            const socklen_t length = static_cast<socklen_t>(offsetof(sockaddr_un, sun_path) + 1 +
+                                                            sizeof(kAliasSocketName) - 1);
+            if (::bind(alias_fd, reinterpret_cast<const sockaddr *>(&address), length) != 0) {
+                const int bind_errno = errno;
+                ::close(alias_fd);
+                if (bind_errno == EADDRINUSE) {
+                    const std::string metadata = read_metadata(metadata_path_);
+                    holder_runtime_id_ = metadata_value(metadata, "runtime_instance_id");
+                    reason_ = holder_runtime_id_.empty()
+                                  ? "already_held"
+                                  : "already_held_by_" + holder_runtime_id_;
+                    result_ = LeaseResult::Refused;
+                    release();
+                    return false;
+                }
+                // Any other bind failure is non-fatal: the flock above
+                // remains the authoritative lease.
+                std::fprintf(stderr,
+                             "pulsar-runtime: legacy-alias unix socket bind failed (%d); "
+                             "flock remains authoritative\n",
+                             bind_errno);
+            } else {
+                alias_socket_fd_ = alias_fd;
+                ::listen(alias_fd, 1);
+            }
+        }
+    }
+#endif
     if (!write_posix_file(fd_, lease_metadata(owner_runtime_id_, resource_kind_))) {
         reason_ = "metadata_write_failed";
         release();
@@ -807,6 +862,10 @@ void ExclusiveLease::release()
     flock(fd_, LOCK_UN);
     ::close(fd_);
     fd_ = -1;
+    if (alias_socket_fd_ >= 0) {
+        ::close(alias_socket_fd_);
+        alias_socket_fd_ = -1;
+    }
 #endif
     operational_path_.clear();
     held_ = false;
@@ -880,7 +939,8 @@ bool resolve_identity(RuntimeIdentity &identity, std::string &error)
     // Keep the identity lock in the shared state root, not only inside an
     // explicitly supplied runtime directory. Otherwise two callers could
     // accidentally reuse one runtime_instance_id with different cwd paths
-    // and still derive the same DirectShow mapping names.
+    // and still derive the same authority names (DirectShow mapping names
+    // on Windows, the fixed legacy-alias key on POSIX).
     identity.instance_lease_path =
         identity.state_root / "instances" / identity.instance_id / "instance.lock";
     identity.runtime_dir_lease_path = identity.runtime_dir / ".runtime.lock";
@@ -894,7 +954,14 @@ bool resolve_identity(RuntimeIdentity &identity, std::string &error)
     } else {
         lease_path = identity.state_root / "leases";
     }
+    // C5 (Linux): no DirectShow mapping name survives on POSIX -- the
+    // legacy alias is a flock file plus an abstract Unix socket, so the
+    // file carries a neutral name. Windows keeps the historical name.
+#ifdef _WIN32
     identity.legacy_alias_lease_path = lease_path / "directshow-program-preview.lock";
+#else
+    identity.legacy_alias_lease_path = lease_path / "pulsar-program-preview.lock";
+#endif
     return true;
 }
 

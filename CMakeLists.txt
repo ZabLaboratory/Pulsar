@@ -18,9 +18,19 @@ project(Pulsar
 # upstream build directory exists and links Pulsar-owned plugins against the
 # libobs that upstream produced.
 
-set(PULSAR_UPSTREAM_DIR "${CMAKE_CURRENT_SOURCE_DIR}/upstream")
+set(PULSAR_UPSTREAM_DIR "${CMAKE_CURRENT_SOURCE_DIR}/upstream" CACHE PATH
+    "Upstream OBS fork source directory")
 get_filename_component(PULSAR_UPSTREAM_DIR "${PULSAR_UPSTREAM_DIR}" ABSOLUTE)
-set(PULSAR_UPSTREAM_BUILD_DIR "${PULSAR_UPSTREAM_DIR}/build_x64" CACHE PATH
+# A2 (Linux): the upstream build directory is platform-named --
+# build_x64 on Windows, build_ubuntu for the fork's ubuntu preset.
+# Override with -DPULSAR_UPSTREAM_BUILD_DIR=... when the fork lives
+# outside the in-repo upstream/ submodule (Linux: scripts/build-linux-fork.sh).
+if(WIN32)
+    set(PULSAR_UPSTREAM_BUILD_DEFAULT "${PULSAR_UPSTREAM_DIR}/build_x64")
+else()
+    set(PULSAR_UPSTREAM_BUILD_DEFAULT "${PULSAR_UPSTREAM_DIR}/build_ubuntu")
+endif()
+set(PULSAR_UPSTREAM_BUILD_DIR "${PULSAR_UPSTREAM_BUILD_DEFAULT}" CACHE PATH
     "External upstream OBS CMake build directory")
 get_filename_component(PULSAR_UPSTREAM_BUILD_DIR "${PULSAR_UPSTREAM_BUILD_DIR}" ABSOLUTE
     BASE_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
@@ -48,6 +58,10 @@ option(PULSAR_BUILD_MULTISTREAM   "Build the pulsar-multi-stream plugin"        
 option(PULSAR_BUILD_SCENE_SOURCE  "Build the pulsar-scene-source plugin"            ON)
 option(PULSAR_BUILD_BROWSER       "Build the pulsar-browser plugin (forked CEF)"    ON)
 option(PULSAR_BUILD_CAMERA_EFFECTS "Build native GPU camera effects"               ON)
+option(PULSAR_BUILD_CAPTURE_EFFECTS "Build the pulsar-capture-effects plugin"      ON)
+# Chantiers 6-7 (B5/B4): Linux-only nv-filters replacements + return
+# outputs.  Its CMakeLists returns immediately on Windows.
+option(PULSAR_BUILD_LINUX_COMPAT    "Build the pulsar-linux-compat plugin (Linux)" ON)
 
 # Header-only, no build of its own, and needed by pulsar-multi-stream and
 # by tests/nv-probe -- so it is added before both. (upstream's nv-filters
@@ -84,10 +98,18 @@ if(PULSAR_BUILD_SCENE_SOURCE)
 endif()
 
 # Authored capture paint is scene-owned and separate from physical camera effects.
-add_subdirectory(plugins/pulsar-capture-effects)
+# A2 (Linux, iteration 3): its CMakeLists is platform-guarded like the other
+# portable plugins; on by default so Windows is unchanged.
+if(PULSAR_BUILD_CAPTURE_EFFECTS)
+    add_subdirectory(plugins/pulsar-capture-effects)
+endif()
 
 if(PULSAR_BUILD_CAMERA_EFFECTS)
     add_subdirectory(plugins/pulsar-camera-effects)
+endif()
+
+if(PULSAR_BUILD_LINUX_COMPAT)
+    add_subdirectory(plugins/pulsar-linux-compat)
 endif()
 
 if(PULSAR_BUILD_BROWSER)
@@ -95,7 +117,8 @@ if(PULSAR_BUILD_BROWSER)
 endif()
 
 # ----------------------------------------------------------------------------
-# CTest harness around the offline probes.
+# CTest harness: native pure-logic tests (all platforms, A4/H1) plus the
+# offline probe suite (run-probes.ps1 on Windows, run-probes.sh on Linux).
 #
 # The probes (scripts/probe-*.py) live OUTSIDE the build tree because they
 # are integration tests, not unit tests -- they need a running pulsar.exe
@@ -110,6 +133,18 @@ endif()
 # ----------------------------------------------------------------------------
 enable_testing()
 
+# A4/H1 (Linux, iteration 3): the pure-logic native tests need neither
+# OBS, a GPU, nor a running Pulsar process, so they are wired on every
+# platform. The intrinsically-Windows tests stay in the WIN32 block
+# below (nv-probe, runtime-isolation-probe, rtwq-lifecycle,
+# directshow-namespace-probe, lease-watcher, dir-hardening-probe --
+# whose test body is Windows-only and would pass vacuously on Linux --
+# pulsar-headless-shutdown, probe-nvenc-*, native-rtmp-receiver;
+# program-display-144 and d3d11-return-transport were never wired here).
+# return-queue-safety (B3, iteration 7): the shared-memory-queue now
+# has a POSIX backend (patches-linux/0069), so queue-runtime-test.c
+# runs on Linux too (pthread producer, same checks); its CMakeLists
+# only skips when the patched fork checkout is absent.
 if(WIN32)
     add_test(
         NAME    pulsar-offline-probes
@@ -135,17 +170,6 @@ if(WIN32)
     # tests a loader property with its own fixture DLLs, which is what
     # lets criterion 3 (first level) gate the merge.
     add_subdirectory(tests/nv-probe)
-
-    # #177 -- fail-closed regression for obs-websocket's IsDebugEnabled().
-    # No pulsar.exe, no libobs/Qt: a boolean-predicate mirror is enough to
-    # gate the merge (see tests/ws-debug-probe/ws-debug-probe-test.cpp).
-    add_subdirectory(tests/ws-debug-probe)
-
-    # #183 -- ADR-005 §3.1-§3.2 log handler: formatting + two-layer
-    # redaction + rotation/ACL, built from the real
-    # plugins/pulsar-headless/log-handler.cpp translation unit (see
-    # tests/log-handler-probe/log-handler-probe-test.cpp).
-    add_subdirectory(tests/log-handler-probe)
 
     # #201 -- ADR-005 §5 R10 (Amendment 1) directory/temp-file hardening:
     # atomic protected-DACL creation, reparse-point refusal, owner
@@ -173,26 +197,6 @@ if(WIN32)
     # pipeMode. Exercise both return lanes with the native Win32 API.
     add_subdirectory(tests/lease-watcher)
 
-    # #182 -- regression gate for the pulsar:OutputFailed reason_class
-    # classifier (ADR-005 §3.4). No pulsar.exe, no libobs/Qt: a pure
-    # function of (is_local_output, code, last_error).
-    add_subdirectory(tests/output-classify-probe)
-
-    # #186 -- regression gate for the pulsar:OutputAttemptSettled
-    # outcome/reason_class-absence contract (ADR-005 §3.5). No pulsar.exe,
-    # no libobs/Qt: the went-active state machine itself is exercised by
-    # scripts/probe-multi-stream.py instead (see the probe's own header).
-    add_subdirectory(tests/output-attempt-settled-probe)
-
-    # #249 -- the rollback trigger is parsed by the same header-only helper
-    # used by the frontend, so whitespace/sign/zero/overflow values cannot
-    # silently arm or disarm a drill. This native truth table needs no OBS,
-    # GPU, or running Pulsar process.
-    add_subdirectory(tests/dual-lane-config)
-    add_subdirectory(tests/pulsar-transition-controller)
-    add_subdirectory(tests/pulsar-media-transition)
-    add_subdirectory(tests/equal-view-swap)
-    add_subdirectory(tests/return-queue-safety)
     add_subdirectory(tests/probe-nvenc-ready-drain)
     add_subdirectory(tests/probe-nvenc-async-output)
     add_subdirectory(tests/native-rtmp-receiver)
@@ -220,6 +224,82 @@ if(WIN32)
         set_tests_properties(pulsar-headless-graceful-shutdown PROPERTIES
             TIMEOUT 120
             LABELS "integration;runtime"
+        )
+    endif()
+endif()
+
+# --- Pure-logic native tests (Windows and Linux, A4/H1) -------------------
+# #177 -- fail-closed regression for obs-websocket's IsDebugEnabled().
+# No pulsar binary, no libobs/Qt: a boolean-predicate mirror is enough to
+# gate the merge (see tests/ws-debug-probe/ws-debug-probe-test.cpp).
+add_subdirectory(tests/ws-debug-probe)
+
+# #183 -- ADR-005 §3.1-§3.2 log handler: formatting + two-layer
+# redaction + rotation, built from the real
+# plugins/pulsar-headless/log-handler.cpp translation unit. The ACL
+# case inside is Windows-guarded; the rest runs everywhere.
+add_subdirectory(tests/log-handler-probe)
+
+# #182 -- regression gate for the pulsar:OutputFailed reason_class
+# classifier (ADR-005 §3.4). Pure function of (is_local_output, code,
+# last_error); no libobs/Qt.
+add_subdirectory(tests/output-classify-probe)
+
+# #186 -- regression gate for the pulsar:OutputAttemptSettled
+# outcome/reason_class-absence contract (ADR-005 §3.5).
+add_subdirectory(tests/output-attempt-settled-probe)
+
+# #249 -- the rollback trigger is parsed by the same header-only helper
+# used by the frontend, so whitespace/sign/zero/overflow values cannot
+# silently arm or disarm a drill. Native truth tables, no OBS/GPU/process.
+add_subdirectory(tests/dual-lane-config)
+add_subdirectory(tests/pulsar-transition-controller)
+# Links the frontend stub's pure parser object; registers only when the
+# stub target exists (its own CMakeLists guards on that).
+add_subdirectory(tests/pulsar-media-transition)
+# Extracts obs_view_apply_pending_atomic_swap from the patched fork
+# source (PULSAR_UPSTREAM_DIR) and exercises it standalone. Skipped --
+# loudly, not silently -- when the fork checkout is absent, so a
+# pure-logic-only configure still works.
+if(EXISTS "${PULSAR_UPSTREAM_DIR}/libobs/obs-view.c")
+    add_subdirectory(tests/equal-view-swap)
+else()
+    message(WARNING
+        "equal-view-swap test skipped: ${PULSAR_UPSTREAM_DIR}/libobs/obs-view.c "
+        "not found (patched fork checkout absent)")
+endif()
+# B3 (iteration 7): POSIX shared-memory-queue runtime test.
+add_subdirectory(tests/return-queue-safety)
+# Iteration 4 (Linux socle D2/ROI + D5/IDR): ROI + request_keyframe
+# calls against the real fork libobs/obs-x264. Its CMakeLists returns
+# early on Windows and when the fork build is absent.
+add_subdirectory(tests/encoder-roi-probe)
+# Iteration 5 (Linux socle F1 presentation): windowed EGL present
+# probe (obs_display under Xvfb/llvmpipe + patch 0068 counters).
+# Its CMakeLists returns early on Windows and when the fork build
+# is absent.
+add_subdirectory(tests/program-present-linux-probe)
+# Chantiers 6-7: afftdn/gblur/chromakey signal proofs, YUY2 packing,
+# B3 return transport inter-process, module registration (obs-filters
+# RNNoise + linux-v4l2 virtualcam_output + pulsar-linux-compat).
+add_subdirectory(tests/linux-compat-probe)
+
+if(NOT WIN32)
+    # H2 (Linux): shell equivalent of run-probes.ps1 for the portable
+    # probes -- spawns the Linux `pulsar` binary under Xvfb, runs the
+    # loopback + plugin-registration probes against it, SIGTERMs it.
+    if(TARGET pulsar-headless)
+        add_test(
+            NAME    pulsar-offline-probes-linux
+            # Via bash explicitly: push_files does not preserve the
+            # executable bit, so a fresh checkout may have it at 644.
+            COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/scripts/run-probes.sh"
+                    --exe "$<TARGET_FILE:pulsar-headless>"
+            WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+        )
+        set_tests_properties(pulsar-offline-probes-linux PROPERTIES
+            TIMEOUT 240
+            LABELS "integration"
         )
     endif()
 endif()

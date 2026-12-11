@@ -7,6 +7,13 @@
 #if defined(_WIN32)
 #include <aclapi.h>
 #pragma comment(lib, "advapi32.lib")
+#else
+// C6: POSIX hardening primitives (stat/lstat, O_NOFOLLOW, 0700/0600).
+#include <cerrno>
+#include <dirent.h>
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
 #endif
 
 namespace pulsar_dir {
@@ -367,6 +374,151 @@ void sweep_orphaned_temp_files(const std::string &dir, const std::string &contex
         }
     } while (FindNextFileA(find_handle, &fd));
     FindClose(find_handle);
+}
+
+#else // !_WIN32
+
+// C6 (Linux): POSIX equivalents of the four gestures above.
+// stat/lstat + O_NOFOLLOW replace DACL/reparse-point checks; 0700/0600
+// replace the current-user-only DACL. Fail closed throughout.
+
+namespace {
+
+// lstat, not stat: a symlink in place of the path must be refused, never
+// followed. Returns false (and logs) unless `path` exists, is not a
+// symlink, and is owned by our effective uid.
+bool path_is_owned_regular_or_dir(const std::string &path, bool want_dir, const std::string &context)
+{
+    struct stat link_info = {};
+    if (::lstat(path.c_str(), &link_info) != 0) {
+        std::fprintf(stderr, "pulsar-dir-hardening: lstat(%s) failed (%d); %s\n", path.c_str(), errno,
+                     context.c_str());
+        return false;
+    }
+    if (S_ISLNK(link_info.st_mode)) {
+        std::fprintf(stderr, "pulsar-dir-hardening: %s is a symlink; refusing; %s\n", path.c_str(),
+                     context.c_str());
+        return false;
+    }
+    if (want_dir && !S_ISDIR(link_info.st_mode)) {
+        std::fprintf(stderr, "pulsar-dir-hardening: %s is not a directory; refusing; %s\n", path.c_str(),
+                     context.c_str());
+        return false;
+    }
+    if (!want_dir && !S_ISREG(link_info.st_mode)) {
+        std::fprintf(stderr, "pulsar-dir-hardening: %s is not a regular file; refusing; %s\n", path.c_str(),
+                     context.c_str());
+        return false;
+    }
+    if (link_info.st_uid != ::geteuid()) {
+        std::fprintf(stderr, "pulsar-dir-hardening: %s is owned by uid %d, not %d; refusing; %s\n",
+                     path.c_str(), static_cast<int>(link_info.st_uid), static_cast<int>(::geteuid()),
+                     context.c_str());
+        return false;
+    }
+    return true;
+}
+
+} // namespace
+
+bool verify_owned_by_current_token(const std::string &path, const std::string &context)
+{
+    return path_is_owned_regular_or_dir(path, false, context);
+}
+
+bool create_directory_hardened(const std::string &dir, const std::string &context)
+{
+    struct stat info = {};
+    if (::lstat(dir.c_str(), &info) == 0) {
+        // Pre-existing: refuse symlinks / non-directories / foreign owners,
+        // then self-heal a too-permissive mode we own (chmod 0700).
+        if (!path_is_owned_regular_or_dir(dir, true, context))
+            return false;
+        if ((info.st_mode & 0777) != 0700) {
+            if (::chmod(dir.c_str(), 0700) != 0) {
+                std::fprintf(stderr, "pulsar-dir-hardening: chmod 0700(%s) failed (%d); %s\n", dir.c_str(),
+                             errno, context.c_str());
+                return false;
+            }
+        }
+        return true;
+    }
+    if (errno != ENOENT) {
+        std::fprintf(stderr, "pulsar-dir-hardening: lstat(%s) failed (%d); %s\n", dir.c_str(), errno,
+                     context.c_str());
+        return false;
+    }
+    // Fresh: mkdir 0700 (umask can only narrow it). Re-lstat afterwards so
+    // a swap between mkdir and the check cannot smuggle in a symlink.
+    if (::mkdir(dir.c_str(), 0700) != 0) {
+        std::fprintf(stderr, "pulsar-dir-hardening: mkdir(%s) failed (%d); %s\n", dir.c_str(), errno,
+                     context.c_str());
+        return false;
+    }
+    if (!path_is_owned_regular_or_dir(dir, true, context))
+        return false;
+    // mkdir honours the umask, so force the exact mode.
+    if (::chmod(dir.c_str(), 0700) != 0) {
+        std::fprintf(stderr, "pulsar-dir-hardening: chmod 0700(%s) failed (%d); %s\n", dir.c_str(), errno,
+                     context.c_str());
+        return false;
+    }
+    return true;
+}
+
+bool create_protected_temp_file(const std::string &dir, const std::string &context, std::string &out_path,
+                                 int &out_fd)
+{
+    std::random_device rd;
+    std::mt19937_64 rng(((uint64_t)rd() << 32) ^ rd());
+    static const char alphabet[] = "abcdefghijklmnopqrstuvwxyz0123456789";
+    std::uniform_int_distribution<std::size_t> pick(0, sizeof(alphabet) - 2);
+
+    // O_CREAT|O_EXCL fails closed on any collision (including a squatted
+    // name); O_NOFOLLOW refuses a symlink planted at the fresh name.
+    for (int attempt = 0; attempt < 8; ++attempt) {
+        std::string suffix;
+        for (int i = 0; i < 12; ++i)
+            suffix.push_back(alphabet[pick(rng)]);
+        std::string candidate = dir + "/config." + suffix + ".tmp";
+
+        const int fd = ::open(candidate.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0600);
+        if (fd < 0) {
+            if (errno == EEXIST)
+                continue; // collision/squat on this name -- try another
+            std::fprintf(stderr, "pulsar-dir-hardening: open(%s) failed (%d); %s\n", candidate.c_str(), errno,
+                         context.c_str());
+            return false;
+        }
+        out_path = candidate;
+        out_fd = fd;
+        return true;
+    }
+    std::fprintf(stderr,
+                 "pulsar-dir-hardening: could not allocate a fresh temp file under %s after 8 attempts; "
+                 "refusing (fail closed); %s\n",
+                 dir.c_str(), context.c_str());
+    return false;
+}
+
+void sweep_orphaned_temp_files(const std::string &dir, const std::string &context)
+{
+    DIR *handle = ::opendir(dir.c_str());
+    if (!handle)
+        return; // nothing to sweep, or dir not readable -- non-fatal
+    struct dirent *entry = nullptr;
+    while ((entry = ::readdir(handle)) != nullptr) {
+        const std::string name(entry->d_name);
+        if (name.rfind("config.", 0) != 0 || name.size() < 12 ||
+            name.compare(name.size() - 4, 4, ".tmp") != 0)
+            continue;
+        const std::string victim = dir + "/" + name;
+        if (::unlink(victim.c_str()) != 0) {
+            std::fprintf(stderr, "pulsar-dir-hardening: could not sweep orphaned temp file %s (%d); %s\n",
+                         victim.c_str(), errno, context.c_str());
+        }
+    }
+    ::closedir(handle);
 }
 
 #endif // _WIN32

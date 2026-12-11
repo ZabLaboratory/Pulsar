@@ -23,6 +23,7 @@
 #include <nlohmann/json.hpp>
 #include <obs.hpp>
 #include <util/threading.h>
+#include <util/platform.h> /* os_gettime_ns (SendTextureQueueState, all platforms) */
 #include <algorithm>
 #ifdef ENABLE_BROWSER_QT_LOOP
 #include <QApplication>

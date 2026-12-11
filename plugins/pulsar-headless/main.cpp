@@ -58,6 +58,14 @@
 #include <mmdeviceapi.h>
 #include <functiondiscoverykeys_devpkey.h>
 #pragma comment(lib, "ole32.lib")
+#else
+// C4 (Linux): SIGTERM/SIGINT graceful shutdown. No SetConsoleCtrlHandler,
+// no inherited Windows shutdown event -- a POSIX signal handler flips the
+// same g_running flag the idle loop polls, so the normal teardown path
+// (websocket quiesce, frontend shutdown, obs_shutdown, lease release)
+// runs exactly as on the Windows console-control path.
+#include <csignal>
+#include <unistd.h> // C6: ::write/::fsync/::close/::unlink/::rename in seed_websocket_config
 #endif
 
 namespace {
@@ -199,11 +207,21 @@ bool RuntimeState::initialize()
                           alias_policy == "dedicated";
     const bool required = alias_policy == "required" || alias_policy == "strict";
 
+    // C5 (Linux): the legacy-alias lease kind is platform-named. Windows
+    // keeps "directshow-legacy-alias" (named Local\ mutex authority);
+    // Linux uses "legacy-alias" (flock file + abstract Unix socket, see
+    // runtime-identity.cpp). The published PULSAR_DIRECTSHOW_LEGACY_ALIAS
+    // env var keeps its name on both platforms: probes and docs read it.
+#ifdef _WIN32
+    const char *alias_kind = "directshow-legacy-alias";
+#else
+    const char *alias_kind = "legacy-alias";
+#endif
     if (disabled) {
         alias_state = "disabled";
     } else if (legacy_alias_lease.acquire(identity.legacy_alias_lease_path,
                                           identity.instance_id,
-                                          "directshow-legacy-alias")) {
+                                          alias_kind)) {
         legacy_alias = true;
         alias_state = "acquired";
     } else {
@@ -730,6 +748,32 @@ void wire_stdio_for_windows_subsystem()
 }
 #endif
 
+#ifndef _WIN32
+// C4 (Linux): SIGTERM/SIGINT handler. Async-signal-safe by construction:
+// it only stores to the atomic flag; all teardown runs on the main thread
+// in the idle loop below, which polls g_running every 100 ms.
+// NOTE on shutdown_event_requested(): NOT dead code -- on Windows it is
+// called from the idle loop (guarded #ifdef _WIN32) and polls the inherited
+// PULSAR_SHUTDOWN_CONTROL event. It simply has no Linux counterpart: the
+// signal handler above replaces both the event and SetConsoleCtrlHandler.
+void posix_signal_handler(int /*signal*/)
+{
+    g_running.store(false, std::memory_order_release);
+}
+
+void install_posix_signal_handlers()
+{
+    struct sigaction action = {};
+    action.sa_handler = posix_signal_handler;
+    sigemptyset(&action.sa_mask);
+    action.sa_flags = 0; // no SA_RESTART: a blocked syscall must not
+                         // outlive the shutdown request
+    sigaction(SIGTERM, &action, nullptr);
+    sigaction(SIGINT, &action, nullptr);
+    std::fprintf(stderr, "PULSAR_SHUTDOWN_CONTROL mechanism=posix_signals signals=SIGTERM,SIGINT\n");
+}
+#endif
+
 // Phase 12a: video pipeline parameters are env-overridable at boot.
 //   PULSAR_FPS         -- frames-per-second (default 60). Must be an integer
 //                         libobs accepts as fps_num/1.
@@ -742,7 +786,22 @@ void wire_stdio_for_windows_subsystem()
 bool reset_video()
 {
     obs_video_info ovi = {};
-    ovi.graphics_module = "libobs-d3d11.dll";
+    // C1 (Linux): the graphics module is platform-selected. Windows keeps
+    // libobs-d3d11.dll; Linux uses libobs-opengl.so. PULSAR_GRAPHICS_MODULE
+    // overrides both (explicit operator choice, e.g. for a software-GL test).
+    const char *graphics_module_override = std::getenv("PULSAR_GRAPHICS_MODULE");
+    if (graphics_module_override && *graphics_module_override) {
+        ovi.graphics_module = graphics_module_override;
+    }
+#ifdef _WIN32
+    else {
+        ovi.graphics_module = "libobs-d3d11.dll";
+    }
+#else
+    else {
+        ovi.graphics_module = "libobs-opengl.so";
+    }
+#endif
 
     int fps = 60;
     if (const char *e = std::getenv("PULSAR_FPS"); e && *e) {
@@ -1053,6 +1112,19 @@ bool websocket_pre_shutdown_ready(std::string &reason)
 // process-wide libobs audio bus.  The browser plugin owns the barrier and
 // exposes it as a private global proc so the host does not link against a DLL
 // implementation detail.
+// The browser pre-shutdown fence only exists when the browser plugin is
+// loaded -- it registers pulsar_browser_pre_shutdown in
+// obs-browser-plugin.cpp. With no browser module there is no CEF callback
+// to fence, so the check is vacuous and must be skipped; calling it would
+// fail closed on a missing proc. (Etape 2 Linux: the v1 headless build has
+// no pulsar-browser -- F2 -- so every graceful shutdown hit this. The
+// rule is platform-neutral: it also covers a Windows boot whose browser
+// plugin failed to load.)
+bool browser_pre_shutdown_required()
+{
+    return obs_get_module("pulsar-browser") != nullptr;
+}
+
 bool browser_pre_shutdown_ready(std::string &reason)
 {
     proc_handler_t *global_ph = obs_get_proc_handler();
@@ -1239,22 +1311,57 @@ bool seed_websocket_config()
     }
     return true;
 #else
-    namespace fs = std::filesystem;
-    std::error_code ec;
-    fs::create_directories(dir, ec);
-    if (ec) {
+    // C6 (Linux): same four gestures as the Windows branch, POSIX form
+    // (dir-hardening.h/.cpp): 0700 directory owned by our uid with no
+    // symlink in the way, 0600 O_EXCL temp file written through the still-
+    // open fd, atomic rename publish, post-rename owner re-verification.
+    // Fail closed on any step, exactly like the Windows branch.
+    if (!pulsar_dir::create_directory_hardened(dir, dir)) {
         std::fprintf(stderr,
-                     "pulsar-headless: could not create %s dir: %s\n",
-                     dir, ec.message().c_str());
+                     "pulsar-headless: could not create/verify a protected, "
+                     "owned %s; refusing to boot (fail closed, #201 N1)\\n",
+                     dir);
         return false;
     }
-    std::ofstream out(path, std::ios::binary | std::ios::trunc);
-    if (!out) {
-        std::fprintf(stderr, "pulsar-headless: could not write %s\n", path);
+
+    pulsar_dir::sweep_orphaned_temp_files(dir, dir);
+
+    std::string tmp_path;
+    int fd = -1;
+    if (!pulsar_dir::create_protected_temp_file(dir, path, tmp_path, fd))
+        return false; // create_protected_temp_file already logged why
+
+    const ssize_t written = ::write(fd, body.data(), body.size());
+    const bool flushed = written == static_cast<ssize_t>(body.size()) &&
+                         ::fsync(fd) == 0;
+    ::close(fd);
+    if (!flushed) {
+        std::fprintf(stderr,
+                     "pulsar-headless: could not write %s (partial write); "
+                     "refusing to publish it (fail closed, #181 V7)\\n",
+                     tmp_path.c_str());
+        ::unlink(tmp_path.c_str());
         return false;
     }
-    out << body;
-    return static_cast<bool>(out);
+
+    if (::rename(tmp_path.c_str(), path) != 0) {
+        std::fprintf(stderr,
+                     "pulsar-headless: rename(%s -> %s) failed (%d); "
+                     "refusing to publish the session password (fail closed)\\n",
+                     tmp_path.c_str(), path, errno);
+        ::unlink(tmp_path.c_str());
+        return false;
+    }
+
+    if (!pulsar_dir::verify_owned_by_current_token(path, path)) {
+        std::fprintf(stderr,
+                     "pulsar-headless: %s is not owned by the current uid "
+                     "after rename; refusing to trust it (fail closed, #201 N1 "
+                     "4th gesture)\\n",
+                     path);
+        return false;
+    }
+    return true;
 #endif
 }
 
@@ -1272,9 +1379,9 @@ int main(int argc, char **argv)
     }
 
     // #243: resolve and lock the complete process namespace before Qt/libobs
-    // can create any config, log, recording, socket or DirectShow resource.
+    // can create any config, log, recording, socket or legacy-alias resource.
     // This also publishes the validated runtime identity to the upstream
-    // win-dshow patch through the process environment.
+    // win-dshow patch through the process environment (Windows only).
     auto runtime_state = std::make_unique<RuntimeState>();
     if (!runtime_state->initialize())
         return 1;
@@ -1395,11 +1502,38 @@ int main(int argc, char **argv)
 
     load_modules();
 
+    // Critical streaming modules must have loaded. Without obs-outputs
+    // (rtmp_output) or obs-ffmpeg (media source + AAC encoder) the
+    // process would publish PULSAR_READY and answer websocket requests
+    // while being unable to stream at all -- measured on a clean noble
+    // machine missing runtime packages (2026-12-11 RTMP test: silent
+    // degraded boot, "Output ID 'rtmp_output' not found" only in the
+    // log). Fail closed before READY, same contract as the websocket
+    // check below. Module names are file basenames on both platforms.
+    std::string critical_module_error;
+    for (const char *critical : {"obs-outputs", "obs-ffmpeg", "obs-x264", "rtmp-services"}) {
+        if (!obs_get_module(critical)) {
+            critical_module_error = critical;
+            break;
+        }
+    }
+
     std::string websocket_error;
-    if (!websocket_server_ready(websocket_error)) {
-        std::fprintf(stderr,
-                     "PULSAR_RUNTIME_ERROR code=websocket_not_ready id=%s reason=%s\n",
-                     runtime_state->identity.instance_id.c_str(), websocket_error.c_str());
+    if (!critical_module_error.empty() || !websocket_server_ready(websocket_error)) {
+        if (!critical_module_error.empty()) {
+            std::fprintf(stderr,
+                         "PULSAR_RUNTIME_ERROR code=critical_module_missing id=%s module=%s\n",
+                         runtime_state->identity.instance_id.c_str(),
+                         critical_module_error.c_str());
+            blog(LOG_ERROR,
+                 "[pulsar-headless] critical module '%s' did not load; refusing to "
+                 "report ready (check runtime dependencies, see docs/linux-port/INSTALL.md)",
+                 critical_module_error.c_str());
+        } else {
+            std::fprintf(stderr,
+                         "PULSAR_RUNTIME_ERROR code=websocket_not_ready id=%s reason=%s\n",
+                         runtime_state->identity.instance_id.c_str(), websocket_error.c_str());
+        }
         std::string websocket_shutdown_error;
         if (!websocket_pre_shutdown_ready(websocket_shutdown_error)) {
             std::fprintf(stderr,
@@ -1411,7 +1545,7 @@ int main(int argc, char **argv)
         // fence CEF before handing that table back, then pair its teardown
         // with obs_shutdown on this fail-closed path too.
         std::string browser_shutdown_error;
-        if (!browser_pre_shutdown_ready(browser_shutdown_error)) {
+        if (browser_pre_shutdown_required() && !browser_pre_shutdown_ready(browser_shutdown_error)) {
             std::fprintf(stderr,
                          "PULSAR_RUNTIME_ERROR code=browser_pre_shutdown_failed reason=%s\n",
                          browser_shutdown_error.c_str());
@@ -1443,6 +1577,8 @@ int main(int argc, char **argv)
 
 #ifdef _WIN32
     SetConsoleCtrlHandler(console_ctrl_handler, TRUE);
+#else
+    install_posix_signal_handlers();
 #endif
 
     // ADR-005 §3.3: the session correlation line, on its own, BEFORE the
@@ -1502,7 +1638,7 @@ int main(int argc, char **argv)
     }
 
     std::string browser_shutdown_error;
-    if (!browser_pre_shutdown_ready(browser_shutdown_error)) {
+    if (browser_pre_shutdown_required() && !browser_pre_shutdown_ready(browser_shutdown_error)) {
         std::fprintf(stderr,
                      "PULSAR_RUNTIME_ERROR code=browser_pre_shutdown_failed reason=%s\n",
                      browser_shutdown_error.c_str());

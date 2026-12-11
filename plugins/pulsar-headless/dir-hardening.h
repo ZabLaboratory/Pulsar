@@ -65,6 +65,24 @@ bool create_protected_temp_file(const std::string &dir, const std::string &conte
 // lingers past the next successful one.
 void sweep_orphaned_temp_files(const std::string &dir, const std::string &context);
 
+#else // !_WIN32
+
+// C6 (Linux): the same four gestures, POSIX form. Same contracts as the
+// Windows declarations above, with POSIX primitives instead of DACLs:
+//   N1 create_directory_hardened -- mkdir 0700 (or verify an existing
+//      directory: lstat refuses symlinks, stat requires owner == geteuid()
+//      and mode 0700, self-healing a too-permissive mode we own).
+//      verify_owned_by_current_token -- lstat refuses symlinks, stat
+//      requires st_uid == geteuid().
+//   N2 create_protected_temp_file -- open(O_WRONLY|O_CREAT|O_EXCL|
+//      O_NOFOLLOW, 0600), still-open fd returned via `out_fd`.
+//   N3 sweep_orphaned_temp_files -- unlink every `<dir>/config.*.tmp`.
+bool create_directory_hardened(const std::string &dir, const std::string &context);
+bool verify_owned_by_current_token(const std::string &path, const std::string &context);
+bool create_protected_temp_file(const std::string &dir, const std::string &context, std::string &out_path,
+                                 int &out_fd);
+void sweep_orphaned_temp_files(const std::string &dir, const std::string &context);
+
 #endif // _WIN32
 
 } // namespace pulsar_dir

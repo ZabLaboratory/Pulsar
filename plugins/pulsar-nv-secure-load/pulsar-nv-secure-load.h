@@ -62,8 +62,74 @@
 #pragma once
 
 #ifndef _WIN32
-#error "pulsar-nv-secure-load.h is Windows-only"
-#endif
+/* C9 (Linux, iteration 3): the NVIDIA Maxine SDK and nv-filters do not
+ * exist on Linux (B5), so there is no DLL to confine and nothing to
+ * load. The probe contract is kept verbatim -- same structs, same
+ * min_version values -- and answers "not usable" for every SDK, which
+ * is the truthful absence the capability manifest publishes
+ * (directory_designated/dlls_present/models_present/usable all false,
+ * version omitted). pulsar_nv_module_should_load() is false, so a
+ * Linux nv-filters (if one ever appears) would refuse to load rather
+ * than load an SDK through an unconfined path. The Windows
+ * implementation below is byte-identical to before. */
+#include <stdbool.h>
+#include <string.h>
+
+#define PULSAR_NV_MIN_VFX_VERSION (0u << 24 | 7u << 16 | 6u << 8 | 0u)
+#define PULSAR_NV_MIN_AFX_VERSION (1u << 24 | 6u << 16 | 1u << 8 | 2u)
+
+struct pulsar_nv_sdk_probe {
+	bool dir_valid;
+	char dir[260]; /* MAX_PATH on Windows; always "" on Linux */
+	bool dlls_present;
+	bool version_readable;
+	unsigned int version;
+	unsigned int min_version;
+	bool version_ok;
+	bool models_present;
+	bool usable;
+};
+
+struct pulsar_nv_probe_result {
+	struct pulsar_nv_sdk_probe afx;
+	struct pulsar_nv_sdk_probe vfx;
+	struct pulsar_nv_sdk_probe ar;
+};
+
+static inline void pulsar_nv_probe_afx(struct pulsar_nv_sdk_probe *p)
+{
+	memset(p, 0, sizeof(*p));
+	p->min_version = PULSAR_NV_MIN_AFX_VERSION;
+}
+
+static inline void pulsar_nv_probe_vfx(struct pulsar_nv_sdk_probe *p)
+{
+	memset(p, 0, sizeof(*p));
+	p->min_version = PULSAR_NV_MIN_VFX_VERSION;
+}
+
+static inline void pulsar_nv_probe_ar(struct pulsar_nv_sdk_probe *p)
+{
+	memset(p, 0, sizeof(*p));
+	p->min_version = 0x00080700u;
+}
+
+static inline void pulsar_nv_probe(struct pulsar_nv_probe_result *out)
+{
+	if (!out)
+		return;
+	pulsar_nv_probe_afx(&out->afx);
+	pulsar_nv_probe_vfx(&out->vfx);
+	pulsar_nv_probe_ar(&out->ar);
+}
+
+static inline bool pulsar_nv_module_should_load(const struct pulsar_nv_probe_result *p)
+{
+	(void)p;
+	return false;
+}
+
+#else /* _WIN32 */
 
 #include <windows.h>
 #include <winver.h>
@@ -620,3 +686,5 @@ static bool pulsar_nv_module_should_load(const struct pulsar_nv_probe_result *p)
 {
 	return p && (p->afx.usable || p->vfx.usable);
 }
+
+#endif /* _WIN32 */

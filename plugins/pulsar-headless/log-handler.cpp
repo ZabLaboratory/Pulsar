@@ -12,6 +12,11 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <aclapi.h>
+#else
+// C6: POSIX hardening for the log directory (stat/lstat, 0700).
+#include <cerrno>
+#include <sys/stat.h>
+#include <unistd.h>
 #endif
 
 namespace pulsar_log {
@@ -416,16 +421,46 @@ bool directory_is_more_permissive_than_current_user(const std::string &dir)
     return permissive;
 }
 #else  // !_WIN32
+// C6 (Linux): POSIX equivalent of the Windows ACL gestures above. The
+// directory must be a real directory (no symlink), owned by our effective
+// uid, with mode 0700 -- created that way, or self-healed when we own it.
 bool create_directory_with_current_user_acl(const std::string &dir)
 {
+    struct stat link_info = {};
+    if (::lstat(dir.c_str(), &link_info) == 0) {
+        if (S_ISLNK(link_info.st_mode) || !S_ISDIR(link_info.st_mode) ||
+            link_info.st_uid != ::geteuid())
+            return false;
+        if ((link_info.st_mode & 0777) != 0700)
+            return ::chmod(dir.c_str(), 0700) == 0;
+        return true;
+    }
+    if (errno != ENOENT)
+        return false;
     std::error_code ec;
     fs::create_directories(dir, ec);
-    return !ec;
+    if (ec)
+        return false;
+    if (::chmod(dir.c_str(), 0700) != 0)
+        return false;
+    if (::lstat(dir.c_str(), &link_info) != 0)
+        return false;
+    return !S_ISLNK(link_info.st_mode) && S_ISDIR(link_info.st_mode) &&
+           link_info.st_uid == ::geteuid();
 }
 
-bool directory_is_more_permissive_than_current_user(const std::string &)
+bool directory_is_more_permissive_than_current_user(const std::string &dir)
 {
-    return false;
+    struct stat link_info = {};
+    if (::lstat(dir.c_str(), &link_info) != 0)
+        return true; // unreadable state: fail closed, refuse to write
+    if (S_ISLNK(link_info.st_mode))
+        return true;
+    if (!S_ISDIR(link_info.st_mode))
+        return true;
+    if (link_info.st_uid != ::geteuid())
+        return true;
+    return (link_info.st_mode & 0077) != 0; // any group/other permission
 }
 #endif // _WIN32
 
