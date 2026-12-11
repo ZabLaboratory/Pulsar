@@ -192,6 +192,15 @@ def main():
         ok &= check("multi-stream encoders listed", len(encoders) > 0, f"encoders={encoders}")
         ok &= check("multi-stream no AMF on Linux (D3)", "amf" not in encoders,
                     f"encoders={encoders} active={caps.get('active_encoder')}")
+        # D1 (iteration 4): the whitelist knows vaapi (obs-ffmpeg) and the
+        # Linux nvenc/qsv ids, but declaration stays registration-gated --
+        # in this VM (no /dev/dri, no libnvidia-encode.so.1, no Intel
+        # adapter) the honest manifest is x264 only. On a GPU machine the
+        # same probe must see vaapi/nvenc/qsv appear, never a raw obs id.
+        ok &= check("multi-stream encoders whitelisted (D1)",
+                    set(encoders) <= {"x264", "nvenc", "qsv", "vaapi"}
+                    and caps.get("active_encoder") in encoders,
+                    f"encoders={encoders} active={caps.get('active_encoder')}")
         nv = (caps.get("capabilities") or {}).get("nv_filters") or {}
         sdk_states = {k: (nv.get(k) or {}).get("usable") for k in ("afx", "vfx", "ar")}
         ok &= check("multi-stream nv_filters unusable (C9 stub)",

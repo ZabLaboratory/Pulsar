@@ -1254,7 +1254,8 @@ void on_stop_all(obs_data_t * /*req*/, obs_data_t *res, void *)
 // ---- Phase 12a: video / encoder settings vendor requests --------------
 
 // ADR 004 §3.3 mapping: concrete obs encoder id -> reported family short name.
-// The ONLY strings ever returned to the wire are the four whitelisted families;
+// The ONLY strings ever returned to the wire are the whitelisted families
+// (x264/nvenc/qsv/amf, plus vaapi off Windows -- D1, iteration 4);
 // a non-H.264-streaming id maps to nullptr and is dropped, so an over-wide or
 // unknown obs id can never leak a raw obs string into the capabilities payload.
 static const char *encoder_family_for_id(const char *id)
@@ -1263,10 +1264,24 @@ static const char *encoder_family_for_id(const char *id)
     if (std::strcmp(id, "obs_x264") == 0)
         return "x264";
     if (std::strcmp(id, "jim_nvenc") == 0 || std::strcmp(id, "obs_nvenc_h264_tex") == 0 ||
-        std::strcmp(id, "ffmpeg_nvenc") == 0)
+        std::strcmp(id, "ffmpeg_nvenc") == 0 ||
+        // D1 (Linux): obs-nvenc also registers the soft/cuda H.264 ids; they
+        // only enumerate when libnvidia-encode.so.1 loads, so declaring the
+        // family from them stays truthful (absent driver = absent family).
+        std::strcmp(id, "obs_nvenc_h264_soft") == 0 ||
+        std::strcmp(id, "obs_nvenc_h264_cuda") == 0)
         return "nvenc";
-    if (std::strcmp(id, "obs_qsv11_v2") == 0 || std::strcmp(id, "obs_qsv11") == 0)
+    if (std::strcmp(id, "obs_qsv11_v2") == 0 || std::strcmp(id, "obs_qsv11") == 0 ||
+        std::strcmp(id, "obs_qsv11_soft_v2") == 0 || std::strcmp(id, "obs_qsv11_soft") == 0)
         return "qsv";
+#ifndef _WIN32
+    // D1 (Linux): VAAPI H.264 via obs-ffmpeg. Registration is already gated
+    // by h264_vaapi_supported() in obs-ffmpeg.c (device probe), so the
+    // family is declared only where a VAAPI device actually answers; the
+    // AV1/HEVC VAAPI ids stay dropped (H.264 streaming scope, as above).
+    if (std::strcmp(id, "ffmpeg_vaapi") == 0 || std::strcmp(id, "ffmpeg_vaapi_tex") == 0)
+        return "vaapi";
+#endif
 #ifdef _WIN32
     if (std::strcmp(id, "h264_texture_amf") == 0)
         return "amf";
@@ -2508,19 +2523,20 @@ void on_get_capabilities(obs_data_t * /*req*/, obs_data_t *res, void *)
     OBSDataAutoRelease caps = obs_data_create();
 
     OBSDataArrayAutoRelease encoders = obs_data_array_create();
-    bool seen[5] = {false, false, false, false, false}; // x264,nvenc,qsv,amf sentinel
+    bool seen[6] = {false, false, false, false, false, false}; // x264,nvenc,qsv,amf,vaapi sentinel
     auto family_index = [](const char *f) -> int {
         if (std::strcmp(f, "x264") == 0) return 0;
         if (std::strcmp(f, "nvenc") == 0) return 1;
         if (std::strcmp(f, "qsv") == 0) return 2;
         if (std::strcmp(f, "amf") == 0) return 3;
-        return 4;
+        if (std::strcmp(f, "vaapi") == 0) return 4;
+        return 5;
     };
 
     // First registered obs id per family, kept to read that family's libobs
     // properties below. Both arrays hold libobs-owned static strings.
-    const char *familyId[4] = {nullptr, nullptr, nullptr, nullptr};
-    const char *familyName[4] = {nullptr, nullptr, nullptr, nullptr};
+    const char *familyId[5] = {nullptr, nullptr, nullptr, nullptr, nullptr};
+    const char *familyName[5] = {nullptr, nullptr, nullptr, nullptr, nullptr};
 
     const char *encId = nullptr;
     for (size_t i = 0; obs_enum_encoder_types(i, &encId); ++i) {
@@ -2529,7 +2545,7 @@ void on_get_capabilities(obs_data_t * /*req*/, obs_data_t *res, void *)
         int idx = family_index(fam);
         if (seen[idx]) continue;
         seen[idx] = true;
-        if (idx < 4) {
+        if (idx < 5) {
             familyId[idx] = encId;
             familyName[idx] = fam;
         }
@@ -2567,7 +2583,7 @@ void on_get_capabilities(obs_data_t * /*req*/, obs_data_t *res, void *)
     // a family the binary does not register is simply not in the list.
     {
         OBSDataArrayAutoRelease families = obs_data_array_create();
-        for (int idx = 0; idx < 4; ++idx) {
+        for (int idx = 0; idx < 5; ++idx) {
             if (!familyId[idx]) continue; // family not compiled into this build
 
             // For the family that is actually bound, read the live encoder's

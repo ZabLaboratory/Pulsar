@@ -4895,9 +4895,19 @@ bool encoderIdAvailable(const char *id)
 // preference list is present on this machine.
 const char *resolveEncoderId(const std::string &family)
 {
-    static const char *const kNvenc[] = {"jim_nvenc", "obs_nvenc_h264_tex", "ffmpeg_nvenc", nullptr};
-    static const char *const kQsv[]   = {"obs_qsv11_v2", "obs_qsv11", nullptr};
+    // D1 (Linux, iteration 4): soft/cuda NVENC and soft QSV ids appended
+    // after the historical preference order (Windows resolution unchanged);
+    // they only enumerate when their driver stack loads.
+    static const char *const kNvenc[] = {"jim_nvenc", "obs_nvenc_h264_tex", "ffmpeg_nvenc",
+                                          "obs_nvenc_h264_soft", "obs_nvenc_h264_cuda", nullptr};
+    static const char *const kQsv[]   = {"obs_qsv11_v2", "obs_qsv11",
+                                          "obs_qsv11_soft_v2", "obs_qsv11_soft", nullptr};
     static const char *const kAmf[]   = {"h264_texture_amf", nullptr};
+#ifndef _WIN32
+    // VAAPI H.264 via obs-ffmpeg; registration is device-gated upstream
+    // (h264_vaapi_supported), so presence here means a device answered.
+    static const char *const kVaapi[] = {"ffmpeg_vaapi", "ffmpeg_vaapi_tex", nullptr};
+#endif
 
     auto firstAvailable = [](const char *const *ids) -> const char * {
         for (size_t i = 0; ids[i]; ++i)
@@ -4910,10 +4920,16 @@ const char *resolveEncoderId(const std::string &family)
     if (family == "nvenc") return firstAvailable(kNvenc);
     if (family == "qsv")   return firstAvailable(kQsv);
     if (family == "amf")   return firstAvailable(kAmf);
+#ifndef _WIN32
+    if (family == "vaapi") return firstAvailable(kVaapi);
+#endif
     if (family == "auto") {
         if (const char *id = firstAvailable(kNvenc)) return id;
         if (const char *id = firstAvailable(kQsv))   return id;
         if (const char *id = firstAvailable(kAmf))   return id;
+#ifndef _WIN32
+        if (const char *id = firstAvailable(kVaapi)) return id;
+#endif
         return encoderIdAvailable("obs_x264") ? "obs_x264" : nullptr;
     }
     return nullptr; // unknown family (already whitelisted upstream, defensive)
@@ -4923,10 +4939,16 @@ const char *resolveEncoderId(const std::string &family)
 const char *encoderFamilyForId(const char *id)
 {
     if (std::strcmp(id, "jim_nvenc") == 0 || std::strcmp(id, "obs_nvenc_h264_tex") == 0 ||
-        std::strcmp(id, "ffmpeg_nvenc") == 0)
+        std::strcmp(id, "ffmpeg_nvenc") == 0 || std::strcmp(id, "obs_nvenc_h264_soft") == 0 ||
+        std::strcmp(id, "obs_nvenc_h264_cuda") == 0)
         return "nvenc";
-    if (std::strcmp(id, "obs_qsv11_v2") == 0 || std::strcmp(id, "obs_qsv11") == 0)
+    if (std::strcmp(id, "obs_qsv11_v2") == 0 || std::strcmp(id, "obs_qsv11") == 0 ||
+        std::strcmp(id, "obs_qsv11_soft_v2") == 0 || std::strcmp(id, "obs_qsv11_soft") == 0)
         return "qsv";
+#ifndef _WIN32
+    if (std::strcmp(id, "ffmpeg_vaapi") == 0 || std::strcmp(id, "ffmpeg_vaapi_tex") == 0)
+        return "vaapi";
+#endif
     if (std::strcmp(id, "h264_texture_amf") == 0)
         return "amf";
     return "x264";
@@ -6306,11 +6328,19 @@ bool PulsarFrontendAPI::setup()
     std::string encoderFamily = "x264";
     if (const char *e = std::getenv("PULSAR_VIDEO_ENCODER"); e && *e) {
         std::string req = toLower(e);
-        if (req == "x264" || req == "nvenc" || req == "qsv" || req == "amf" || req == "auto")
+        if (req == "x264" || req == "nvenc" || req == "qsv" || req == "amf" || req == "auto"
+#ifndef _WIN32
+            || req == "vaapi" // D1: Linux-only family (obs-ffmpeg VAAPI)
+#endif
+        )
             encoderFamily = req;
         else
             blog(LOG_WARNING, "[pulsar-frontend-stub] PULSAR_VIDEO_ENCODER=%s not in "
+#ifndef _WIN32
+                 "{x264,nvenc,qsv,amf,vaapi,auto}; using x264", e);
+#else
                  "{x264,nvenc,qsv,amf,auto}; using x264", e);
+#endif
     }
 
     const char *encoderId = resolveEncoderId(encoderFamily);
@@ -6362,8 +6392,13 @@ bool PulsarFrontendAPI::setup()
         obs_data_set_int(vEncSettings, "bitrate", videoBitrate);
         obs_data_set_string(vEncSettings, "rate_control", rateControl.c_str());
         obs_data_set_int(vEncSettings, "keyint_sec", keyintSec);
-        obs_data_set_string(vEncSettings, presetPropForId(encoderId, presets.prop), preset.c_str());
-        obs_data_set_string(vEncSettings, "profile", profile.c_str());
+        if (std::strcmp(reportFamily, "vaapi") != 0) {
+            // VAAPI (obs-ffmpeg) exposes no preset property and an INT
+            // profile list; writing the string knobs would be ignored at
+            // best. Its own defaults stand (profile/level auto).
+            obs_data_set_string(vEncSettings, presetPropForId(encoderId, presets.prop), preset.c_str());
+            obs_data_set_string(vEncSettings, "profile", profile.c_str());
+        }
         const EnvBool nvencLowLatency =
             parse_env_bool(std::getenv("PULSAR_NVENC_LOW_LATENCY"));
         if (nvencLowLatency == EnvBool::Invalid) {
