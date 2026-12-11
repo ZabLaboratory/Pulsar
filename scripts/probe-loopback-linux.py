@@ -51,7 +51,10 @@ def ws_connect(host, port):
         buf += chunk
     if b"101" not in buf.split(b"\r\n")[0]:
         raise RuntimeError(f"handshake failed: {buf[:200]!r}")
-    return s
+    # The Hello frame may share the TCP segment with the 101 response;
+    # keep the bytes after the header terminator for ws_recv_msg, or
+    # the Hello read hangs until timeout (intermittent).
+    return s, buf.split(b"\r\n\r\n", 1)[1]
 
 
 def ws_send(s, payload: bytes):
@@ -71,9 +74,9 @@ def ws_send(s, payload: bytes):
     s.sendall(bytes(header) + masked)
 
 
-def ws_recv_msg(s, timeout=10):
+def ws_recv_msg(s, timeout=10, state=None):
     s.settimeout(timeout)
-    buf = b""
+    buf = state.get("buf", b"") if state is not None else b""
     while True:
         # Read one frame (server frames are unmasked, unfragmented here).
         while len(buf) < 2:
@@ -102,6 +105,8 @@ def ws_recv_msg(s, timeout=10):
             buf += chunk
         payload = buf[off:off + ln]
         buf = buf[off + ln:]
+        if state is not None:
+            state["buf"] = buf
         if opcode == 9:  # ping -> pong
             s.sendall(bytes([0x8A, 0x80]) + os.urandom(4))
             continue
@@ -194,8 +199,9 @@ def main():
         ok &= check("ready url is loopback", "127.0.0.1" in ws_url, ws_url)
 
         # --- obs-websocket v5 handshake + auth + GetVersion
-        s = ws_connect("127.0.0.1", port)
-        hello = ws_recv_msg(s)
+        s, leftover = ws_connect("127.0.0.1", port)
+        ws_state = {"buf": leftover}
+        hello = ws_recv_msg(s, state=ws_state)
         ok &= check("Hello op==0", hello.get("op") == 0, f"op={hello.get('op')}")
         auth = hello.get("d", {}).get("authentication", {})
         identify = {"op": 1, "d": {"rpcVersion": 1, "eventSubscriptions": 0}}
@@ -205,12 +211,12 @@ def main():
             ok &= check("Hello carries auth challenge", True,
                         f"salt={auth['salt'][:8]}...")
         ws_send(s, json.dumps(identify).encode())
-        identified = ws_recv_msg(s)
+        identified = ws_recv_msg(s, state=ws_state)
         ok &= check("Identified op==2", identified.get("op") == 2,
                     f"op={identified.get('op')} d={identified.get('d')}")
         ws_send(s, json.dumps({"op": 6, "d": {
             "requestType": "GetVersion", "requestId": "etape2-1"}}).encode())
-        resp = ws_recv_msg(s)
+        resp = ws_recv_msg(s, state=ws_state)
         data = resp.get("d", {}).get("responseData", {})
         ok &= check("GetVersion ok", resp.get("d", {}).get("requestStatus", {}).get("result") is True
                     and "obsVersion" in data,
@@ -218,7 +224,7 @@ def main():
                     f"wsVersion={data.get('obsWebSocketVersion')}")
         ws_send(s, json.dumps({"op": 6, "d": {
             "requestType": "GetSceneList", "requestId": "etape2-2"}}).encode())
-        resp2 = ws_recv_msg(s)
+        resp2 = ws_recv_msg(s, state=ws_state)
         r2 = resp2.get("d", {}).get("requestStatus", {})
         ok &= check("GetSceneList answered", "result" in r2,
                     f"result={r2.get('result')} code={r2.get('code')}")
