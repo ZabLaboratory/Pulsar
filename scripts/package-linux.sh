@@ -73,6 +73,21 @@ cp -a --no-preserve=ownership "$LIBDIR"/libobs.so* "$LIBDIR"/libobs-opengl.so* \
 # Lien non versionne exige par os_dlopen("libobs-opengl.so").
 ln -sf libobs-opengl.so.30 "$STAGE/lib/x86_64-linux-gnu/libobs-opengl.so"
 cp -a --no-preserve=ownership "$LIBDIR"/obs-plugins/*.so "$STAGE/lib/x86_64-linux-gnu/obs-plugins/"
+# Chantier 5 (F2) : payload CEF a cote de pulsar-browser.so (helper,
+# .pak, locales, snapshots) si le plugin browser a ete build
+# (--with-browser). Sans lui, paquet v1 inchange.
+if [ -e "$LIBDIR/obs-plugins/pulsar-browser.so" ]; then
+  for f in pulsar-browser-page chrome-sandbox icudtl.dat resources.pak \
+           chrome_100_percent.pak chrome_200_percent.pak \
+           snapshot_blob.bin v8_context_snapshot.bin \
+           vk_swiftshader_icd.json libvulkan.so.1; do
+    cp -a --no-preserve=ownership "$LIBDIR/obs-plugins/$f" \
+      "$STAGE/lib/x86_64-linux-gnu/obs-plugins/"
+  done
+  cp -a --no-preserve=ownership "$LIBDIR/obs-plugins/locales" \
+    "$STAGE/lib/x86_64-linux-gnu/obs-plugins/"
+  echo "payload CEF inclus (pulsar-browser + runtime)"
+fi
 cp -a --no-preserve=ownership "$RUNDIR/share/obs/libobs" "$RUNDIR/share/obs/obs-plugins" "$STAGE/share/obs/"
 cp "$REPO_ROOT/docs/linux-port/INSTALL.md" "$STAGE/INSTALL.md"
 
@@ -80,6 +95,10 @@ if [ "$STRIP" = 1 ]; then
   strip "$STAGE/bin/pulsar" "$STAGE"/lib/x86_64-linux-gnu/*.so.30 \
         "$STAGE"/lib/x86_64-linux-gnu/obs-plugins/*.so 2>/dev/null || true
   [ -e "$STAGE/bin/obs-ffmpeg-mux" ] && strip "$STAGE/bin/obs-ffmpeg-mux" || true
+  # libcef.so fait ~1,3 Go non strippe (symboles) : le strip ci-dessus
+  # (obs-plugins/*.so) le couvre, ainsi que le helper.
+  [ -e "$STAGE/lib/x86_64-linux-gnu/obs-plugins/pulsar-browser-page" ] && \
+    strip "$STAGE/lib/x86_64-linux-gnu/obs-plugins/pulsar-browser-page" || true
 fi
 
 # RUNPATH : ne garder que le chemin relatif $ORIGIN (retire les
@@ -94,6 +113,13 @@ if command -v patchelf >/dev/null 2>&1; then
   for so in "$STAGE"/lib/x86_64-linux-gnu/obs-plugins/*.so; do
     patchelf --set-rpath '$ORIGIN/..' "$so"
   done
+  # pulsar-browser resout libcef.so dans son propre repertoire.
+  if [ -e "$STAGE/lib/x86_64-linux-gnu/obs-plugins/pulsar-browser.so" ]; then
+    patchelf --set-rpath '$ORIGIN:$ORIGIN/..' \
+      "$STAGE/lib/x86_64-linux-gnu/obs-plugins/pulsar-browser.so"
+    patchelf --set-rpath '$ORIGIN:$ORIGIN/..' \
+      "$STAGE/lib/x86_64-linux-gnu/obs-plugins/pulsar-browser-page"
+  fi
   echo "RUNPATH nettoye (patchelf)"
 else
   echo "AVERTISSEMENT: patchelf absent, RUNPATH absolu de build conserve (inoffensif, $ORIGIN en premier)" >&2
