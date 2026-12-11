@@ -3,7 +3,7 @@
 publication, plateforme simulée par un récepteur RTMP local (127.0.0.1).
 2 runs. Stream key : mock ZabAuth local, jamais loggée ni connue du harnais.
 """
-import base64, hashlib, json, os, pathlib, re, shutil, signal, socket, struct
+import secrets, base64, hashlib, json, os, pathlib, re, shutil, signal, socket, struct
 import subprocess, sys, tarfile, time, urllib.request, urllib.error
 
 HERE = pathlib.Path(__file__).resolve().parent
@@ -13,8 +13,8 @@ EXTRACT = RUN / "extract"
 EXE = EXTRACT / "pulsar-linux-x64-v3.0.3/bin/pulsar"
 SOURCE = RUN / "source-testsrc2-720p30.mp4"
 INGEST_PORT, PLATFORM_PORT, ZABAUTH_PORT = 11935, 11936, 18899
-PASSWORD = "theseus-e2e-ws-password"
-ZABAUTH_TOKEN = "theseus-e2e-zabauth-token-local"
+PASSWORD = secrets.token_hex(16)  # per-run, loopback harness only
+ZABAUTH_TOKEN = secrets.token_hex(16)  # per-run, loopback harness only
 STREAM_S = int(os.environ.get("THESEUS_E2E_STREAM_S", "12"))
 
 def ws_connect(port):

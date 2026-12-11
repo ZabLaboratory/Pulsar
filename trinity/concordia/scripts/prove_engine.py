@@ -18,6 +18,7 @@ PULSAR_SYSLIBS optional dir with usr/lib/... (VM prerequisite libs).
 Usage: python3 scripts/prove_engine.py [--seconds 15] [--port 12030]
 """
 import argparse
+import secrets
 import base64
 import hashlib
 import json
@@ -207,7 +208,7 @@ def main():
     work.mkdir(parents=True, exist_ok=True)
     ingest_port, egress_port = args.port, args.port + 1
     platform_port, ws_port = args.port + 2, args.port + 25
-    password = "concordia-proof-local"
+    password = secrets.token_hex(12)  # per-run, loopback harness only
 
     exe = os.environ.get("PULSAR_EXE")
     if not exe:

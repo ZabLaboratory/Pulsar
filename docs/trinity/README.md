@@ -169,3 +169,12 @@ Pulsar doit intégrer ces fonctions par contrats et profils certifiés plutôt q
 - latence adaptée à l’IMAG ;
 - équivalence avec une régie Tier 1 ;
 - fonctionnement broadcast prouvé par des sources synthétiques uniquement.
+
+## Intégration (2026-12-11)
+
+Les trois composantes sont réunies sur la branche
+`Anaïs-Recherche-trinite-integration` : architecture, contrats,
+exploitation, preuves d'ensemble (dont le scénario bout en bout avec
+kill moteur), revue sécurité transversale et limites restantes dans
+[`integration.md`](integration.md). Détail par composante :
+`concordia-complet.md`, `theseus-complet.md`, `continuum-complet.md`.

@@ -7,14 +7,14 @@ Producteurs = ffmpeg testsrc2+sine (contrat H.264/AAC identique entre
 générations, fréquence sine distincte par génération). Stream key : mock
 ZabAuth local, jamais loggée ni connue du harnais.
 """
-import json, os, pathlib, re, shutil, signal, socket, ssl, subprocess, sys
+import secrets, json, os, pathlib, re, shutil, signal, socket, ssl, subprocess, sys
 import threading, time, urllib.request, urllib.error
 
 HERE = pathlib.Path(__file__).resolve().parent
 RUN = HERE / "run-complete"
 INGEST, PLATFORM, TLS_PORT, ZAB = 11945, 11946, 11947, 18909
-TOKEN = "theseus-e2e-zabauth-token-local"
-INGEST_ID = "engine-local"
+TOKEN = secrets.token_hex(16)  # per-run, loopback harness only
+INGEST_ID = secrets.token_hex(16)  # per-run, loopback harness only
 
 def wait_log(path, needle, timeout=60):
     deadline = time.time() + timeout

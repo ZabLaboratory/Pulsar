@@ -28,7 +28,7 @@ TARBALL = pathlib.Path(os.environ.get(
     "PULSAR_TARBALL",
     str(pathlib.Path.home() / "workspace/pulsar-linux/dist-integration/pulsar-linux-x64-sans-browser.tar.gz")))
 TOKEN = secrets.token_hex(16)
-WS_PASSWORD = secrets.token_hex(16)
+WS_PASSWORD = secrets.token_hex(12)  # per-run, loopback harness only
 fails = []
 summary = {}
 
