@@ -234,7 +234,14 @@ def main():
         kinds = d.get("responseData", {}).get("sourceFilterKinds", [])
         for kind, plugin in (("pulsar_capture_effects", "capture-effects"),
                              ("pulsar_object_blend", "capture-effects"),
-                             ("pulsar_vignette_filter", "camera-effects")):
+                             ("pulsar_vignette_filter", "camera-effects"),
+                             # chantiers 6-7 (B5/B4): stock RNNoise +
+                             # chroma key, FFmpeg fallback filters
+                             ("noise_suppress_filter", "obs-filters"),
+                             ("chroma_key_filter", "obs-filters"),
+                             ("pulsar_linux_denoise_filter", "linux-compat"),
+                             ("pulsar_linux_background_blur_filter", "linux-compat"),
+                             ("pulsar_linux_greenscreen_filter", "linux-compat")):
             ok &= check(f"{plugin} filter kind {kind} registered", kind in kinds,
                         f"kinds={kinds}")
 

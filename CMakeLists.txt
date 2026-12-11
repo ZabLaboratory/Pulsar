@@ -59,6 +59,9 @@ option(PULSAR_BUILD_SCENE_SOURCE  "Build the pulsar-scene-source plugin"        
 option(PULSAR_BUILD_BROWSER       "Build the pulsar-browser plugin (forked CEF)"    ON)
 option(PULSAR_BUILD_CAMERA_EFFECTS "Build native GPU camera effects"               ON)
 option(PULSAR_BUILD_CAPTURE_EFFECTS "Build the pulsar-capture-effects plugin"      ON)
+# Chantiers 6-7 (B5/B4): Linux-only nv-filters replacements + return
+# outputs.  Its CMakeLists returns immediately on Windows.
+option(PULSAR_BUILD_LINUX_COMPAT    "Build the pulsar-linux-compat plugin (Linux)" ON)
 
 # Header-only, no build of its own, and needed by pulsar-multi-stream and
 # by tests/nv-probe -- so it is added before both. (upstream's nv-filters
@@ -103,6 +106,10 @@ endif()
 
 if(PULSAR_BUILD_CAMERA_EFFECTS)
     add_subdirectory(plugins/pulsar-camera-effects)
+endif()
+
+if(PULSAR_BUILD_LINUX_COMPAT)
+    add_subdirectory(plugins/pulsar-linux-compat)
 endif()
 
 if(PULSAR_BUILD_BROWSER)
@@ -272,6 +279,10 @@ add_subdirectory(tests/encoder-roi-probe)
 # Its CMakeLists returns early on Windows and when the fork build
 # is absent.
 add_subdirectory(tests/program-present-linux-probe)
+# Chantiers 6-7: afftdn/gblur/chromakey signal proofs, YUY2 packing,
+# B3 return transport inter-process, module registration (obs-filters
+# RNNoise + linux-v4l2 virtualcam_output + pulsar-linux-compat).
+add_subdirectory(tests/linux-compat-probe)
 
 if(NOT WIN32)
     # H2 (Linux): shell equivalent of run-probes.ps1 for the portable

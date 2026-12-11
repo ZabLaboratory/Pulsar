@@ -96,12 +96,13 @@ cmake -S "$REPO_ROOT" -B "$BUILD_DIR" -G Ninja -DCMAKE_BUILD_TYPE="$BUILD_TYPE" 
 echo "== build pulsar + plugins portables + tests logique pure =="
 cmake --build "$BUILD_DIR" --target pulsar-headless pulsar-websocket \
   pulsar-multi-stream pulsar-scene-source pulsar-capture-effects \
-  pulsar-camera-effects "${BROWSER_TARGETS[@]}" \
+  pulsar-camera-effects pulsar-linux-compat "${BROWSER_TARGETS[@]}" \
   output-classify-probe-test output-attempt-settled-probe-test \
   ws-debug-probe-test log-handler-probe-test \
   pulsar-dual-lane-config-probe pulsar-transition-controller-probe \
   pulsar-media-transition-config-probe equal-view-swap return-queue-runtime \
-  return-queue-orphan encoder-roi-probe program-present-linux-probe -- -j2
+  return-queue-orphan encoder-roi-probe program-present-linux-probe \
+  linux-compat-probe -- -j2
 
 echo "OK :"
 echo "  binaire   : $FORK_BUILD_DIR/rundir/$BUILD_TYPE/bin/pulsar"
