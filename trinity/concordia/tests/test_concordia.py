@@ -8,8 +8,8 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-from concordia.gateway import (AccessUnit, BoundedIngestQueue, SrtGateway,
-                               TsPesParser)
+from concordia.gateway import (AccessUnit, BoundedIngestQueue, FfmpegGateway,
+                               SrtGateway, TsPesParser)
 from concordia.model import (AdmissionState, Discontinuity, FrameCursor, Gap,
                              MediaSample)
 from concordia.store import ConcordiaStore
@@ -183,3 +183,212 @@ class TsParserTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CompleteTest(unittest.TestCase):
+    """Complete-version coverage: essences, migration, mux, relay,
+    security validation, hardware refusal, audit."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.db = os.path.join(self.tmp.name, "concordia.db")
+        self.store = ConcordiaStore(self.db)
+
+    def tearDown(self):
+        self.store.close()
+        self.tmp.cleanup()
+
+    def test_audio_and_video_same_media_time_one_identity(self):
+        essence = {"video": {"codec": "h264", "width": 640, "height": 360,
+                             "fps": 30},
+                   "audio": {"codec": "aac", "sample_rate": 48000,
+                             "channels": 2}}
+        ref = self.store.register_source("cam-av", "rtmp-pts", essence,
+                                         "rtmp://127.0.0.1:1935/live/cam-av")
+        for essence_name in ("video", "audio"):
+            s = MediaSample(ref.source_id, 0, 0, 0, 33333, ref.format_hash,
+                            essence=essence_name)
+            self.store.put_sample(s, essence_name.encode())
+        self.assertEqual(self.store.count_samples(ref.source_id), 2)
+        self.assertEqual(self.store.get_sample(
+            FrameCursor(ref.source_id, 0, 0, "audio"))[1], b"audio")
+        self.assertEqual(self.store.audit(ref.source_id)
+                         ["unexplained_holes"], 0)
+
+    def test_mvp_schema_migration_preserves_samples(self):
+        import sqlite3
+        self.store.close()
+        os.remove(self.db)
+        db = sqlite3.connect(self.db)
+        db.executescript("""
+        CREATE TABLE sources (source_id TEXT PRIMARY KEY,
+          logical_name TEXT UNIQUE NOT NULL, epoch INTEGER NOT NULL,
+          clock_domain TEXT NOT NULL, format_hash TEXT NOT NULL,
+          essence_set TEXT NOT NULL, transport TEXT NOT NULL,
+          redundant_legs TEXT NOT NULL DEFAULT '[]',
+          admission_state TEXT NOT NULL, health TEXT NOT NULL,
+          jitter_us REAL, last_seen_wall_us INTEGER,
+          evicted_up_to_media_time_us INTEGER,
+          created_wall_us INTEGER NOT NULL, updated_wall_us INTEGER NOT NULL);
+        CREATE TABLE epochs (source_id TEXT NOT NULL, epoch INTEGER NOT NULL,
+          reason TEXT NOT NULL, format_hash TEXT NOT NULL,
+          started_wall_us INTEGER NOT NULL,
+          PRIMARY KEY (source_id, epoch));
+        CREATE TABLE samples (source_id TEXT NOT NULL, epoch INTEGER NOT NULL,
+          media_time_us INTEGER NOT NULL, sequence INTEGER NOT NULL,
+          duration_us INTEGER NOT NULL, format_hash TEXT NOT NULL,
+          discontinuity TEXT NOT NULL, payload BLOB NOT NULL,
+          payload_sha256 TEXT NOT NULL, arrival_wall_us INTEGER NOT NULL,
+          PRIMARY KEY (source_id, epoch, media_time_us));
+        CREATE TABLE gaps (id INTEGER PRIMARY KEY AUTOINCREMENT,
+          source_id TEXT NOT NULL, epoch INTEGER NOT NULL,
+          after_sequence INTEGER NOT NULL, missing_count INTEGER NOT NULL,
+          media_time_us INTEGER NOT NULL, reason TEXT NOT NULL);
+        INSERT INTO sources VALUES ('sid1','cam-old',0,'rtmp-pts','fh',
+          '{"video":{"codec":"h264"}}','rtmp://x','[]','admitted','ok',
+          NULL,0,NULL,0,0);
+        INSERT INTO epochs VALUES ('sid1',0,'initial','fh',0);
+        """)
+        payload = b"old-frame"
+        db.execute("INSERT INTO samples VALUES (?,?,?,?,?,?,?,?,?,?)",
+                   ("sid1", 0, 0, 0, 33333, "fh", "none", payload,
+                    hashlib.sha256(payload).hexdigest(), 0))
+        db.commit(); db.close()
+        self.store = ConcordiaStore(self.db)  # migrates in place
+        got = self.store.get_sample(FrameCursor("sid1", 0, 0, "video"))
+        self.assertEqual(got[1], payload)
+        self.assertEqual(self.store.get_by_name("cam-old").source_id, "sid1")
+
+    def test_ts_mux_roundtrip_through_parser(self):
+        from concordia.tsmux import TsMuxer
+        mux = TsMuxer(with_audio=True)
+        payload = b"\x00\x00\x00\x01\x67" + b"A" * 500
+        data = mux.pat_pmt() + mux.mux_sample("video", 1_000_000, None,
+                                              payload)
+        data += mux.mux_sample("audio", 1_000_000, None,
+                               b"\xff\xf1" + b"B" * 100)
+        parser = TsPesParser()
+        aus = parser.feed(data) + parser.flush()
+        self.assertTrue(any(a.essence == "video"
+                            and a.payload.startswith(payload[:50])
+                            for a in aus))
+
+    def test_relay_egress_reads_frame_store(self):
+        import socket
+        import time as _time
+        from concordia.relay import RelayEgress
+        ref = self.store.register_source("cam-relay", "rtmp-pts", ESSENCE,
+                                         "rtmp://127.0.0.1:1935/live/x")
+        for seq in range(10):
+            s = MediaSample(ref.source_id, 0, seq * 33333, seq, 33333,
+                            ref.format_hash,
+                            arrival_wall_us=int(_time.monotonic() * 1e6))
+            self.store.put_sample(s, b"\x00\x00\x00\x01\x67" + b"V" * 200)
+        self.store.close()
+        egress = RelayEgress(self.db, "cam-relay", 12199,
+                             jitter_buffer_ms=0, start_at="beginning")
+        egress.start()
+        try:
+            conn = socket.create_connection(("127.0.0.1", 12199), timeout=5)
+            conn.settimeout(3)
+            data = b""
+            try:
+                while len(data) < 188 * 20:
+                    chunk = conn.recv(65536)
+                    if not chunk:
+                        break
+                    data += chunk
+            except socket.timeout:
+                pass
+            conn.close()
+        finally:
+            egress.stop()
+            self.store = ConcordiaStore(self.db)
+        self.assertEqual(data[0], 0x47)
+        self.assertGreaterEqual(egress.stats["forwarded_video"], 10)
+
+    def test_security_validation(self):
+        from concordia.gateway import validate_bind, validate_port
+        from concordia.model import validate_logical_name
+        for bad in ("../etc", "a/b", "a b", "", "-x", "x" * 65):
+            with self.assertRaises(ValueError):
+                validate_logical_name(bad)
+        with self.assertRaises(ValueError):
+            validate_bind("0.0.0.0", allow_remote=False)
+        with self.assertRaises(ValueError):
+            validate_bind("example.com", allow_remote=True)
+        self.assertEqual(validate_bind("127.0.0.1", False), "127.0.0.1")
+        with self.assertRaises(ValueError):
+            validate_port(0)
+        with self.assertRaises(ValueError):
+            validate_port(70000)
+        gw = FfmpegGateway(self.store, "cam-sec",
+                           {"video": {"codec": "h264", "width": 99999,
+                                      "height": 360, "fps": 30}})
+        with self.assertRaises(ValueError):
+            gw._admit("rtmp://127.0.0.1:1935/live/cam-sec")
+
+    def test_hardware_interfaces_refuse_explicitly(self):
+        from concordia.interfaces import (DESCRIPTORS, HardwareUnavailable,
+                                          NdiGateway, PtpClock, SdiGateway,
+                                          St2110Gateway)
+        for cls in (SdiGateway, NdiGateway, St2110Gateway, PtpClock):
+            with self.assertRaises(HardwareUnavailable):
+                cls()
+        implemented = [n for n, d in DESCRIPTORS.items() if d.implemented]
+        self.assertEqual(sorted(implemented), ["rtmp", "srt"])
+        for d in DESCRIPTORS.values():
+            if not d.implemented:
+                self.assertTrue(d.requirements)
+
+    def test_duplicate_pts_drop_counted_ingest_continues(self):
+        gw = SrtGateway(self.store, "cam-dup", ESSENCE)
+        ref = gw._admit("srt://127.0.0.1:9004?mode=listener")
+        state = {}
+        gw.ingest_au(ref, AccessUnit(1_000_000, b"au", 0x100), state)
+        gw.ingest_au(ref, AccessUnit(1_033_333, b"au", 0x100), state)
+        # Same PTS again but after a later one: regression -> epoch.
+        # Duplicate exact media_time within epoch via sequence path:
+        gw2_state = {}
+        # Fresh state rebases to media_time 0 in same epoch: duplicate
+        # cursor -> counted drop, ingest does not crash.
+        gw.ingest_au(ref, AccessUnit(2_000_000, b"au", 0x100), gw2_state)
+        self.assertEqual(gw.stats.stored, 2)
+        self.assertEqual(gw.stats.dropped_duplicate, 1)
+
+    def test_audit_detects_unexplained_hole(self):
+        ref = self.store.register_source("cam-audit", "srt-pts", ESSENCE,
+                                         "srt://x")
+        for seq in (0, 1, 4):
+            s = MediaSample(ref.source_id, 0, seq * 33333, seq, 33333,
+                            ref.format_hash)
+            self.store.put_sample(s, b"x")
+        audit = self.store.audit(ref.source_id)
+        self.assertEqual(audit["unexplained_holes"], 2)
+        self.store.record_gap(Gap(ref.source_id, 0, 1, 2, 66666,
+                                  "sequence_skip"))
+        self.assertEqual(self.store.audit(ref.source_id)
+                         ["unexplained_holes"], 0)
+
+
+class HardeningTest(unittest.TestCase):
+    def test_forward_jump_is_gap_not_epoch_storm(self):
+        tmp = tempfile.TemporaryDirectory()
+        store = ConcordiaStore(os.path.join(tmp.name, "c.db"))
+        try:
+            gw = SrtGateway(store, "cam-jump", ESSENCE)
+            ref = gw._admit("srt://127.0.0.1:9005?mode=listener")
+            state = {}
+            gw.ingest_au(ref, AccessUnit(1_000_000, b"au", 0x100), state)
+            # 2 s forward jump (loss): explicit gap, same epoch.
+            gw.ingest_au(ref, AccessUnit(3_000_000, b"au", 0x100), state)
+            self.assertEqual(ref.epoch, 0)
+            gaps = store.gaps(ref.source_id)
+            self.assertEqual(gaps[0].reason, "sequence_skip")
+            self.assertGreater(gaps[0].missing_count, 50)
+            # 60 s jump: non-reconcilable, epoch bumps.
+            gw.ingest_au(ref, AccessUnit(63_000_000, b"au", 0x100), state)
+            self.assertEqual(ref.epoch, 1)
+        finally:
+            store.close()
+            tmp.cleanup()
