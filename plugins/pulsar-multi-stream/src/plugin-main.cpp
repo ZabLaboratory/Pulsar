@@ -1267,8 +1267,16 @@ static const char *encoder_family_for_id(const char *id)
         return "nvenc";
     if (std::strcmp(id, "obs_qsv11_v2") == 0 || std::strcmp(id, "obs_qsv11") == 0)
         return "qsv";
+#ifdef _WIN32
     if (std::strcmp(id, "h264_texture_amf") == 0)
         return "amf";
+#endif
+    // D3 (Linux): there is no obs-amd plugin on Linux, so AMF is dropped
+    // deliberately. h264_texture_amf is never registered there, the
+    // capability enumeration simply omits the family, and an unbound or
+    // unrecognised encoder already falls back to x264 above. Returning
+    // nullptr here also keeps a hypothetical future Linux AMF id from
+    // being advertised before its support is actually proven.
     return nullptr;
 }
 
