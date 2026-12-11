@@ -125,7 +125,7 @@ if command -v patchelf >/dev/null 2>&1; then
   fi
   echo "RUNPATH nettoye (patchelf)"
 else
-  echo "AVERTISSEMENT: patchelf absent, RUNPATH absolu de build conserve (inoffensif, $ORIGIN en premier)" >&2
+  echo "AVERTISSEMENT: patchelf absent, RUNPATH absolu de build conserve (inoffensif, \$ORIGIN en premier)" >&2
 fi
 
 {
