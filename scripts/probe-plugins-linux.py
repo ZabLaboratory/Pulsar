@@ -16,6 +16,11 @@ just compile --
     `pulsar_object_blend` are in GetSourceFilterKindList.
   - pulsar-camera-effects: `pulsar_vignette_filter` is in
     GetSourceFilterKindList.
+  - pulsar-browser (chantier 5, only with --expect-browser /
+    PULSAR_EXPECT_BROWSER=1): `browser_source` is in
+    GetInputKindList, i.e. the CEF plugin loaded and registered.
+    Default off so the v1 probe set is unchanged when the browser
+    plugin is not built.
 
 Stdlib only (no `websockets` package needed), same minimal v5 client
 as probe-loopback-linux.py. No GPU, no encode, no capture: filter
@@ -173,6 +178,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--port", type=int, required=True)
     ap.add_argument("--password", required=True)
+    ap.add_argument("--expect-browser", action="store_true",
+                    default=os.environ.get("PULSAR_EXPECT_BROWSER") == "1")
     args = ap.parse_args()
 
     ok = True
@@ -230,6 +237,14 @@ def main():
                              ("pulsar_vignette_filter", "camera-effects")):
             ok &= check(f"{plugin} filter kind {kind} registered", kind in kinds,
                         f"kinds={kinds}")
+
+        # --- pulsar-browser (chantier 5, opt-in) ---
+        if args.expect_browser:
+            d = c.call("GetInputKindList")
+            input_kinds = d.get("responseData", {}).get("inputKinds", [])
+            ok &= check("browser_source input kind registered (pulsar-browser loaded)",
+                        "browser_source" in input_kinds,
+                        f"inputKinds={input_kinds}")
     finally:
         c.close()
     print("RESULT:", "PASS" if ok else "FAIL")
