@@ -37,7 +37,8 @@ fait appliquer les 8 portables en échec à l'étape 1 :
 0066 (IDR, itération 4),
 0068 (présentation OpenGL, itération 5 ; 0067 = ROI QSV, autre branche),
 0069 (shared-memory-queue POSIX + orphelins, itération 7 + continuation),
-0070 (ROI VAAPI, continuation)
+0070 (ROI VAAPI, continuation),
+0071 (découplage audio/render, fix RTMP 2026-12-11)
 ```
 
 Résultat mesuré 2026-12-11 : **12/12 appliqués, 0 échec** (11 extraits +
@@ -147,3 +148,19 @@ convention obs-x264). Infos AV1 non déclarées : `roi_allowed` pour
 side-data, chemin d'encode inchangé. Preuve : build obs-ffmpeg +
 cap lu par `encoder-roi-probe` dans le `.so` construit ; effet ROI
 sur la qualité = machine Linux avec GPU VAAPI, non simulé.
+
+## 0071 — Découplage audio/render (fix RTMP 2026-12-11)
+
+`0071-linux-audio-render-lock-decoupling.patch` : le thread audio
+bloquait ~100 ms par tick de 21 ms derrière le rendu llvmpipe
+(`mixes_mutex` tenu pendant `output_frame`, `channels_mutex` pendant
+`obs_view_render`, `full_lock` de scène pendant l'énumération des
+sources actives) ; la timeline audio avançait ~1/8 du temps réel,
+l'AAC encodé s'arrêtait à ~5 s d'un stream de 35 s, trou vidéo de
+2,0 s au démarrage et chute adaptive. Correctif : snapshot sous
+lock, travail hors lock, références pour la durée de vie (sources
+de canal, sources énumérées, nouveau refcount sur
+`obs_core_video_mix`). Après : audio complet 35,03 s, gap vidéo max
+34 ms, 0 frame droppée, pas de chute adaptive, 2672 kbps moyens
+pour 2628 visés. Le lag de composition llvmpipe (~68 % à 720p30)
+est inchangé : c'est le coût du rendu logiciel, pas un verrou.
