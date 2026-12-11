@@ -25,8 +25,21 @@ sudo apt-get install -y \
   libpulse0 libpipewire-0.3-0t64 libwayland-client0 libegl1 libgl1 \
   libjansson4 libcurl4t64 libfreetype6 libfontconfig1 \
   libsrt1.5-openssl librist4 libvlc5 libv4l-0t64 libasound2t64 \
+  libavdevice60 libavfilter9 libspeexdsp1 libmbedtls14 \
+  libxcb-xinerama0 libxcb-composite0 libpci3 \
   xvfb
 ```
+
+Les 7 paquets `libavdevice60 libavfilter9 libspeexdsp1
+libmbedtls14 libxcb-xinerama0 libxcb-composite0 libpci3` sont
+obligatoires : sans eux, `obs-ffmpeg.so` / `obs-outputs.so` ne se
+chargent pas (dépendances directes non tirées par les autres
+paquets) et Pulsar ne peut ni streamer ni lire de média. Depuis le
+correctif RTMP du 2026-12-11, le démarrage échoue bruyamment
+(`PULSAR_RUNTIME_ERROR code=critical_module_missing`, pas de
+`PULSAR_READY`) si un module critique (`obs-outputs`, `obs-ffmpeg`,
+`obs-x264`, `rtmp-services`) ne charge pas, au lieu de démarrer
+dégradé en silence.
 
 `xvfb` n'est nécessaire que sans serveur X/Wayland réel (headless).
 Sur une machine avec GPU NVIDIA, NVENC exige en plus le pilote
@@ -65,9 +78,10 @@ INSTALL.md, MANIFEST.txt
 Prérequis : Ubuntu 24.04, accès au fork `ZabLaboratory/obs-studio`
 (pin `bd73b922`), ~10 Go de disque, ne pas builder dans `/tmp`
 (tmpfs). Le script installe les dépendances apt (86 paquets, liste
-du fork), clone le fork, applique les 32 patches de la série Linux
+du fork), clone le fork, applique les 33 patches de la série Linux
 (23 portables + 4 extraits libobs + fix-up + 0066 IDR + 0068
-présentation + 0069 shared-memory-queue POSIX + 0070 ROI VAAPI ;
+présentation + 0069 shared-memory-queue POSIX + 0070 ROI VAAPI +
+0071 découplage audio/render ;
 0067 = ROI QSV, autre branche — voir NUMEROTATION-PATCHES.md),
 configure le preset
 `ubuntu` avec `-DENABLE_BROWSER=OFF`, puis build Pulsar.
