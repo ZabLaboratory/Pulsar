@@ -46,10 +46,14 @@ récupérés seulement si état `STOPPING` (sinon suppression manuelle
 
 ## CI (H3)
 
-Job `linux-native` ajouté à `.github/workflows/pipeline.yml`
+Job `linux-native` défini pour `.github/workflows/pipeline.yml`
 (ubuntu-24.04, fork depuis le submodule `upstream/`, CTest, tarball
-en artefact). Défini sur la branche, **aucun run déclenché** ; il
-tournera au merge. `build-linux-fork.sh` génère les copies LF des
+en artefact). **Blocage push mesuré** : `push_files` refuse le
+fichier workflow (`403 Resource not accessible by integration`,
+l'intégration GitHub n'a pas le scope workflows) — le diff exact est
+livré dans `docs/linux-port/pipeline-linux-native.patch`
+(`git apply` à la racine) et attend un push par Mathias ou un scope
+workflows. Aucun run déclenché. `build-linux-fork.sh` génère les copies LF des
 patches depuis `patches/` si `patches-lf/` est absent (clone frais /
 CI) et accepte `--fork-dir`.
 

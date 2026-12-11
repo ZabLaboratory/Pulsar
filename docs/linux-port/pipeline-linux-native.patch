@@ -1,0 +1,60 @@
+diff --git a/.github/workflows/pipeline.yml b/.github/workflows/pipeline.yml
+index f9cde3d..d6ffab1 100644
+--- a/.github/workflows/pipeline.yml
++++ b/.github/workflows/pipeline.yml
+@@ -159,6 +159,55 @@ jobs:
+             echo "code=false" >> "$GITHUB_OUTPUT"
+           fi
+ 
++  # ── Linux natif (socle Linux, H3/A5, iteration 8) ────────────────
++  # Build natif ubuntu du socle Linux v1 : fork (preset ubuntu,
++  # ENABLE_BROWSER=OFF, serie patches-linux 31 patches) + pulsar +
++  # plugins portables + CTest (12 tests, probes loopback incluses,
++  # Xvfb/llvmpipe) + tarball.  Aucune preuve GPU/encodeur/affichage :
++  # les runners n'ont pas de GPU, le manifest reste x264.
++  # Defini sur la branche linux ; se declenchera au merge (zero run
++  # volontaire pendant le chantier).  Le fork vient du submodule
++  # upstream/ (pin), pas d'un clone reseau.
++  linux-native:
++    name: linux-native
++    needs: changes
++    if: needs.changes.outputs.code == 'true'
++    runs-on: ubuntu-24.04
++    timeout-minutes: 60
++    steps:
++      - name: Checkout (with submodules)
++        uses: actions/checkout@v4
++        with:
++          submodules: recursive
++          fetch-depth: 0
++
++      - name: Build fork OBS (preset ubuntu, patches Linux)
++        run: |
++          bash scripts/build-linux-fork.sh \
++            --work-dir "$RUNNER_TEMP/pulsar-linux" \
++            --fork-dir "$GITHUB_WORKSPACE/upstream"
++
++      - name: Build Pulsar + plugins portables + tests
++        run: |
++          bash scripts/build-linux-pulsar.sh \
++            --fork-dir "$GITHUB_WORKSPACE/upstream" \
++            --build-dir "$RUNNER_TEMP/pulsar-build"
++
++      - name: CTest Linux (probes loopback incluses)
++        run: |
++          sudo apt-get install -y xvfb patchelf
++          ctest --test-dir "$RUNNER_TEMP/pulsar-build" --output-on-failure
++
++      - name: Package tarball Linux
++        run: bash scripts/package-linux.sh
++
++      - name: Upload tarball
++        uses: actions/upload-artifact@v4
++        with:
++          name: pulsar-linux-x64
++          path: dist/pulsar-linux-x64-*.tar.gz*
++          if-no-files-found: error
++
+   # ── Stage 1 : lint ────────────────────────────────────────────────
+   # Cheap fail-fast checks that don't need the build. Source-grep for
+   # forbidden patterns, patch lint against pinned upstream SHA, plugin
