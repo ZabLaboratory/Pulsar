@@ -5,6 +5,10 @@
 //   replay <journal> [--from-seq N] [--to-seq N] [--from-media-ns N] [--to-media-ns N]
 //   export-edl <journal> <out.edl> [--fps 25]
 //   parse-edl <in.edl> [--fps 25]
+//   compact <journal> <keep_from_seq> <archive> <manifest>
+//   verify-manifest <dir> <manifest>
+//   prune <dir> <manifest> <keep_segments>
+//   verify-anchored <journal> <first_seq> <prev_hash> <min_media_ns>
 #include "continuum/continuum.h"
 #include <algorithm>
 #include <chrono>
@@ -111,6 +115,32 @@ int main(int argc, char** argv) {
                 std::printf("segment source=%s output=%s in_frame=%lld out_frame=%lld take_seq=%llu\n",
                             s.source_id.c_str(), s.output_id.c_str(), (long long)s.in_frame,
                             (long long)s.out_frame, (unsigned long long)s.take_seq);
+        } else if (cmd == "compact") {
+            auto infos = compact_split(path, std::stoull(argv[3]), argv[4]);
+            Manifest m; m.segments = infos;
+            write_manifest(argv[5], m);
+            for (auto& si : infos)
+                std::printf("segment file=%s first_seq=%llu last_seq=%llu count=%llu head=%s file_sha256=%s\n",
+                            si.file.c_str(), (unsigned long long)si.first_seq,
+                            (unsigned long long)si.last_seq, (unsigned long long)si.count,
+                            si.head_hash.c_str(), si.file_sha256.c_str());
+        } else if (cmd == "verify-manifest") {
+            Manifest m = read_manifest(argv[3]);
+            uint64_t n = verify_manifest(path, m);
+            std::printf("manifest_ok segments=%zu verified_events=%llu\n",
+                        m.segments.size(), (unsigned long long)n);
+        } else if (cmd == "prune") {
+            Manifest m = prune_segments(path, argv[3], size_t(std::stoull(argv[4])));
+            size_t pruned = 0; for (auto& si : m.segments) if (si.pruned) pruned++;
+            std::printf("pruned_segments=%zu retained_segments=%zu\n", pruned,
+                        m.segments.size() - pruned);
+        } else if (cmd == "verify-anchored") {
+            Anchor a; a.present = true; a.first_seq = std::stoull(argv[3]);
+            a.prev_hash = argv[4]; a.min_media_ns = std::stoll(argv[5]);
+            LoadResult lr = load_journal(path, false, a);
+            std::printf("anchored_ok count=%zu first_seq=%llu torn_tail=%d\n",
+                        lr.events.size(), (unsigned long long)lr.first_seq,
+                        lr.torn_tail ? 1 : 0);
         } else { std::fprintf(stderr, "unknown command %s\n", cmd.c_str()); return 2; }
     } catch (const std::exception& e) {
         std::fprintf(stderr, "ERROR: %s\n", e.what());

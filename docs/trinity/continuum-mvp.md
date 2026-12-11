@@ -1,6 +1,6 @@
 # Continuum MVP — journal causal, replay, EDL
 
-Statut : MVP implémenté sur branche de recherche (`Anaïs-Recherche-trinite-continuum`),
+Statut : MVP implémenté, puis complété le 2026-12-11 — voir [continuum-complet.md](continuum-complet.md) et [continuum-orion-contract.md](continuum-orion-contract.md). MVP d'origine : implémenté sur branche de recherche (`Anaïs-Recherche-trinite-continuum`),
 module isolé `trinity/continuum/`, **non câblé** au build Pulsar (ni Windows ni
 socle Linux touchés). Proposition d'origine : [continuum.md](continuum.md).
 
