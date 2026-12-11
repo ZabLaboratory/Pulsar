@@ -263,6 +263,15 @@ else()
 endif()
 # No-op off Windows (see the A4/H1 note above): B3 transport rewrite.
 add_subdirectory(tests/return-queue-safety)
+# Iteration 4 (Linux socle D2/ROI + D5/IDR): ROI + request_keyframe
+# calls against the real fork libobs/obs-x264. Its CMakeLists returns
+# early on Windows and when the fork build is absent.
+add_subdirectory(tests/encoder-roi-probe)
+# Iteration 5 (Linux socle F1 presentation): windowed EGL present
+# probe (obs_display under Xvfb/llvmpipe + patch 0067 counters).
+# Its CMakeLists returns early on Windows and when the fork build
+# is absent.
+add_subdirectory(tests/program-present-linux-probe)
 
 if(NOT WIN32)
     # H2 (Linux): shell equivalent of run-probes.ps1 for the portable

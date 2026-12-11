@@ -9,7 +9,7 @@
 #      libobs des patches gardes + du fix-up -Werror (etape 2, patches-linux/)
 #   4. configure preset ubuntu + -DENABLE_BROWSER=OFF (pas de CEF)
 #   5. build ninja -j2 des cibles libobs-opengl obs-x264 obs-ffmpeg obs-nvenc
-#      obs-frontend-api
+#      obs-qsv11 obs-frontend-api
 #
 # Resultat mesure le 2026-12-11 (etape 2) : 15/23 patches portables appliques
 # a l'etape 1 + 12/12 (4 extraits libobs + 8 portables dependants + fix-up)
@@ -143,9 +143,15 @@ for f in \
   0059-fix-source-telemetry-profiling-lease.patch ; do
   apply_one "$f" "$FORK_DIR"
 done
+# Etape 4 (D5) : patch IDR rebase 0066 (ex-0065 v2, hunk obs-encoder.h
+# rebase apres get_pending_packet de 0051), livre dans patches-linux/.
+apply_one "0066-feat-libobs-encoder-request-keyframe.patch" "$FORK_DIR" "$EXTRACTS_DIR"
+# Etape 5 (F1) : diagnostics presentation Program OpenGL/EGL (knob
+# PULSAR_EGL_SWAP_INTERVAL + compteurs present), livre dans patches-linux/.
+apply_one "0067-linux-opengl-program-present-diagnostics.patch" "$FORK_DIR" "$EXTRACTS_DIR"
 echo "--- resume patches ---"
 grep -E '^APPLY' "$PATCH_LOG"
-echo "appliques: $(grep -c '^APPLY .* rc=0' "$PATCH_LOG") / 28 (23 portables + 4 extraits + 1 fix-up)"
+echo "appliques: $(grep -c '^APPLY .* rc=0' "$PATCH_LOG") / 30 (23 portables + 4 extraits + 1 fix-up + 0066 IDR + 0067 present)"
 
 # --- 4. Configure preset ubuntu, sans browser (evite le telechargement CEF) ---
 cmake --preset ubuntu -DENABLE_BROWSER=OFF 2>&1 | tee "$LOG_DIR/configure.log"
@@ -156,7 +162,7 @@ cmake --preset ubuntu -DENABLE_BROWSER=OFF 2>&1 | tee "$LOG_DIR/configure.log"
 # et pulsar-websocket lient libobs-frontend-api.so.
 START=$(date +%s)
 cd "$FORK_DIR/build_ubuntu"
-ninja -j2 libobs-opengl obs-x264 obs-ffmpeg obs-nvenc obs-frontend-api 2>&1 | tee "$LOG_DIR/build.log"
+ninja -j2 libobs-opengl obs-x264 obs-ffmpeg obs-nvenc obs-qsv11 obs-frontend-api 2>&1 | tee "$LOG_DIR/build.log"
 echo "BUILD_SECONDS=$(( $(date +%s) - START ))"
 echo "OK : artefacts dans $FORK_DIR/build_ubuntu/{libobs,libobs-opengl,plugins/{obs-ffmpeg,obs-nvenc,obs-x264},frontend/api}"
 # Etape 2 : le staging rundir du fork copie libobs-opengl.so.30 et cree le

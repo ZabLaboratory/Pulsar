@@ -33,7 +33,9 @@ fait appliquer les 8 portables en échec à l'étape 1 :
 0028, 0030, 0031, 0045, 0046b, 0049,
 0050-libobs, 0051, 0053, 0054, 0055, 0056,
 0056-linux-unused-var-fixup,
-0057, 0058, 0059
+0057, 0058, 0059,
+0066 (IDR, itération 4),
+0067 (présentation OpenGL, itération 5)
 ```
 
 Résultat mesuré 2026-12-11 : **12/12 appliqués, 0 échec** (11 extraits +
@@ -48,4 +50,45 @@ indépendant de la copie de build). Le script `scripts/build-linux-fork.sh`
 - 0042 et 0052 (gardés, partie `libobs/graphics/` et `threading.h` /
   `nvenc`) : non requis par le build headless — à extraire quand un
   consommateur Linux les exigera.
-- Le patch IDR 0066 : itération 4 (rebase 1 hunk, étape 0 §5.4).
+- Le patch IDR : livré en itération 4, voir ci-dessous.
+
+## 0066 — IDR `obs_encoder_request_keyframe()` (itération 4, D5)
+
+`0066-feat-libobs-encoder-request-keyframe.patch` : rebase du patch IDR
+v2 (ex-0065) sur la série Linux complète. 1 seul hunk en conflit
+(`libobs/obs-encoder.h`) : `request_keyframe` est appendu après
+`get_pending_packet` (0051 ; commentaire retouché par 0052, non appliqué
+dans la série Linux) au lieu d'après `get_priming_samples`. Reste
+celui de la v2 plus une garde `context.data` NULL (segfault mesuré par
+la probe ROI sur encodeur non initialisé, corrigé) : 102 insertions,
+6 fichiers, commentaires renommés 0065 → 0066. Application en dernier, après 0059.
+`git apply --check` OK aller (clone scratch sur la série complète) et
+retour (copie de build appliquée) ; compilation libobs + obs-x264 +
+obs-nvenc mesurée en itération 4 (`NV_ENC_PIC_FLAG_FORCEIDR` résout
+dans les headers FFnvcodec installés). Preuve 100 Takes : PC ou machine
+Linux avec GPU, non simulée.
+
+**Collision de numéro à trancher** : le patch ROI QSV (branche
+`Anaïs-Recherche-pulsar-roi-qsv`, tête `ece1fc2f`) revendique aussi
+0066. `patches-linux/` est une série séparée ; quand les deux patches
+entreront dans `patches/` de main, un des deux devra passer en 0067.
+Le patch ROI QSV lui-même n'est pas recopié ici : `git apply --check`
+OK sur la copie de build Linux (itération 4), compilation obs-qsv11
+avec le cap ROI v1 vérifiée dans la copie de build.
+
+## 0067 — Présentation Program OpenGL/EGL (itération 5, F1)
+
+`0067-linux-opengl-program-present-diagnostics.patch` : contrepartie Linux
+du patch 0065 (file D3D11). EGL n'a ni maximum-frame-latency ni waitable
+object : pas de file à borner, le compositeur/serveur X possède le rythme.
+Le patch apporte le knob opt-in `PULSAR_EGL_SWAP_INTERVAL=0|1` (défaut 0,
+valeur historiquement codée en dur dans `gl-x11-egl.c`/`gl-wayland-egl.c`)
+et des compteurs readiness/present exportés par
+`pulsar_opengl_program_present_snapshot()` (`gl-nix.c`, header
+`pulsar-program-present-linux.h`). 100 insertions, 5 fichiers, défaut et
+Windows inchangés. Généré par `git diff` sur la copie de build (série
+complète + 0066), `git apply --check -R` OK, compilation libobs-opengl
+mesurée, probe `tests/program-present-linux-probe` PASS sous
+Xvfb/llvmpipe (voir `docs/linux-port/ETAPE5.md`). Preuve d'affichage réelle
+(GPU + écran, latence de présentation) : non simulée. Numéro : si le patch
+ROI QSV prend 0067 à l'entrée dans `patches/` de main, celui-ci → 0068.
