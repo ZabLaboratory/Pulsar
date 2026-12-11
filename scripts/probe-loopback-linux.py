@@ -146,13 +146,24 @@ def main():
     logf = open(log_path, "wb")
     # No xvfb-run wrapper: it does not exec, so a SIGTERM sent to the
     # Popen child would kill the wrapper and orphan pulsar. Start Xvfb
-    # directly and hand pulsar its DISPLAY instead.
-    xvfb = subprocess.Popen(["Xvfb", ":99", "-screen", "0", "1280x1024x24",
+    # directly and hand pulsar its DISPLAY instead. Pick a free display
+    # number: a stale Xvfb left by an earlier killed run still owns its
+    # socket (and its Xauthority), and DISPLAY pointing at it fails with
+    # "Authorization required, but no authorization protocol specified".
+    display = None
+    for candidate in range(90, 180):
+        if not os.path.exists(f"/tmp/.X11-unix/X{candidate}"):
+            display = candidate
+            break
+    if display is None:
+        print("error: no free X display number")
+        return 1
+    xvfb = subprocess.Popen(["Xvfb", f":{display}", "-screen", "0", "1280x1024x24",
                              "-nolisten", "tcp"],
                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    env["DISPLAY"] = ":99"
+    env["DISPLAY"] = f":{display}"
     for _ in range(50):
-        if os.path.exists("/tmp/.X11-unix/X99"):
+        if os.path.exists(f"/tmp/.X11-unix/X{display}"):
             break
         time.sleep(0.1)
     proc = subprocess.Popen([args.exe], stdout=logf, stderr=subprocess.STDOUT, env=env)
