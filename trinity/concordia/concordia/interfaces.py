@@ -71,9 +71,12 @@ SDI_REQUIREMENTS = (
 NDI_REQUIREMENTS = (
     HardwareRequirement(
         "SDK",
-        "NDI SDK (Vizrt/NDI, free with licence terms; redistribution "
-        "terms apply to shipped binaries) -- Processing.NDI.Lib",
-        "NDI is a proprietary protocol; no clean-room reimplementation"),
+        "NDI SDK 6.4 (Vizrt): download form + e-mailed link + licence "
+        "acceptance by the licensee; runtime dlopen'ed from the "
+        "operator install, never bundled (concordia/ndi.py, "
+        "docs/trinity/concordia-ndi.md)",
+        "NDI is a proprietary protocol; no interoperable free "
+        "reimplementation (evaluated 2026-12-11)"),
     HardwareRequirement(
         "network",
         "gigabit (or better) LAN, multicast/mDNS discovery allowed, "
@@ -142,8 +145,9 @@ DESCRIPTORS = {
     "ndi": GatewayDescriptor(
         "ndi", "NDI (TCP/UDP, mDNS discovery)", "ndi:<sender-clock>",
         ("video", "audio"), NDI_REQUIREMENTS,
-        notes="NDI receiver backend; sender timestamps are not PTP, "
-              "clock_domain must say so"),
+        notes="sender+receiver backend written (concordia/ndi.py), "
+              "not yet exercised: licence acceptance pending; sender "
+              "timestamps are not PTP, clock_domain must say so"),
     "st2110": GatewayDescriptor(
         "st2110", "SMPTE ST 2110-20/-30/-40 (RTP/UDP)", "ptp:<domain>",
         ("video", "audio"), ST2110_REQUIREMENTS,
