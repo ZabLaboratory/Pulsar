@@ -35,7 +35,8 @@ fait appliquer les 8 portables en échec à l'étape 1 :
 0056-linux-unused-var-fixup,
 0057, 0058, 0059,
 0066 (IDR, itération 4),
-0067 (présentation OpenGL, itération 5)
+0067 (présentation OpenGL, itération 5),
+0068 (shared-memory-queue POSIX, itération 7)
 ```
 
 Résultat mesuré 2026-12-11 : **12/12 appliqués, 0 échec** (11 extraits +
@@ -92,3 +93,30 @@ mesurée, probe `tests/program-present-linux-probe` PASS sous
 Xvfb/llvmpipe (voir `docs/linux-port/ETAPE5.md`). Preuve d'affichage réelle
 (GPU + écran, latence de présentation) : non simulée. Numéro : si le patch
 ROI QSV prend 0067 à l'entrée dans `patches/` de main, celui-ci → 0068.
+
+## 0068 — `shared-memory-queue` POSIX (itération 7, B3)
+
+`0068-linux-shared-memory-queue-posix.patch` : le fichier du fork
+(229 lignes au pin, pas 609 — les patches 0011/0023/0035/0040/0048
+qui l'étendent ne sont pas dans la série Linux) était Win32
+uniquement. Le patch garde le code Windows byte-identique sous
+`#ifdef _WIN32` et ajoute le backend POSIX sous `#else` :
+`shm_open`/`mmap` (lecteur `PROT_READ`, atomic loads uniquement) +
+sémaphore nommé comme jeton d'exclusion writer (`O_EXCL`, comme la
+sonde `OpenFileMappingW` ; unlink writer avec l'objet shm). Layout
+inchangé (`queue_header` + 3 slots) ; `reserved[0..2]`, à zéro dans
+la file legacy, portent magic POSIX, version metadata et taille de
+frame-header. Les files nommées de retour utilisent le layout
+0011/0023 (seqlock + metadata 576 o) ; `OBSVirtualCamVideo` garde
+son header legacy 32 o. L'API étendue 0011/0023/0048
+(`write_ex`/`read_ex`/`has_unread_frame`/compteurs) est déclarée
+sans condition dans le header et implémentée côté POSIX ; côté
+Windows elle vient toujours de la série `patches/`. 551 insertions,
+2 fichiers, généré par `git diff` sur la copie de build (série
+complète + 0066 + 0067), `git apply --check -R` OK, appliqué après
+0067 par `scripts/build-linux-fork.sh` (compteur 31). Preuves :
+compilation `-Wall -Wextra -Werror` propre, CTest
+`return-queue-runtime` PASS, writer/reader inter-processus PASS,
+`/dev/shm` propre après close (voir `docs/linux-port/ETAPE7-8.md`).
+Numéro : si le ROI QSV prend 0067 à l'entrée dans `patches/` de
+main, 0067 présentation → 0068 et celui-ci → 0069.

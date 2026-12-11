@@ -134,10 +134,10 @@ enable_testing()
 # whose test body is Windows-only and would pass vacuously on Linux --
 # pulsar-headless-shutdown, probe-nvenc-*, native-rtmp-receiver;
 # program-display-144 and d3d11-return-transport were never wired here).
-# return-queue-safety is listed with the pure tests but its own
-# CMakeLists returns early off Windows: queue-runtime-test.c includes
-# <windows.h> and links the Win32-only shared-memory-queue (B3), so on
-# Linux it registers no test until that transport is rewritten.
+# return-queue-safety (B3, iteration 7): the shared-memory-queue now
+# has a POSIX backend (patches-linux/0068), so queue-runtime-test.c
+# runs on Linux too (pthread producer, same checks); its CMakeLists
+# only skips when the patched fork checkout is absent.
 if(WIN32)
     add_test(
         NAME    pulsar-offline-probes
@@ -261,7 +261,7 @@ else()
         "equal-view-swap test skipped: ${PULSAR_UPSTREAM_DIR}/libobs/obs-view.c "
         "not found (patched fork checkout absent)")
 endif()
-# No-op off Windows (see the A4/H1 note above): B3 transport rewrite.
+# B3 (iteration 7): POSIX shared-memory-queue runtime test.
 add_subdirectory(tests/return-queue-safety)
 # Iteration 4 (Linux socle D2/ROI + D5/IDR): ROI + request_keyframe
 # calls against the real fork libobs/obs-x264. Its CMakeLists returns

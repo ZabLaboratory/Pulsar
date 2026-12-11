@@ -17,7 +17,7 @@
 # 34 s, 0 erreur, 0 warning ; les 5 composants compilent et lient.
 #
 # Usage :
-#   scripts/build-linux-fork.sh [--patches-dir DIR] [--work-dir DIR] [--skip-apt]
+#   scripts/build-linux-fork.sh [--patches-dir DIR] [--work-dir DIR] [--fork-dir DIR] [--skip-apt]
 #     --patches-dir : copies LF des patches (defaut : ../pulsar-linux/patches-lf
 #                     si present, sinon patches-lf/ a cote du script — voir §3)
 #     --work-dir    : racine de travail (defaut : ~/workspace/pulsar-linux)
@@ -28,12 +28,14 @@ set -euo pipefail
 
 PATCHES_DIR=""
 WORK_DIR="${HOME}/workspace/pulsar-linux"
+FORK_DIR=""
 SKIP_APT=0
 
 while [ $# -gt 0 ]; do
   case "$1" in
     --patches-dir) PATCHES_DIR="$2"; shift 2 ;;
     --work-dir) WORK_DIR="$2"; shift 2 ;;
+    --fork-dir) FORK_DIR="$2"; shift 2 ;;
     --skip-apt) SKIP_APT=1; shift ;;
     *) echo "usage: $0 [--patches-dir DIR] [--work-dir DIR] [--skip-apt]" >&2; exit 2 ;;
   esac
@@ -42,10 +44,19 @@ done
 if [ -z "$PATCHES_DIR" ]; then
   if [ -d "$WORK_DIR/patches-lf" ]; then PATCHES_DIR="$WORK_DIR/patches-lf";
   elif [ -d "$(dirname "$0")/../patches-lf" ]; then PATCHES_DIR="$(dirname "$0")/../patches-lf";
+  elif [ -d "$(dirname "$0")/../patches" ]; then
+    # Clone frais / CI : copies LF generees depuis patches/ du repo
+    # (certains patches y sont en CRLF, git apply les refuse sur Linux).
+    PATCHES_DIR="$WORK_DIR/patches-lf"
+    mkdir -p "$PATCHES_DIR"
+    for f in "$(dirname "$0")"/../patches/*.patch; do
+      sed 's/\r$//' "$f" > "$PATCHES_DIR/$(basename "$f")"
+    done
+    echo "patches-lf generes depuis patches/ dans $PATCHES_DIR"
   else echo "ERREUR: patches-lf introuvable (option --patches-dir)" >&2; exit 1; fi
 fi
 
-FORK_DIR="$WORK_DIR/obs-studio-build"
+if [ -z "$FORK_DIR" ]; then FORK_DIR="$WORK_DIR/obs-studio-build"; fi
 LOG_DIR="$WORK_DIR/logs"
 mkdir -p "$LOG_DIR"
 PIN="bd73b922891e56839b0bc86bdc519802802f9d68"
@@ -149,9 +160,12 @@ apply_one "0066-feat-libobs-encoder-request-keyframe.patch" "$FORK_DIR" "$EXTRAC
 # Etape 5 (F1) : diagnostics presentation Program OpenGL/EGL (knob
 # PULSAR_EGL_SWAP_INTERVAL + compteurs present), livre dans patches-linux/.
 apply_one "0067-linux-opengl-program-present-diagnostics.patch" "$FORK_DIR" "$EXTRACTS_DIR"
+# Etape 7 (B3) : backend POSIX shared-memory-queue (shm_open/mmap +
+# semaphore nomme), livre dans patches-linux/.
+apply_one "0068-linux-shared-memory-queue-posix.patch" "$FORK_DIR" "$EXTRACTS_DIR"
 echo "--- resume patches ---"
 grep -E '^APPLY' "$PATCH_LOG"
-echo "appliques: $(grep -c '^APPLY .* rc=0' "$PATCH_LOG") / 30 (23 portables + 4 extraits + 1 fix-up + 0066 IDR + 0067 present)"
+echo "appliques: $(grep -c '^APPLY .* rc=0' "$PATCH_LOG") / 31 (23 portables + 4 extraits + 1 fix-up + 0066 IDR + 0067 present + 0068 smq POSIX)"
 
 # --- 4. Configure preset ubuntu, sans browser (evite le telechargement CEF) ---
 cmake --preset ubuntu -DENABLE_BROWSER=OFF 2>&1 | tee "$LOG_DIR/configure.log"

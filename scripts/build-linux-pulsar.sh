@@ -84,7 +84,7 @@ cmake --build "$BUILD_DIR" --target pulsar-headless pulsar-websocket \
   output-classify-probe-test output-attempt-settled-probe-test \
   ws-debug-probe-test log-handler-probe-test \
   pulsar-dual-lane-config-probe pulsar-transition-controller-probe \
-  pulsar-media-transition-config-probe equal-view-swap -- -j2
+  pulsar-media-transition-config-probe equal-view-swap return-queue-runtime -- -j2
 
 echo "OK :"
 echo "  binaire   : $FORK_BUILD_DIR/rundir/Debug/bin/pulsar"
