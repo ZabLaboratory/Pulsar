@@ -271,7 +271,9 @@ if(NOT WIN32)
     if(TARGET pulsar-headless)
         add_test(
             NAME    pulsar-offline-probes-linux
-            COMMAND "${CMAKE_CURRENT_SOURCE_DIR}/scripts/run-probes.sh"
+            # Via bash explicitly: push_files does not preserve the
+            # executable bit, so a fresh checkout may have it at 644.
+            COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/scripts/run-probes.sh"
                     --exe "$<TARGET_FILE:pulsar-headless>"
             WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
         )
