@@ -48,7 +48,8 @@ branches restantes et invalide leurs docs/scripts.
 | 0068 | Présentation Program OpenGL/EGL Linux | appliqué série Linux, compilé, probe PASS | `patches-linux/0068-linux-opengl-program-present-diagnostics.patch` (ex-0067) |
 | 0069 | shared-memory-queue POSIX + nettoyage orphelins | appliqué série Linux, CTest PASS | `patches-linux/0069-linux-shared-memory-queue-posix.patch` (ex-0068) |
 | 0070 | ROI VAAPI (cap + side-data FFmpeg) | chantier 4 continuation | `patches-linux/0070-linux-ffmpeg-vaapi-roi.patch` |
-| 0071+ | libre — prochain patch, quelle que soit la branche | — | demander la place ici d'abord |
+| 0071 | Découplage audio/render (snapshot sous lock, rendu hors lock) | appliqué série Linux, prouvé RTMP 35 s | `patches-linux/0071-linux-audio-render-lock-decoupling.patch` |
+| 0072+ | libre — prochain patch, quelle que soit la branche | — | demander la place ici d'abord |
 
 ## Conséquences appliquées sur cette branche
 
@@ -61,7 +62,7 @@ branches restantes et invalide leurs docs/scripts.
   ce sont des archives, pas des références vivantes. Ce fichier est
   la référence vivante.
 - Série revérifiée par application complète en séquence depuis le pin
-  (compteur du script, 31 + 0070).
+  (compteur du script, 33 avec 0071).
 - À l'entrée dans main : déplacer les fichiers dans `patches/` dans
   l'ordre de la file, mettre à jour `docs/LIBOBS-CHANGES.md` et le
   compteur de `patches/README.md` à chaque entrée. Le patch QSV 0067
