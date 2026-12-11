@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
-# build-linux-pulsar.sh — Configure + build Pulsar cote Linux (etape 2).
+# build-linux-pulsar.sh — Configure + build Pulsar cote Linux (etapes 2-3).
 #
-# Construit pulsar-headless (binaire `pulsar`), pulsar-frontend-stub et
-# pulsar-websocket contre le fork OBS deja builde par
-# scripts/build-linux-fork.sh. Seuls ces trois composants sont construits
-# en v1 minimal : multi-stream, scene-source, browser, camera-effects et
-# capture-effects sont a l'iteration 3 (leurs CMakeLists codent encore des
-# chemins Windows -- voir docs/linux-port/ETAPE2.md §6).
+# Construit pulsar-headless (binaire `pulsar`), pulsar-frontend-stub,
+# pulsar-websocket et les quatre plugins portables de l'iteration 3
+# (pulsar-multi-stream sans AMF, pulsar-scene-source,
+# pulsar-capture-effects, pulsar-camera-effects) contre le fork OBS deja
+# builde par scripts/build-linux-fork.sh, plus les tests natifs de
+# logique pure cables pour Linux (A4/H1). pulsar-browser (CEF) reste
+# OFF : iteration 6.
 #
 # Pre-requis : scripts/build-linux-fork.sh (pin bd73b922, preset ubuntu,
 # 23 portables + 4 extraits libobs + fix-up -Werror, cibles libobs-opengl
@@ -20,9 +21,10 @@
 #                   a cote du repo)
 #
 # Resultats mesures le 2026-12-11 (VM 4 CPU / 8 Go, ninja -j2) :
-#   configure 8 s ; build 46 s (stub) + 233 s (websocket, PCH lourde) ;
+#   etape 2 : configure 8 s ; build 46 s (stub) + 233 s (websocket, PCH) ;
 #   binaire  : <fork>/build_ubuntu/rundir/Debug/bin/pulsar (9,3 Mo)
 #   websocket: <fork>/build_ubuntu/rundir/Debug/lib/x86_64-linux-gnu/obs-plugins/obs-websocket.so
+#   etape 3 : voir docs/linux-port/ETAPE3.md (plugins + tests).
 #
 # Notes :
 # - TMPDIR est force hors de /tmp (tmpfs 512 Mo sur cette VM : la PCH
@@ -69,16 +71,24 @@ echo "== configure ($BUILD_DIR) =="
 cmake -S "$REPO_ROOT" -B "$BUILD_DIR" -G Ninja -DCMAKE_BUILD_TYPE=Debug \
   "-DPULSAR_UPSTREAM_DIR=$FORK_DIR" \
   "-DPULSAR_UPSTREAM_BUILD_DIR=$FORK_BUILD_DIR" \
-  -DPULSAR_BUILD_MULTISTREAM=OFF \
-  -DPULSAR_BUILD_SCENE_SOURCE=OFF \
+  -DPULSAR_BUILD_MULTISTREAM=ON \
+  -DPULSAR_BUILD_SCENE_SOURCE=ON \
   -DPULSAR_BUILD_BROWSER=OFF \
-  -DPULSAR_BUILD_CAMERA_EFFECTS=OFF \
-  -DPULSAR_BUILD_CAPTURE_EFFECTS=OFF
+  -DPULSAR_BUILD_CAMERA_EFFECTS=ON \
+  -DPULSAR_BUILD_CAPTURE_EFFECTS=ON
 
-echo "== build pulsar-headless pulsar-websocket =="
-cmake --build "$BUILD_DIR" --target pulsar-headless pulsar-websocket -- -j2
+echo "== build pulsar + plugins portables + tests logique pure =="
+cmake --build "$BUILD_DIR" --target pulsar-headless pulsar-websocket \
+  pulsar-multi-stream pulsar-scene-source pulsar-capture-effects \
+  pulsar-camera-effects \
+  output-classify-probe-test output-attempt-settled-probe-test \
+  ws-debug-probe-test log-handler-probe-test \
+  pulsar-dual-lane-config-probe pulsar-transition-controller-probe \
+  pulsar-media-transition-config-probe equal-view-swap -- -j2
 
 echo "OK :"
 echo "  binaire   : $FORK_BUILD_DIR/rundir/Debug/bin/pulsar"
 echo "  websocket : $FORK_BUILD_DIR/rundir/Debug/lib/x86_64-linux-gnu/obs-plugins/obs-websocket.so"
-echo "  test      : python3 scripts/probe-loopback-linux.py"
+echo "  plugins   : $FORK_BUILD_DIR/rundir/Debug/lib/x86_64-linux-gnu/obs-plugins/pulsar-*.so"
+echo "  tests     : ctest --test-dir \"$BUILD_DIR\" --output-on-failure"
+echo "  probes    : scripts/run-probes.sh"
