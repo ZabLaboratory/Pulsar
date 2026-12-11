@@ -5,7 +5,9 @@
 // by the standalone runtime-isolation probe. On Windows, ownership is held by
 // named Local-session mutexes; runtime-directory leases additionally retain a
 // no-delete-share directory handle whose volume/file identity is used in the
-// authority key. On POSIX, the fallback is an advisory file lock. In both
+// authority key. On POSIX, the fallback is an advisory file lock (flock); the
+// legacy-alias lease additionally binds the abstract Unix socket
+// "@pulsar-program-preview" as a second kernel-backed singleton. In both
 // cases the lease is kernel-backed rather than a best-effort marker and is
 // recovered by the operating system after an unclean exit.
 #pragma once
@@ -103,6 +105,8 @@ private:
     std::uint32_t authority_thread_id_ = 0;
 #else
     int fd_ = -1;
+    int alias_socket_fd_ = -1; // C5 (Linux): abstract Unix socket held for
+                               // the legacy-alias lease, closed on release
 #endif
 };
 
