@@ -100,6 +100,13 @@
 
 #ifdef _WIN32
 #include <bcrypt.h>
+#else
+// C7 (Linux): BCrypt has no POSIX equivalent; OpenSSL libcrypto provides
+// the same SHA-256 / HMAC-SHA-256 primitives. libssl-dev is a step-1
+// dependency (86 paquets).
+#include <openssl/evp.h>
+#include <openssl/hmac.h>
+#include <openssl/sha.h>
 #endif
 
 #include "pulsar-frontend-stub.h"
@@ -383,6 +390,21 @@ PulsarDualLaneControlBridge g_dualLaneControlBridge;
 // outside both the JSONL artifact and its manifest, and is never serialized.
 // Runtime traces therefore remain verifiable after a file copy/fusion, while
 // a file-only edit cannot be made to look like a producer record.
+#ifndef _WIN32
+// C7 (Linux): shared hex encoder for the OpenSSL branches below.
+std::string traceHexEncode(const unsigned char *digest, std::size_t length)
+{
+    static const char hex[] = "0123456789abcdef";
+    std::string result;
+    result.reserve(length * 2);
+    for (std::size_t i = 0; i < length; ++i) {
+        result.push_back(hex[digest[i] >> 4]);
+        result.push_back(hex[digest[i] & 15]);
+    }
+    return result;
+}
+#endif
+
 static std::string traceSha256(const std::string &text)
 {
 #ifdef _WIN32
@@ -416,8 +438,11 @@ static std::string traceSha256(const std::string &text)
     }
     return result;
 #else
-    (void)text;
-    return {};
+    // C7 (Linux): OpenSSL one-shot SHA-256 -- same digest, same hex form.
+    unsigned char digest[SHA256_DIGEST_LENGTH] = {};
+    if (!SHA256(reinterpret_cast<const unsigned char *>(text.data()), text.size(), digest))
+        return {};
+    return traceHexEncode(digest, sizeof(digest));
 #endif
 }
 
@@ -457,9 +482,17 @@ static std::string traceHmacSha256(const std::vector<unsigned char> &key, const 
     }
     return result;
 #else
-    (void)key;
-    (void)text;
-    return {};
+    // C7 (Linux): OpenSSL one-shot HMAC-SHA-256 -- same MAC, same hex form.
+    if (key.empty())
+        return {};
+    unsigned char digest[SHA256_DIGEST_LENGTH] = {};
+    unsigned int digest_len = 0;
+    const unsigned char *mac = HMAC(EVP_sha256(), key.data(), static_cast<int>(key.size()),
+                                    reinterpret_cast<const unsigned char *>(text.data()), text.size(), digest,
+                                    &digest_len);
+    if (!mac || digest_len != SHA256_DIGEST_LENGTH)
+        return {};
+    return traceHexEncode(digest, digest_len);
 #endif
 }
 
