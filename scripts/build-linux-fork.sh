@@ -176,7 +176,10 @@ cmake --preset ubuntu -DENABLE_BROWSER=OFF 2>&1 | tee "$LOG_DIR/configure.log"
 # et pulsar-websocket lient libobs-frontend-api.so.
 START=$(date +%s)
 cd "$FORK_DIR/build_ubuntu"
-ninja -j2 libobs-opengl obs-x264 obs-ffmpeg obs-nvenc obs-qsv11 obs-frontend-api 2>&1 | tee "$LOG_DIR/build.log"
+# Chantiers 6-7: obs-filters (RNNoise noise_suppress_filter +
+# chroma_key_filter) et linux-v4l2 (virtualcam_output) rejoignent
+# les cibles -- ce sont les equivalents Linux stock de B5/B4.
+ninja -j2 libobs-opengl obs-x264 obs-ffmpeg obs-nvenc obs-qsv11 obs-frontend-api obs-filters linux-v4l2 2>&1 | tee "$LOG_DIR/build.log"
 echo "BUILD_SECONDS=$(( $(date +%s) - START ))"
 echo "OK : artefacts dans $FORK_DIR/build_ubuntu/{libobs,libobs-opengl,plugins/{obs-ffmpeg,obs-nvenc,obs-x264},frontend/api}"
 # Etape 2 : le staging rundir du fork copie libobs-opengl.so.30 et cree le

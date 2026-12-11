@@ -54,7 +54,10 @@ LIBDIR="$RUNDIR/lib/x86_64-linux-gnu"
 for f in "$LIBDIR/libobs.so.30" "$LIBDIR/libobs-opengl.so.30" \
          "$LIBDIR/libobs-frontend-api.so.30" \
          "$LIBDIR/obs-plugins/obs-websocket.so" \
-         "$LIBDIR/obs-plugins/pulsar-multi-stream.so"; do
+         "$LIBDIR/obs-plugins/pulsar-multi-stream.so" \
+         "$LIBDIR/obs-plugins/obs-filters.so" \
+         "$LIBDIR/obs-plugins/linux-v4l2.so" \
+         "$LIBDIR/obs-plugins/pulsar-linux-compat.so"; do
   if [ ! -e "$f" ]; then echo "ERREUR: $f absent du rundir" >&2; exit 1; fi
 done
 
