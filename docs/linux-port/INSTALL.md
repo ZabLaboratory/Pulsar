@@ -1,0 +1,113 @@
+# Pulsar sur Linux — installation (v1, socle Linux)
+
+Périmètre v1 : binaire headless `pulsar` + libobs (OpenGL/EGL) +
+plugins portables + obs-websocket. Hors v1 : browser/CEF, caméra
+virtuelle, nv-filters (décision étape 0). Présentation v1 = offscreen
+EGL (pas d'écran requis ; un serveur X virtuel suffit).
+
+Cible vérifiée : **Ubuntu 24.04 (noble) x86_64**. Le tarball est
+produit depuis un build `Debug` strippé — fonctionnel et vérifié,
+pas optimisé release.
+
+## Option A — tarball (recommandé pour tester)
+
+### 1. Prérequis système
+
+```bash
+sudo apt-get update
+sudo apt-get install -y \
+  libqt6widgets6t64 libavcodec60 libavformat60 libavutil58 \
+  libswscale7 libswresample4 libx264-164 libva2 libva-drm2 libvpl2 \
+  libpulse0 libpipewire-0.3-0t64 libwayland-client0 libegl1 libgl1 \
+  libjansson4 libcurl4t64 libfreetype6 libfontconfig1 \
+  libsrt1.5-openssl librist4 libvlc5 libv4l-0t64 libasound2t64 \
+  xvfb
+```
+
+`xvfb` n'est nécessaire que sans serveur X/Wayland réel (headless).
+Sur une machine avec GPU NVIDIA, NVENC exige en plus le pilote
+propriétaire (`libnvidia-encode.so.1`) ; VAAPI/QSV exigent
+`/dev/dri` (Intel/AMD). Sans GPU, l'encodeur actif est x264.
+
+### 2. Extraction et lancement
+
+```bash
+tar -xzf pulsar-linux-x64-v3.0.3.tar.gz
+cd pulsar-linux-x64-v3.0.3
+# Headless (X virtuel) :
+Xvfb :99 -screen 0 1280x1024x24 -nolisten tcp &
+DISPLAY=:99 PULSAR_PORT=4455 PULSAR_PASSWORD=<redacted> \
+  PULSAR_RUNTIME_ROOT="$PWD/state" ./bin/pulsar
+```
+
+Le démarrage publie `PULSAR_READY ...` sur stdout quand
+obs-websocket écoute. Arrêt gracieux : `SIGTERM` (exit 0).
+Avec un vrai serveur X ou Wayland, lancer `./bin/pulsar` directement
+sans Xvfb.
+
+Layout du tarball (layout rundir OBS, ne pas déplacer les morceaux
+séparément — les chemins sont relatifs à l'exécutable) :
+
+```
+bin/pulsar, bin/obs-ffmpeg-mux
+lib/x86_64-linux-gnu/libobs.so*, libobs-opengl.so*,
+                     libobs-frontend-api.so*, obs-plugins/*.so
+share/obs/{libobs,obs-plugins}/   (effets, locales, assets)
+INSTALL.md, MANIFEST.txt
+```
+
+## Option B — build depuis les sources
+
+Prérequis : Ubuntu 24.04, accès au fork `ZabLaboratory/obs-studio`
+(pin `bd73b922`), ~10 Go de disque, ne pas builder dans `/tmp`
+(tmpfs). Le script installe les dépendances apt (86 paquets, liste
+du fork), clone le fork, applique les 31 patches de la série Linux
+(23 portables + 4 extraits libobs + fix-up + 0066 IDR + 0067
+présentation + 0068 shared-memory-queue POSIX), configure le preset
+`ubuntu` avec `-DENABLE_BROWSER=OFF`, puis build Pulsar.
+
+```bash
+scripts/build-linux.sh --package     # fork + pulsar + tarball dist/
+# ou par étapes :
+scripts/build-linux-fork.sh          # --skip-apt si deps déjà là
+scripts/build-linux-pulsar.sh
+scripts/package-linux.sh             # dist/pulsar-linux-x64-v<VERSION>.tar.gz
+```
+
+`patchelf` (optionnel, `sudo apt-get install patchelf`) nettoie le
+RUNPATH absolu de la machine de build dans le tarball ; sans lui le
+paquet fonctionne quand même (`$ORIGIN` est en premier).
+
+## Tester
+
+Depuis un build (repo) :
+
+```bash
+ctest --test-dir ../pulsar-build --output-on-failure   # 12 tests
+scripts/run-probes.sh                                  # loopback + plugins
+```
+
+Depuis le tarball extrait (vérification d'installation) :
+
+```bash
+scripts/run-probes.sh --exe /chemin/extraction/bin/pulsar
+```
+
+`run-probes.sh` spawn le binaire sous Xvfb, vérifie le bind loopback
+obs-websocket, l'auth, le refus de lease dupliquée, l'arrêt SIGTERM
+exit 0, et l'enregistrement des 4 plugins portables + le manifest
+encodeurs (x264 sans GPU ; `vaapi`/`nvenc`/`qsv` dès que le matériel
+répond).
+
+## Limites connues v1
+
+- Encode réel VAAPI/NVENC/QSV, affichage GPU/écran, latence de
+  présentation : exigent une machine Linux avec GPU — non prouvés
+  en VM (llvmpipe).
+- Pas de browser/CEF, pas de caméra virtuelle, pas de nv-filters.
+- Build `Debug` strippé dans le tarball ; build release à faire
+  avant distribution.
+- Un writer `shared-memory-queue` tué brutalement laisse l'objet
+  shm + le sémaphore dans `/dev/shm` ; la recréation ne les récupère
+  que si l'état est `STOPPING`, sinon supprimer
+  `/dev/shm/pulsar-smq-*` à la main.
