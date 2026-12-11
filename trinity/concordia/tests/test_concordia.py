@@ -307,6 +307,118 @@ class CompleteTest(unittest.TestCase):
         self.assertEqual(data[0], 0x47)
         self.assertGreaterEqual(egress.stats["forwarded_video"], 10)
 
+    def test_relay_egress_multi_client_same_timeline(self):
+        # Primaire + standby alimentés par la même source Concordia :
+        # deux clients concurrents, mêmes PTS, jonction du retardataire
+        # sur keyframe, horloge de playout partagée.
+        import socket
+        import threading
+        import time as _time
+        from concordia.relay import RelayEgress
+        ref = self.store.register_source("cam-multi", "rtmp-pts",
+                                         dict(ESSENCE, audio={
+                                             "codec": "aac",
+                                             "sample_rate": 48000,
+                                             "channels": 2}),
+                                         "rtmp://127.0.0.1:1935/live/x")
+        self.store.close()
+        egress = RelayEgress(self.db, "cam-multi", 12198,
+                             jitter_buffer_ms=50,
+                             start_at="live-keyframe", max_clients=2)
+        egress.start()
+        received = {}
+
+        def client(name, delay):
+            _time.sleep(delay)
+            conn = socket.create_connection(("127.0.0.1", 12198), timeout=5)
+            conn.settimeout(4)
+            data = b""
+            try:
+                while True:
+                    chunk = conn.recv(65536)
+                    if not chunk:
+                        break
+                    data += chunk
+            except (socket.timeout, OSError):
+                pass
+            conn.close()
+            received[name] = data
+
+        threads = [threading.Thread(target=client, args=("primary", 0)),
+                   threading.Thread(target=client, args=("standby", 0.45))]
+        for t in threads:
+            t.start()
+        _time.sleep(0.2)  # les deux clients attendent la source
+        writer = ConcordiaStore(self.db)
+        t0 = _time.monotonic()
+        for seq in range(45):  # 1,5 s à 30 fps, keyframe toutes les 15
+            media_us = seq * 33333
+            key = seq % 15 == 0
+            payload = (b"\x00\x00\x00\x01\x67" if key
+                       else b"\x00\x00\x00\x01\x41") + b"V" * 200
+            writer.put_sample(MediaSample(
+                ref.source_id, 0, media_us, seq, 33333, ref.format_hash,
+                arrival_wall_us=int(_time.monotonic() * 1e6)), payload)
+            writer.put_sample(MediaSample(
+                ref.source_id, 0, media_us, seq, 21333, ref.format_hash,
+                arrival_wall_us=int(_time.monotonic() * 1e6),
+                essence="audio"), b"\xff\xf1" + b"A" * 100)
+            target = t0 + (seq + 1) / 30.0
+            _time.sleep(max(0, target - _time.monotonic()))
+        writer.close()
+        for t in threads:
+            t.join(timeout=10)
+        egress.stop()
+        self.store = ConcordiaStore(self.db)
+        self.assertEqual(egress.stats["clients"], 2)
+        self.assertEqual(egress.stats["clients_peak"], 2)
+
+        def pts_of(data, essence):
+            parser = TsPesParser()
+            aus = parser.feed(data) + parser.flush()
+            return [a.pts_us for a in aus if a.essence == essence]
+
+        v_primary = pts_of(received["primary"], "video")
+        v_standby = pts_of(received["standby"], "video")
+        a_primary = pts_of(received["primary"], "audio")
+        a_standby = pts_of(received["standby"], "audio")
+        self.assertGreaterEqual(len(v_primary), 40)
+        self.assertGreaterEqual(len(v_standby), 20)
+        # Même identité, mêmes frames/timestamps : les PTS standby sont
+        # un sous-ensemble exact des PTS primaire, audio compris.
+        self.assertTrue(set(v_standby) <= set(v_primary))
+        self.assertTrue(set(a_standby) <= set(a_primary))
+        # Jonction standby sur frontière de GOP (keyframe toutes les 15).
+        # (quantification PTS 90 kHz : tolérance 100 µs)
+        r = v_standby[0] % (15 * 33333)
+        self.assertLess(min(r, 15 * 33333 - r), 100)
+        detail = egress.summary()["clients_detail"]
+        self.assertEqual(len(detail), 2)
+        self.assertGreater(detail[1]["join_dropped"], 0)
+
+    def test_relay_egress_max_clients_refused(self):
+        import socket
+        import time as _time
+        from concordia.relay import RelayEgress
+        ref = self.store.register_source("cam-cap", "rtmp-pts", ESSENCE,
+                                         "rtmp://127.0.0.1:1935/live/x")
+        self.store.close()
+        egress = RelayEgress(self.db, "cam-cap", 12197,
+                             jitter_buffer_ms=0, max_clients=1)
+        egress.start()
+        try:
+            c1 = socket.create_connection(("127.0.0.1", 12197), timeout=5)
+            _time.sleep(0.3)
+            c2 = socket.create_connection(("127.0.0.1", 12197), timeout=5)
+            c2.settimeout(2)
+            refused = c2.recv(188) == b""  # fermé par le serveur
+            c1.close(); c2.close()
+        finally:
+            egress.stop()
+            self.store = ConcordiaStore(self.db)
+        self.assertTrue(refused)
+        self.assertEqual(egress.stats["clients_refused"], 1)
+
     def test_security_validation(self):
         from concordia.gateway import validate_bind, validate_port
         from concordia.model import validate_logical_name

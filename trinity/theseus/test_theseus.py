@@ -161,7 +161,11 @@ class TestHotStandby(unittest.TestCase):
         f = t.failovers[0]
         self.assertEqual(f["reason"], "active_disconnected")
         self.assertLessEqual(f["video_gap_ms"], 33)   # vs 500 ms filler MVP
-        self.assertLessEqual(f["audio_gap_ms"], 66)
+        # Frame-accurate : même timeline média des deux côtés, l'audio
+        # déjà entendu est jeté au lieu d'être rejoué en retard.
+        self.assertEqual(f["alignment"], "frame-accurate")
+        self.assertGreater(f["dropped_audio_replay"], 0)
+        self.assertTrue(f["audio_gap_ms"] is None or f["audio_gap_ms"] <= 66)
         self.assertGreater(f["replayed_packets"], 5)  # GOP pré-bufferé rejoué
         video_ts = [ts for m, ts, _ in t.egress.sent if m == 9]
         audio_ts = [ts for m, ts, _ in t.egress.sent if m == 8]
@@ -215,6 +219,145 @@ class TestHotStandby(unittest.TestCase):
         t.handle_media(g2, 9, 100, IDR)
         self.assertIs(t.active, g2)
         self.assertFalse(t.filler_active)
+
+class TestFrameAccurate(unittest.TestCase):
+    def test_repeated_failovers_no_timeline_drift(self):
+        # 5 remplacements : en legacy chaque bascule ajoutait ~l'âge du
+        # GOP (ici 29*33=957 ms) à la timeline ; en frame-accurate la
+        # timeline aval reste collée au temps média.
+        t = make()
+        active = feed_gen(t, base_ts=1000, frames=30)
+        for cycle in range(5):
+            standby = feed_gen(t, base_ts=100000 + cycle * 100000, frames=30)
+            t.generation_disconnected(active)
+            self.assertIs(t.active, standby)
+            f = t.failovers[-1]
+            self.assertEqual(f["alignment"], "frame-accurate")
+            self.assertLessEqual(f["video_gap_ms"], 33)
+            # pas d'accumulation : cible ~ début du GOP, pas last+33
+            self.assertLess(f["timeline_shift_ms"], -500)
+            active = standby
+        # Timeline totale ~ un GOP, pas 6 GOP.
+        self.assertLess(t.last_egress_ts, 2000)
+
+    def test_legacy_fallback_when_standby_unaligned(self):
+        # Standby alimentée par une autre source (arrivées décorrélées) :
+        # corrélation rejetée, repli legacy explicite journalisé.
+        t = make()
+        g1 = feed_gen(t, base_ts=1000, frames=10)
+        for i in range(10, 15):
+            t.handle_media(g1, 8, 1000 + i * 21, AAC)
+        g2 = feed_gen(t, base_ts=5000, frames=10)
+        g2.video_arrivals = [(ts, w + 10000.0)
+                             for ts, w in g2.video_arrivals]
+        t.generation_disconnected(g1)
+        f = t.failovers[-1]
+        self.assertEqual(f["alignment"], "legacy-replay")
+        self.assertEqual(f["timeline_shift_ms"], 0)
+        self.assertLessEqual(f["video_gap_ms"], 33)
+        self.assertLessEqual(f["audio_gap_ms"], 66)
+
+    def test_audio_continuity_after_frame_accurate(self):
+        # Après bascule alignée, la première trame audio live continue
+        # la cadence AAC (gap <= ~2 trames), pas un trou de GOP.
+        t = make()
+        g1 = feed_gen(t, base_ts=1000, frames=30)
+        for i in range(30, 46):
+            t.handle_media(g1, 8, 1000 + i * 21, AAC)
+        last_audio = t.last_audio_egress_ts
+        g2 = feed_gen(t, base_ts=5000, frames=30)
+        t.generation_disconnected(g1)
+        self.assertEqual(t.failovers[-1]["alignment"], "frame-accurate")
+        # audio live standby au-delà du GOP pré-bufferé
+        for i in range(30, 60):
+            t.handle_media(g2, 8, 5000 + i * 21, AAC)
+        audio_ts = [ts for m, ts, _ in t.egress.sent if m == 8]
+        post = [ts for ts in audio_ts if ts > last_audio]
+        self.assertTrue(post)
+        self.assertLessEqual(post[0] - last_audio, 66)
+
+class TestAudioSkewAlignment(unittest.TestCase):
+    def test_standby_audio_skewed_seconds_still_continuous(self):
+        # Moteur standby dont l'audio est timestampé 2,6 s derrière sa
+        # vidéo (mesuré en e2e) : l'offset par essence restaure la
+        # continuité audio au lieu de la jeter comme périmée.
+        t = make()
+        g1 = feed_gen(t, base_ts=1000, frames=30)
+        for i in range(30, 46):
+            t.handle_media(g1, 8, 1000 + i * 21, AAC)
+        last_audio = t.last_audio_egress_ts
+        g2 = th.Generation()
+        t.handle_media(g2, 9, 5000, AVC_SEQ)
+        t.handle_media(g2, 8, 5000, AAC_SEQ)
+        t.handle_media(g2, 9, 5000, IDR)
+        for i in range(1, 30):
+            t.handle_media(g2, 9, 5000 + i * 33, PFRAME)
+            # audio standby décalé de -2600 ms vs sa vidéo
+            t.handle_media(g2, 8, 5000 - 2600 + i * 21, AAC)
+        t.generation_disconnected(g1)
+        f = t.failovers[-1]
+        self.assertEqual(f["alignment"], "frame-accurate")
+        self.assertGreater(f["audio_shift_ms"], 2000)
+        # audio live standby : forwarded, pas jeté
+        n = len(t.egress.sent)
+        for i in range(30, 60):
+            t.handle_media(g2, 8, 5000 - 2600 + i * 21, AAC)
+        audio_ts = [ts for m, ts, _ in t.egress.sent if m == 8]
+        post = [ts for ts in audio_ts if ts > last_audio]
+        self.assertTrue(post)
+        self.assertLessEqual(post[0] - last_audio, 66)
+        self.assertGreater(len(t.egress.sent), n)
+
+class TestAudioHoleFiller(unittest.TestCase):
+    def test_silence_fills_audio_hole_video_continues(self):
+        t = make()
+        g1 = feed_gen(t, base_ts=1000, frames=30)
+        for i in range(30, 46):
+            t.handle_media(g1, 8, 1000 + i * 21, AAC)
+        last_audio = t.last_audio_egress_ts
+        # La vidéo continue 2 s, l'audio décroche (arrivée vieille).
+        for i in range(30, 90):
+            t.handle_media(g1, 9, 1000 + i * 33, PFRAME)
+        g1.last_audio_wall = time.monotonic() - 3.0
+        t._audio_hole_filler_locked()
+        self.assertGreater(t.audio_hole_filler_frames, 50)
+        audio_ts = [ts for m, ts, _ in t.egress.sent if m == 8]
+        gaps = [audio_ts[i] - audio_ts[i - 1]
+                for i in range(1, len(audio_ts))]
+        self.assertLessEqual(max(gaps), 66)  # trou comblé en silence
+        # L'audio actif reprend en retard : jeté, pas compressé.
+        n = len(t.egress.sent)
+        t.handle_media(g1, 8, 1000 + 46 * 21, AAC)
+        self.assertEqual(len(t.egress.sent), n)
+        self.assertGreater(g1.dropped_stale, 0)
+        # Et reprend normalement une fois rattrapé.
+        t.handle_media(g1, 8, 1000 + 140 * 21, AAC)
+        self.assertEqual(len(t.egress.sent), n + 1)
+
+    def test_audio_pts_jump_filled_retroactively(self):
+        t = make()
+        g1 = feed_gen(t, base_ts=1000, frames=30)
+        for i in range(30, 46):
+            t.handle_media(g1, 8, 1000 + i * 21, AAC)
+        # Saut PTS audio de ~700 ms à l'arrivée : silence rétroactif,
+        # vrai audio préservé, aucun gap aval > 66 ms.
+        t.handle_media(g1, 8, 1000 + 46 * 21 + 700, AAC)
+        audio_ts = [ts for m, ts, _ in t.egress.sent if m == 8]
+        gaps = [audio_ts[i] - audio_ts[i - 1]
+                for i in range(1, len(audio_ts))]
+        self.assertLessEqual(max(gaps), 66)
+        self.assertGreater(t.audio_hole_filler_frames, 20)
+
+    def test_stale_audio_resynced_not_dropped_forever(self):
+        t = make()
+        g1 = feed_gen(t, base_ts=1000, frames=30)
+        for i in range(30, 46):
+            t.handle_media(g1, 8, 1000 + i * 21, AAC)
+        # Offset audio cassé de -60 s : resync, pas mort audio définitive.
+        g1.audio_target_ts -= 60000
+        n = len(t.egress.sent)
+        t.handle_media(g1, 8, 1000 + 46 * 21, AAC)
+        self.assertEqual(len(t.egress.sent), n + 1)
 
 class TestZabAuthProvider(unittest.TestCase):
     def test_https_required_off_loopback(self):

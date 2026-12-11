@@ -154,7 +154,7 @@ Findings restants, par sévérité :
 | Sév. | Finding | État |
 |---|---|---|
 | Moyenne | Endpoint stream-key ZabAuth inexistant : sans lui, pas de plateforme réelle ; le mock ne doit jamais servir en prod | Contrat livré, développement ZabAuth requis |
-| Moyenne | Standby non alimenté par la même source Concordia : gap audio 782 ms mesuré au failover combiné | Correctif d'architecture identifié (egress multi-client), non implémenté |
+| Moyenne | Standby non alimenté par la même source Concordia : gap audio 782 ms mesuré au failover combiné | **Corrigé** (branche `Anaïs-Recherche-trinite-max-egress`, `max-egress-frameaccurate.md`) : egress multi-client + bascule frame-accurate, gap audio max 22 ms mesuré sur 5 kill -9 |
 | Faible | RTMP ingest Concordia sans auth (loopback/réseau de confiance assumé) ; passphrase SRT visible dans l'argv ffmpeg local | Documenté, assumé |
 | Faible | Stream key en `str` Python (effacement non garanti), token ZabAuth en variable d'environnement | Documenté ; durcissement déploiement (credential file ACL/systemd, WER off sous Windows) |
 | Faible | Journal sans chiffrement ni signature externe (hash-chain locale seulement) ; token writer bearer local | Documenté ; ancrage externe signé si l'audit l'exige |
@@ -172,8 +172,9 @@ seuls hexadécimaux longs = vecteurs de test SHA-256.
 - **Décision/implémentation** : endpoint stream-key ZabAuth ; vrai Orion
   branché sur le contrat ; plateforme RTMPS réelle (continuité VOD/
   transcodage non garantie par la continuité de socket) ; câblage du
-  plugin Continuum au build racine + activation par défaut ou non ;
-  egress Concordia multi-client pour standby aligné audio.
+  plugin Continuum au build racine + activation par défaut ou non.
+  (Egress Concordia multi-client + bascule frame-accurate : fait,
+  voir `max-egress-frameaccurate.md`.)
 - **Windows/MSVC** : code portable par construction (stdlib, gardes
   POSIX, cross-compilation MinGW pour le natif), **non testé sur
   Windows réel** — à valider sur le PC de Mathias, transport writer
