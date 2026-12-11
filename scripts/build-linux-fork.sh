@@ -1,0 +1,139 @@
+#!/usr/bin/env bash
+# build-linux-fork.sh — Build amont Linux du fork OBS (socle Pulsar, etape 1).
+#
+# Reproduit la procedure validee le 2026-12-11 (rapport docs/linux-port/ETAPE1.md) :
+#   1. dependances apt (Ubuntu 24.04 noble, avec les 2 renommages constates)
+#   2. clone du fork ZabLaboratory/obs-studio au pin bd73b922
+#   3. application des 23 patches LF portables (etape 0)
+#   4. configure preset ubuntu + -DENABLE_BROWSER=OFF (pas de CEF)
+#   5. build ninja -j2 des cibles libobs-opengl obs-x264 obs-ffmpeg obs-nvenc
+#
+# Resultat mesure le 2026-12-11 : 15/23 patches appliques, 8 en echec documente
+# (dependances aux patches gardes 0009/0017/0019/0050 — voir ETAPE1.md §3) ;
+# configure OK (FFnvcodec 12.1.14.0) ; build 154/154 pas, 20 s, 0 erreur,
+# 0 warning ; les 4 composants compilent et lient.
+#
+# Usage :
+#   scripts/build-linux-fork.sh [--patches-dir DIR] [--work-dir DIR] [--skip-apt]
+#     --patches-dir : copies LF des patches (defaut : ../pulsar-linux/patches-lf
+#                     si present, sinon patches-lf/ a cote du script — voir §3)
+#     --work-dir    : racine de travail (defaut : ~/workspace/pulsar-linux)
+#     --skip-apt    : ne pas lancer apt (dependances deja installees)
+# Ne builder JAMAIS dans /tmp (tmpfs 512 Mo sur cette VM).
+# Ne touche jamais a main, ne merge rien.
+set -euo pipefail
+
+PATCHES_DIR=""
+WORK_DIR="${HOME}/workspace/pulsar-linux"
+SKIP_APT=0
+
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --patches-dir) PATCHES_DIR="$2"; shift 2 ;;
+    --work-dir) WORK_DIR="$2"; shift 2 ;;
+    --skip-apt) SKIP_APT=1; shift ;;
+    *) echo "usage: $0 [--patches-dir DIR] [--work-dir DIR] [--skip-apt]" >&2; exit 2 ;;
+  esac
+done
+
+if [ -z "$PATCHES_DIR" ]; then
+  if [ -d "$WORK_DIR/patches-lf" ]; then PATCHES_DIR="$WORK_DIR/patches-lf";
+  elif [ -d "$(dirname "$0")/../patches-lf" ]; then PATCHES_DIR="$(dirname "$0")/../patches-lf";
+  else echo "ERREUR: patches-lf introuvable (option --patches-dir)" >&2; exit 1; fi
+fi
+
+FORK_DIR="$WORK_DIR/obs-studio-build"
+LOG_DIR="$WORK_DIR/logs"
+mkdir -p "$LOG_DIR"
+PIN="bd73b922891e56839b0bc86bdc519802802f9d68"
+
+# --- 1. Dependances apt (liste exacte du script officiel du fork,
+#     .github/scripts/utils.zsh/setup_ubuntu + .Aptfile) ---
+if [ "$SKIP_APT" -eq 0 ]; then
+  echo "== apt-get update =="
+  sudo -n apt-get update
+  echo "== apt-get install (86 paquets ; 2 noms renommes sur noble) =="
+  # libfreetype6-dev -> libfreetype-dev ; libqt6svg6-dev -> qt6-svg-dev (noble).
+  sudo -n apt-get install -y \
+    build-essential libglib2.0-dev extra-cmake-modules lsb-release dh-cmake \
+    libcurl4-openssl-dev libavcodec-dev libavdevice-dev libavfilter-dev \
+    libavformat-dev libavutil-dev libswresample-dev libswscale-dev \
+    libjansson-dev libx11-xcb-dev libgles2-mesa-dev libwayland-dev \
+    libpipewire-0.3-dev libpulse-dev libx264-dev libmbedtls-dev \
+    libgl1-mesa-dev uthash-dev libsimde-dev libluajit-5.1-dev python3-dev \
+    libx11-dev libxcb-randr0-dev libxcb-shm0-dev libxcb-xinerama0-dev \
+    libxcb-composite0-dev libxinerama-dev libxcb1-dev libxcb-xfixes0-dev \
+    swig libcmocka-dev libxss-dev libglvnd-dev libxkbcommon-dev \
+    libatk1.0-dev libatk-bridge2.0-dev libxcomposite-dev libxdamage-dev \
+    libasound2-dev libfdk-aac-dev libfontconfig-dev libfreetype-dev \
+    libjack-jackd2-dev libsndio-dev libspeexdsp-dev libudev-dev libv4l-dev \
+    libva-dev libvlc-dev libpci-dev libdrm-dev nlohmann-json3-dev \
+    libwebsocketpp-dev libasio-dev libqrcodegencpp-dev libffmpeg-nvenc-dev \
+    librist-dev libsrt-openssl-dev qt6-base-dev qt6-svg-dev \
+    qt6-base-private-dev libvpl-dev libvpl2 \
+    ccache cmake curl git jq ninja-build pkg-config
+fi
+
+# --- 2. Clone du fork au pin (copie de build, jamais le clone de travail) ---
+if [ ! -d "$FORK_DIR/.git" ]; then
+  git clone https://github.com/ZabLaboratory/obs-studio.git "$FORK_DIR"
+fi
+cd "$FORK_DIR"
+git checkout --quiet "$PIN"
+git submodule update --init --quiet plugins/obs-browser plugins/obs-websocket
+
+# --- 3. Application des 23 patches LF, ordre numerique ---
+# 8 echouent dans le sous-ensemble seul (dependances aux patches gardes
+# 0009/0017/0019/0050) : le script les consigne et CONTINUE — ne pas appliquer
+# les patches gardes pour compenser (decision d'etape ulterieure).
+PATCH_LOG="$LOG_DIR/patches-apply.log"
+: > "$PATCH_LOG"
+apply_one() {
+  local file="$1" dir="$2"
+  echo "=== $file ===" | tee -a "$PATCH_LOG"
+  if (cd "$dir" && git apply --verbose "$PATCHES_DIR/$file" >> "$PATCH_LOG" 2>&1); then
+    echo "APPLY $file rc=0" | tee -a "$PATCH_LOG"
+  else
+    echo "APPLY $file rc=1 (voir $PATCH_LOG)" | tee -a "$PATCH_LOG"
+  fi
+}
+apply_one "0006-obs-browser-software-osr-and-helper.patch" "$FORK_DIR/plugins/obs-browser"
+for f in \
+  0012-feat-libobs-add-low-latency-output-interleaving.patch \
+  0013-perf-libobs-decouple-live-video-from-audio-watermark.patch \
+  0014-perf-nvenc-drain-ULL-bitstreams-immediately.patch \
+  0015-perf-libobs-configurable-aux-view-cache.patch \
+  0016-feat-libobs-expose-video-pipeline-stage-telemetry.patch \
+  0018-feat-libobs-close-video-mix-stage-accounting.patch \
+  0022-perf-libobs-remove-initial-gpu-encode-frame-delay.patch \
+  0026-fix-libobs-pipeline-stats-atomic-snapshot.patch \
+  0028-feat-libobs-telemetry-output-enqueue-timestamp.patch \
+  0030-feat-libobs-interleaver-mutex-wait-telemetry.patch \
+  0031-fix-replay-buffer-stop-without-timestamp.patch \
+  0045-perf-libobs-preserve-hot-lane-activation.patch \
+  0046-perf-libobs-preserve-equal-view-activation.patch \
+  0049-fix-telemetry-encode-content-time.patch \
+  0051-perf-nvenc-drain-ready-batches.patch \
+  0053-fix-libobs-current-readback-audio-alignment.patch \
+  0054-fix-libobs-gpu-error-stop-lifecycle.patch \
+  0055-perf-libobs-default-qualified-current-readback.patch \
+  0056-fix-libobs-auto-readback-hardware-gate.patch \
+  0057-feat-source-core-memory-readback.patch \
+  0058-fix-build-provision-cef-for-full-pulsar.patch \
+  0059-fix-source-telemetry-profiling-lease.patch ; do
+  apply_one "$f" "$FORK_DIR"
+done
+echo "--- resume patches ---"
+grep -E '^APPLY' "$PATCH_LOG"
+echo "appliques: $(grep -c '^APPLY .* rc=0' "$PATCH_LOG") / 23"
+
+# --- 4. Configure preset ubuntu, sans browser (evite le telechargement CEF) ---
+cmake --preset ubuntu -DENABLE_BROWSER=OFF 2>&1 | tee "$LOG_DIR/configure.log"
+
+# --- 5. Build ninja -j2 (RAM limitee : 8 Go, ~1-2 Go libres) ---
+# Forme exacte validee le 2026-12-11 (ninja direct dans build_ubuntu).
+START=$(date +%s)
+cd "$FORK_DIR/build_ubuntu"
+ninja -j2 libobs-opengl obs-x264 obs-ffmpeg obs-nvenc 2>&1 | tee "$LOG_DIR/build.log"
+echo "BUILD_SECONDS=$(( $(date +%s) - START ))"
+echo "OK : artefacts dans $FORK_DIR/build_ubuntu/{libobs,libobs-opengl,plugins/{obs-ffmpeg,obs-nvenc,obs-x264}}"
