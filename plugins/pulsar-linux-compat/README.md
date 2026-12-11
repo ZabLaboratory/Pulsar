@@ -20,7 +20,7 @@ v1 du socle Linux, sans toucher au chemin Windows du live.
 | Fonction Windows | Équivalent Linux câblé | Écart / limite |
 |---|---|---|
 | `virtualcam_output` (DirectShow, file `OBSVirtualCamVideo`) | **Stock** `virtualcam_output` de `linux-v4l2` (même id, celui que le stub crée déjà) → périphérique `v4l2loopback`, format YUYV | Exige le **module noyau v4l2loopback** chargé sur la machine (`modprobe v4l2loopback exclusive_caps=1 card_label='OBS Virtual Camera'`, le plugin tente `pkexec modprobe` au start). Pas de module = pas de caméra, échec propre. Consommateurs : toute appli V4L2, pas DirectShow |
-| `program_return_output` (file `OBSPulsarProgramReturnVideo`) | `program_return_output` de ce plugin → file POSIX B3 (patch 0068), NV12 + metadata `write_ex` (frame_id, timestamps) | Même nom de file et même format que Windows ; lecteur = `video_queue_open_named` POSIX. Orphelins shm après kill brutal : limite B3 connue |
+| `program_return_output` (file `OBSPulsarProgramReturnVideo`) | `program_return_output` de ce plugin → file POSIX B3 (patch 0069), NV12 + metadata `write_ex` (frame_id, timestamps) | Même nom de file et même format que Windows ; lecteur = `video_queue_open_named` POSIX. Orphelins shm après kill brutal : récupérés au prochain create (flock + pid estampillé, patch 0069) |
 | Retour Preview (`OBSPulsarPreviewReturnVideo`) | `preview_return_output` de ce plugin, même transport | Idem |
 | Helper D3D11 authentifié du retour | Sans objet : la file POSIX est 0600, propriétaire = utilisateur du processus | Modèle d'auth différent (permissions Unix vs token D3D11) |
 

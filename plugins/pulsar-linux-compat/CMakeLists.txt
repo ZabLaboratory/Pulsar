@@ -46,7 +46,7 @@ set(_rnnoise_sources
 add_library(pulsar-linux-compat MODULE
     src/plugin-main.c
     src/linux-compat-core.c
-    # B3 POSIX backend (patch 0068) compiled in, same pattern as
+    # B3 POSIX backend (patch 0069) compiled in, same pattern as
     # tests/return-queue-safety: the queue code lives in the fork.
     "${PULSAR_UPSTREAM_DIR}/shared/obs-shared-memory-queue/shared-memory-queue.c"
     "${PULSAR_UPSTREAM_DIR}/shared/obs-tiny-nv12-scale/tiny-nv12-scale.c"

@@ -16,7 +16,7 @@
  *     - program_return_output / preview_return_output, same ids and
  *       queue names as win-dshow (OBSPulsarProgramReturnVideo /
  *       OBSPulsarPreviewReturnVideo), NV12 frames published through
- *       the POSIX shared-memory-queue backend (patch 0068, B3).
+ *       the POSIX shared-memory-queue backend (patch 0069, B3).
  *     The virtual camera itself is NOT reimplemented: the stock
  *     linux-v4l2 plugin registers virtualcam_output (YUYV into a
  *     v4l2loopback device) under the exact id the frontend stub

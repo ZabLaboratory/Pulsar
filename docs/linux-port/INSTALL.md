@@ -1,9 +1,12 @@
 # Pulsar sur Linux — installation (v1, socle Linux)
 
-Périmètre v1 : binaire headless `pulsar` + libobs (OpenGL/EGL) +
-plugins portables + obs-websocket. Hors v1 : browser/CEF, caméra
-virtuelle, nv-filters (décision étape 0). Présentation v1 = offscreen
-EGL (pas d'écran requis ; un serveur X virtuel suffit).
+Périmètre : binaire headless `pulsar` + libobs (OpenGL/EGL) +
+plugins portables + obs-websocket + `pulsar-linux-compat`
+(RNNoise/gblur/chromakey, retour Program/Preview POSIX, fallback
+caméra virtuelle v4l2loopback — voir `ETAPE6-7.md`). Browser/CEF
+Linux (même Chromium 127.0.6533.120 que Windows) en opt-in
+`--with-browser`, défaut OFF (voir `BROWSER.md`). Présentation =
+offscreen EGL (pas d'écran requis ; un serveur X virtuel suffit).
 
 Cible vérifiée : **Ubuntu 24.04 (noble) x86_64**. Le tarball de
 release est produit depuis un build `RelWithDebInfo` strippé
@@ -108,7 +111,14 @@ répond).
 - Encode réel VAAPI/NVENC/QSV, affichage GPU/écran, latence de
   présentation : exigent une machine Linux avec GPU — non prouvés
   en VM (llvmpipe).
-- Pas de browser/CEF, pas de caméra virtuelle, pas de nv-filters.
+- Browser/CEF : opt-in `--with-browser` (rendu logiciel OnPaint
+  prouvé en VM ; textures DMA-BUF = fork CEF OBS + GPU, non prouvées).
+- Caméra virtuelle : `virtualcam_output` câblé (stock linux-v4l2 ou
+  fallback Pulsar) ; start réel exige le module noyau v4l2loopback
+  sur la machine (`modprobe v4l2loopback exclusive_caps=1
+  card_label='OBS Virtual Camera'`), absent en VM.
+- nv-filters : remplacés (RNNoise, gblur, chromakey) sauf
+  autoframe/eye-contact, sans équivalent Linux.
 - Tarball release `RelWithDebInfo` strippé ; pas encore de
   signature/`.deb`/AppImage.
 - Un writer `shared-memory-queue` tué brutalement (SIGKILL) laisse
