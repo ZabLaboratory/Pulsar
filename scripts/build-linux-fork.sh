@@ -181,12 +181,15 @@ apply_one "0068-linux-opengl-program-present-diagnostics.patch" "$FORK_DIR" "$EX
 apply_one "0069-linux-shared-memory-queue-posix.patch" "$FORK_DIR" "$EXTRACTS_DIR"
 # Continuation chantier 4 : ROI VAAPI 0070 (cap + side-data FFmpeg).
 apply_one "0070-linux-ffmpeg-vaapi-roi.patch" "$FORK_DIR" "$EXTRACTS_DIR"
+# Fix RTMP 2026-12-11 : decouplage audio/render (0071, snapshot sous lock,
+# rendu hors lock) -- sans lui l'audio encode s'arrete a ~5 s en llvmpipe.
+apply_one "0071-linux-audio-render-lock-decoupling.patch" "$FORK_DIR" "$EXTRACTS_DIR"
 echo "--- resume patches ---"
 grep -E '^APPLY' "$PATCH_LOG"
 APPLIED="$(grep -c '^APPLY .* rc=0' "$PATCH_LOG")"
-echo "appliques: $APPLIED / 32 (23 portables + 4 extraits + 1 fix-up + 0066 IDR + 0068 present + 0069 smq POSIX + 0070 VAAPI ROI ; 0067 = ROI QSV, autre branche)"
-if [ "$APPLIED" != "32" ]; then
-  echo "ERREUR: serie de patches incomplete ($APPLIED/32) -- build refuse (voir $PATCH_LOG)" >&2
+echo "appliques: $APPLIED / 33 (23 portables + 4 extraits + 1 fix-up + 0066 IDR + 0068 present + 0069 smq POSIX + 0070 VAAPI ROI + 0071 audio/render ; 0067 = ROI QSV, autre branche)"
+if [ "$APPLIED" != "33" ]; then
+  echo "ERREUR: serie de patches incomplete ($APPLIED/33) -- build refuse (voir $PATCH_LOG)" >&2
   exit 1
 fi
 
