@@ -1502,11 +1502,38 @@ int main(int argc, char **argv)
 
     load_modules();
 
+    // Critical streaming modules must have loaded. Without obs-outputs
+    // (rtmp_output) or obs-ffmpeg (media source + AAC encoder) the
+    // process would publish PULSAR_READY and answer websocket requests
+    // while being unable to stream at all -- measured on a clean noble
+    // machine missing runtime packages (2026-12-11 RTMP test: silent
+    // degraded boot, "Output ID 'rtmp_output' not found" only in the
+    // log). Fail closed before READY, same contract as the websocket
+    // check below. Module names are file basenames on both platforms.
+    std::string critical_module_error;
+    for (const char *critical : {"obs-outputs", "obs-ffmpeg", "obs-x264", "rtmp-services"}) {
+        if (!obs_get_module(critical)) {
+            critical_module_error = critical;
+            break;
+        }
+    }
+
     std::string websocket_error;
-    if (!websocket_server_ready(websocket_error)) {
-        std::fprintf(stderr,
-                     "PULSAR_RUNTIME_ERROR code=websocket_not_ready id=%s reason=%s\n",
-                     runtime_state->identity.instance_id.c_str(), websocket_error.c_str());
+    if (!critical_module_error.empty() || !websocket_server_ready(websocket_error)) {
+        if (!critical_module_error.empty()) {
+            std::fprintf(stderr,
+                         "PULSAR_RUNTIME_ERROR code=critical_module_missing id=%s module=%s\n",
+                         runtime_state->identity.instance_id.c_str(),
+                         critical_module_error.c_str());
+            blog(LOG_ERROR,
+                 "[pulsar-headless] critical module '%s' did not load; refusing to "
+                 "report ready (check runtime dependencies, see docs/linux-port/INSTALL.md)",
+                 critical_module_error.c_str());
+        } else {
+            std::fprintf(stderr,
+                         "PULSAR_RUNTIME_ERROR code=websocket_not_ready id=%s reason=%s\n",
+                         runtime_state->identity.instance_id.c_str(), websocket_error.c_str());
+        }
         std::string websocket_shutdown_error;
         if (!websocket_pre_shutdown_ready(websocket_shutdown_error)) {
             std::fprintf(stderr,
