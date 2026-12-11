@@ -304,7 +304,7 @@ def main():
         # Demande non authentifiée -> 401 (la clé ne sort pas sans auth)
         try:
             urllib.request.urlopen(
-                f"http://127.0.0.1:{ZABAUTH_PORT}/v1/stream-key?destination=plateforme-locale",
+                f"http://127.0.0.1:{ZABAUTH_PORT}/api/v1/stream-key?destination=plateforme-locale",
                 timeout=5)
             results["zabauth_unauthenticated"] = "200 (ÉCHEC)"
         except urllib.error.HTTPError as e:
@@ -314,11 +314,11 @@ def main():
             if run_no == 1:
                 # Rotation côté ZabAuth entre les runs : Theseus re-demande.
                 req = urllib.request.Request(
-                    f"http://127.0.0.1:{ZABAUTH_PORT}/v1/rotate?destination=plateforme-locale",
+                    f"http://127.0.0.1:{ZABAUTH_PORT}/api/v1/stream-key/rotate?destination=plateforme-locale",
                     method="POST", headers={"Authorization": f"Bearer {ZABAUTH_TOKEN}"})
                 with urllib.request.urlopen(req, timeout=5) as r:
                     results["zabauth_rotation_between_runs"] = r.status
-        with urllib.request.urlopen(f"http://127.0.0.1:{ZABAUTH_PORT}/v1/requests",
+        with urllib.request.urlopen(f"http://127.0.0.1:{ZABAUTH_PORT}/api/v1/requests",
                                     timeout=5) as r:
             results["zabauth_requests"] = json.loads(r.read().decode())
     finally:

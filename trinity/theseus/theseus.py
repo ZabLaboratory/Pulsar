@@ -1,36 +1,45 @@
 #!/usr/bin/env python3
-"""Theseus MVP — cellule d'egress RTMP qui survit au remplacement du moteur.
+"""Theseus — cellule d'egress RTMP(S) qui survit au remplacement du moteur.
 
 Architecture (docs/trinity/theseus.md, proposition du 11 août 2026) :
-  Pulsar génération N   ─┐
-  Pulsar génération N+1 ─┼─► Theseus ── une seule publication RTMP ──► plateforme
-  filler (freeze+silence)┘
+  Pulsar génération N (active)   ─┐
+  Pulsar génération N+1 (standby)─┼─► Theseus ── une publication RTMPS ──► plateforme
+  filler (freeze+silence)         ┘
 
 Décision Mathias (2026-12-11) : la stream key appartient à ZabAuth.
 Theseus la récupère par demande authentifiée au moment de publier, la garde
 en mémoire uniquement, ne la logge jamais, ne la persiste jamais. Le moteur
 (Pulsar) ne la reçoit jamais : il publie en local vers Theseus avec un
-identifiant d'ingest local sans valeur hors de la machine. La rotation
-reste côté ZabAuth ; Theseus re-demande la clé à chaque (re)publication.
+identifiant d'ingest local. La rotation reste côté ZabAuth ; Theseus
+re-demande la clé à chaque (re)publication. Contrat exact côté ZabAuth :
+docs/trinity/theseus-complet.md (le ZabAuth réel n'expose pas encore
+d'endpoint stream-key — vérifié 2026-12-11, voir ce document).
 
-MVP, périmètre strict :
-- ingest RTMP local (H.264/AAC uniquement), une génération active à la fois ;
-- admission d'une génération candidate sur frontière de GOP : sequence
-  headers AVC/AAC comparés au contrat de la première génération, commit au
-  premier IDR (keyframe NALU) ;
-- timeline aval monotone : timestamps transposés par offset par génération ;
-- pendant le trou (moteur mort) : filler = freeze de la dernière keyframe
-  (IDR répété à 2 fps) + silence AAC à cadence normale (1024/48000 s) ;
+Périmètre :
+- ingest RTMP local (H.264/AAC), une génération active + une standby chaude ;
+- admission sur frontière de GOP : sequence headers AVC/AAC comparés au
+  contrat, commit au premier IDR ;
+- hot standby : la candidate streame en continu, son GOP courant est
+  pré-bufferé (keyframe + audio) ; bascule automatique sur déconnexion de
+  l'active ou silence > watchdog (moteur figé), sans intervention, en
+  rejouant le GOP pré-bufferé depuis l'IDR ;
+- timeline aval monotone, timestamps transposés par offset par génération ;
+- sans standby, pendant le trou : filler = freeze dernière keyframe
+  (cadence configurable, 200 ms par défaut) + silence AAC à cadence normale ;
+- egress RTMP ou RTMPS (TLS, vérification de certificat obligatoire) ;
 - aucune reconnexion aval pendant un remplacement moteur.
 
-Hors périmètre : RTMPS/TLS réel (la plateforme est un récepteur RTMP local
-dans les preuves), changement de codec/résolution/framerate à chaud,
+Hors périmètre : changement de codec/résolution/framerate à chaud,
 redondance de Theseus lui-même, dashboard, relay générique.
 
-Stdlib uniquement. Aucun flux externe dans les tests : 127.0.0.1 seulement.
+Stdlib uniquement (portable Windows/Linux, aucune API POSIX non gardée).
 """
-import argparse, hashlib, json, os, socket, struct, sys, threading, time
-import urllib.request, urllib.error
+import argparse, hashlib, hmac, json, os, socket, ssl, struct, sys
+import threading, time
+import urllib.request, urllib.error, urllib.parse
+
+MAX_RTMP_MESSAGE = 16 * 1024 * 1024   # borne anti-DoS ingest/egress
+MAX_AMF_DEPTH = 32
 
 # ---------------------------------------------------------------- AMF0 ----
 def amf_encode(v):
@@ -63,38 +72,61 @@ def amf_decode_all(data):
         vals.append(v)
     return vals
 
-def _amf_decode(data, off):
+def _amf_decode(data, off, depth=0):
+    # Bornes strictes : l'ingest est local mais un moteur compromis/figé ne
+    # doit ni crasher le parseur ni le faire boucler (revue sécurité).
+    if depth > MAX_AMF_DEPTH:
+        raise ValueError("AMF0 profondeur excessive")
+    if off >= len(data):
+        raise ValueError("AMF0 tronqué")
     t = data[off]; off += 1
+    def need(n):
+        if off + n > len(data):
+            raise ValueError("AMF0 tronqué")
     if t == 0x00:
+        need(8)
         return struct.unpack(">d", data[off:off+8])[0], off + 8
     if t == 0x01:
+        need(1)
         return data[off] != 0, off + 1
     if t == 0x02:
+        need(2)
         n = struct.unpack(">H", data[off:off+2])[0]
+        if off + 2 + n > len(data):
+            raise ValueError("AMF0 chaîne tronquée")
         return data[off+2:off+2+n].decode(errors="replace"), off + 2 + n
     if t in (0x03, 0x08):
         if t == 0x08:
-            off += 4  # ecma array count (indicative)
+            need(4); off += 4  # ecma array count (indicative)
         obj = {}
         while True:
+            need(2)
             n = struct.unpack(">H", data[off:off+2])[0]; off += 2
             if n == 0:
-                off += 1  # end marker 0x09
+                need(1); off += 1  # end marker 0x09
                 break
+            if off + n > len(data):
+                raise ValueError("AMF0 clé tronquée")
             key = data[off:off+n].decode(errors="replace"); off += n
-            obj[key], off = _amf_decode(data, off)
+            obj[key], off = _amf_decode(data, off, depth + 1)
         return obj, off
     if t in (0x05, 0x06):
         return None, off
     if t == 0x0a:
+        need(4)
         n = struct.unpack(">I", data[off:off+4])[0]; off += 4
+        if n > 10000:
+            raise ValueError("AMF0 tableau excessif")
         arr = []
         for _ in range(n):
-            v, off = _amf_decode(data, off)
+            v, off = _amf_decode(data, off, depth + 1)
             arr.append(v)
         return arr, off
     if t == 0x0c:
+        need(4)
         n = struct.unpack(">I", data[off:off+4])[0]
+        if off + 4 + n > len(data):
+            raise ValueError("AMF0 long string tronquée")
         return data[off+4:off+4+n].decode(errors="replace"), off + 4 + n
     raise ValueError(f"AMF0 type inconnu {t}")
 
@@ -158,6 +190,8 @@ class RTMPConn:
                     ts = struct.unpack(">I", self._read_exact(4))[0]
                 st["ts"], st["delta"] = ts, 0
                 st["payload"] = b""
+                if st["length"] > MAX_RTMP_MESSAGE:
+                    raise ConnectionError(f"message RTMP excessif {st['length']}")
             elif fmt == 1:
                 h = self._read_exact(7)
                 delta = int.from_bytes(h[0:3], "big")
@@ -169,6 +203,8 @@ class RTMPConn:
                 st["delta"] = delta
                 st["ts"] += delta
                 st["payload"] = b""
+                if st["length"] > MAX_RTMP_MESSAGE:
+                    raise ConnectionError(f"message RTMP excessif {st['length']}")
             elif fmt == 2:
                 h = self._read_exact(3)
                 delta = int.from_bytes(h, "big")
@@ -249,29 +285,63 @@ def contract_hash(avc_seq, aac_seq):
 class ZabAuthKeyProvider:
     """Récupère la stream key auprès de ZabAuth par demande authentifiée.
 
+    Contrat (aligné sur le ZabAuth réel, vérifié 2026-12-11 : FastAPI
+    derrière ZabGate, préfixe /api/v1, Bearer = service token ZabAuth à
+    scope `paths`, identité injectée en X-Authenticated-* par ZabGate ;
+    l'endpoint stream-key n'existe pas encore côté ZabAuth, voir
+    docs/trinity/theseus-complet.md pour le contrat exact à implémenter) :
+
+      GET {base}/api/v1/stream-key?destination=<id>
+      Authorization: Bearer <service token Theseus, scope stream-key>
+      200 {"destination": ..., "stream_key": ..., "key_version": n,
+           "rotated_at": "..."}   + Cache-Control: no-store
+      401 token absent/invalide · 403 scope insuffisant ·
+      404 destination inconnue · 429 rate-limit · 503 ZabAuth/DB down
+
     La clé n'existe qu'en mémoire, le temps de la publication. Jamais
     loggée, jamais persistée. Rotation côté ZabAuth : re-demande à chaque
-    (re)publication. En VM, ZabAuth est un mock local (voir zabauth_mock.py)
-    documenté comme tel ; l'interface est la même.
+    (re)publication. HTTPS obligatoire hors loopback (le mock VM est en
+    http://127.0.0.1, documenté comme mock).
     """
-    def __init__(self, base_url, auth_token, destination):
+    def __init__(self, base_url, auth_token, destination,
+                 path="/api/v1/stream-key"):
+        u = urllib.parse.urlparse(base_url)
+        loopback = u.hostname in ("127.0.0.1", "localhost", "::1")
+        if u.scheme != "https" and not (u.scheme == "http" and loopback):
+            raise ValueError(
+                f"ZabAuth : HTTPS obligatoire hors loopback (reçu {u.scheme}://{u.hostname})")
         self.base_url = base_url.rstrip("/")
         self.auth_token = auth_token      # credential Theseus→ZabAuth, pas la stream key
         self.destination = destination
+        self.path = path
+        self.last_key_version = None
 
     def fetch_stream_key(self):
+        url = (f"{self.base_url}{self.path}?"
+               + urllib.parse.urlencode({"destination": self.destination}))
         req = urllib.request.Request(
-            f"{self.base_url}/v1/stream-key?destination={self.destination}",
-            headers={"Authorization": f"Bearer {self.auth_token}",
-                     "Accept": "application/json"})
+            url, headers={"Authorization": f"Bearer {self.auth_token}",
+                          "Accept": "application/json"})
         try:
             with urllib.request.urlopen(req, timeout=5) as resp:
-                body = json.loads(resp.read().decode())
+                raw = resp.read(65536)   # borne : une clé n'est pas un payload
+                cache = resp.headers.get("Cache-Control", "")
+                body = json.loads(raw.decode())
         except urllib.error.HTTPError as e:
-            raise RuntimeError(f"ZabAuth refuse la demande de clé : HTTP {e.code}") from None
+            # Jamais le corps d'erreur dans le log (peut contenir n'importe quoi)
+            raise RuntimeError(
+                f"ZabAuth refuse la demande de clé : HTTP {e.code}") from None
+        except (urllib.error.URLError, TimeoutError, OSError) as e:
+            raise RuntimeError(f"ZabAuth injoignable : {type(e).__name__}") from None
         key = body.get("stream_key")
-        if not key:
+        if not key or not isinstance(key, str):
             raise RuntimeError("ZabAuth : réponse sans stream_key")
+        if body.get("destination") not in (None, self.destination):
+            raise RuntimeError("ZabAuth : destination de réponse incohérente")
+        self.last_key_version = body.get("key_version")
+        if "no-store" not in cache:
+            log("zabauth_cache_control_absent",
+                note="Cache-Control: no-store attendu sur la réponse stream-key")
         return key  # mémoire seule ; l'appelant ne doit pas la logger
 
 def redact(text, secret):
@@ -301,18 +371,36 @@ class Generation:
         self.delta_min = None
         self.delta_max = None
         self.first_keyframe_in_ts = None
+        self.last_media_wall = None     # monotonic, watchdog
+        self.buffer = []                # standby : GOP pré-bufferé [(type,ts,payload)]
+        self.buffer_idr_ts = None
+        self.buffer_bytes = 0
+        self.standby_ready = False
+        self.superseded = False
+
+STANDBY_BUFFER_MAX_MS = 10000
+STANDBY_BUFFER_MAX_BYTES = 32 * 1024 * 1024
 
 class Theseus:
     def __init__(self, platform_host, platform_port, platform_app,
-                 key_provider, strict_contract=False):
+                 key_provider, strict_contract=False,
+                 platform_tls=False, tls_ca=None, tls_server_name=None,
+                 filler_video_ms=200, watchdog_ms=400, ingest_id=None):
         self.platform = (platform_host, platform_port, platform_app)
         self.key_provider = key_provider
         self.strict_contract = strict_contract
+        self.platform_tls = platform_tls
+        self.tls_ca = tls_ca
+        self.tls_server_name = tls_server_name
+        self.filler_video_ms = filler_video_ms
+        self.watchdog_ms = watchdog_ms
+        self.ingest_id = ingest_id      # identifiant d'ingest local attendu
         self.egress = None
         self.egress_stream_id = 1
-        self.lock = threading.Lock()
+        self.lock = threading.RLock()
         self.contract = None            # (avc_seq, aac_seq, hash)
         self.active = None              # Generation committée
+        self.standby = None             # Generation chaude pré-bufferée
         self.last_egress_ts = -1
         self.last_video_egress_ts = -1
         self.last_audio_egress_ts = -1
@@ -322,6 +410,7 @@ class Theseus:
         self.filler_video_frames = 0
         self.filler_audio_frames = 0
         self.handoffs = []
+        self.failovers = []
         self.egress_connections = 0
         self.stop_flag = threading.Event()
 
@@ -329,15 +418,27 @@ class Theseus:
     def connect_egress(self):
         host, port, app = self.platform
         key = self.key_provider.fetch_stream_key()   # mémoire seule
+        tls_info = {}
         try:
             sock = socket.create_connection((host, port), timeout=10)
+            if self.platform_tls:
+                # RTMPS : vérification de certificat obligatoire, jamais
+                # désactivable par option (certificat invalide = refus).
+                ctx = ssl.create_default_context(cafile=self.tls_ca)
+                ctx.check_hostname = True
+                ctx.verify_mode = ssl.CERT_REQUIRED
+                ctx.minimum_version = ssl.TLSVersion.TLSv1_2
+                sock = ctx.wrap_socket(
+                    sock, server_hostname=self.tls_server_name or host)
+                tls_info = {"tls_version": sock.version(),
+                            "tls_cipher": sock.cipher()[0] if sock.cipher() else None}
             conn = RTMPConn(sock)
             conn.handshake_client()
             sock.settimeout(None)
             conn.send_message(1, 0, struct.pack(">I", conn.out_chunk_size), csid=2)
             conn.send_command("connect", 1, {
-                "app": app, "tcUrl": f"rtmp://{host}:{port}/{app}",
-                "flashVer": "FMLE/3.0 (compatible; Theseus-MVP)",
+                "app": app, "tcUrl": f"{'rtmps' if self.platform_tls else 'rtmp'}://{host}:{port}/{app}",
+                "flashVer": "FMLE/3.0 (compatible; Theseus)",
                 "type": "nonprivate"})
             stream_id = None
             deadline = time.time() + 10
@@ -372,9 +473,12 @@ class Theseus:
         self.egress_stream_id = stream_id or 1
         self.egress_connections += 1
         log("egress_published", app=app, egress_connections=self.egress_connections,
+            tls=self.platform_tls, **tls_info,
+            key_version=getattr(self.key_provider, "last_key_version", None),
             note="stream key ZabAuth, mémoire seule, non loggée")
         threading.Thread(target=self._egress_reader, daemon=True).start()
         threading.Thread(target=self._filler_loop, daemon=True).start()
+        threading.Thread(target=self._watchdog_loop, daemon=True).start()
 
     def _egress_reader(self):
         try:
@@ -449,6 +553,7 @@ class Theseus:
     def handle_media(self, gen, mtype, ts, payload):
         if gen.rejected:
             return
+        gen.last_media_wall = time.monotonic()
         if mtype == 18:
             gen.metadata = payload
             return
@@ -458,58 +563,227 @@ class Theseus:
         if mtype == 8 and is_aac_sequence_header(payload):
             gen.aac_seq = payload
             return
-        if not gen.committed:
-            if mtype == 9 and is_video_keyframe_nalu(payload):
-                if not self._try_commit(gen, ts):
-                    gen.dropped_pre_commit += 1
-                    return
-            else:
-                gen.dropped_pre_commit += 1
-                return
-        if self.active is not gen:
-            return  # génération supplantée : ses paquets ne passent plus
         with self.lock:
-            if self.active is not gen:
-                return
-            # Timestamps moteur modulo 2^32 (l'audio OBS peut arriver wrappé
-            # négatif) : déplier en delta signé relatif à la keyframe de commit.
+            if self.active is gen:
+                self._forward_active(gen, mtype, ts, payload)
+            elif self.active is None and self.standby is not gen:
+                # Pas d'active (démarrage ou trou sans standby) : commit
+                # direct sur premier IDR, comportement historique.
+                if not gen.committed:
+                    if mtype == 9 and is_video_keyframe_nalu(payload):
+                        if not self._try_commit(gen, ts):
+                            gen.dropped_pre_commit += 1
+                            return
+                    else:
+                        gen.dropped_pre_commit += 1
+                        return
+                self._forward_active(gen, mtype, ts, payload)
+            else:
+                # Hot standby : candidate chaude pendant que l'active vit.
+                self._buffer_standby(gen, mtype, ts, payload)
+
+    def _forward_active(self, gen, mtype, ts, payload):
+        """Envoie un paquet de la génération active (lock détenu)."""
+        if self.filler_active:
+            # Reprise après silence (moteur figé puis reparti) : le filler
+            # a avancé la timeline, on rebase l'offset pour rester monotone.
+            self.filler_active = False
             delta = ((ts - gen.first_keyframe_in_ts + 2**31) % 2**32) - 2**31
-            gen.delta_min = delta if gen.delta_min is None else min(gen.delta_min, delta)
-            gen.delta_max = delta if gen.delta_max is None else max(gen.delta_max, delta)
             out_ts = gen.target_ts + delta
-            if mtype == 9:
-                if out_ts < self.last_video_egress_ts - 1000:
-                    gen.dropped_stale += 1
-                    return  # paquet périmé ; sinon clamp monotone dans _send_egress
-                sent = self._send_egress(9, out_ts, payload)
-                gen.video_frames += 1
-                if is_video_keyframe_nalu(payload):
-                    self.last_idr_payload = payload
-            elif mtype == 8:
-                if out_ts < self.last_audio_egress_ts - 1000:
-                    gen.dropped_stale += 1
-                    return
-                self._send_egress(8, out_ts, payload)
-                gen.audio_frames += 1
+            if out_ts <= self.last_egress_ts:
+                shift = self.last_egress_ts + 33 - out_ts
+                gen.target_ts += shift
+                log("active_resumed_rebased", epoch=gen.epoch, shift_ms=shift)
+        delta = ((ts - gen.first_keyframe_in_ts + 2**31) % 2**32) - 2**31
+        gen.delta_min = delta if gen.delta_min is None else min(gen.delta_min, delta)
+        gen.delta_max = delta if gen.delta_max is None else max(gen.delta_max, delta)
+        out_ts = gen.target_ts + delta
+        if mtype == 9:
+            if out_ts < self.last_video_egress_ts - 1000:
+                gen.dropped_stale += 1
+                return
+            self._send_egress(9, out_ts, payload)
+            gen.video_frames += 1
+            if is_video_keyframe_nalu(payload):
+                self.last_idr_payload = payload
+        elif mtype == 8:
+            if out_ts < self.last_audio_egress_ts - 1000:
+                gen.dropped_stale += 1
+                return
+            self._send_egress(8, out_ts, payload)
+            gen.audio_frames += 1
+
+    def _buffer_standby(self, gen, mtype, ts, payload):
+        """Pré-buffer du GOP courant de la standby (lock détenu).
+
+        La standby streame en continu ; on ne garde que le GOP courant
+        (depuis le dernier IDR, borné en durée et en octets). À la
+        bascule, on rejoue depuis l'IDR pré-bufferé : aucun temps
+        d'attente de keyframe, continuité audio depuis le même GOP.
+        """
+        if gen.avc_seq is None or gen.aac_seq is None:
+            gen.dropped_pre_commit += 1
+            return
+        if self.contract is not None and \
+                contract_hash(gen.avc_seq, gen.aac_seq) != self.contract[2]:
+            if self.strict_contract:
+                gen.rejected = True
+                log("standby_rejected", epoch=gen.epoch,
+                    reason="contrat média différent (strict)")
+                return
+            log("standby_contract_change_pending", epoch=gen.epoch,
+                note="sequence headers renvoyés à la bascule")
+        if self.standby is not gen:
+            if self.standby is not None:
+                self.standby.superseded = True
+                log("standby_superseded", epoch=self.standby.epoch,
+                    by_epoch=gen.epoch)
+            self.standby = gen
+            gen.buffer, gen.buffer_idr_ts, gen.buffer_bytes = [], None, 0
+            gen.standby_ready = False
+            log("standby_registered", epoch=gen.epoch,
+                active_epoch=self.active.epoch if self.active else None)
+        if mtype == 9 and is_video_keyframe_nalu(payload):
+            gen.buffer = [(mtype, ts, payload)]
+            gen.buffer_idr_ts = ts
+            gen.buffer_bytes = len(payload)
+            if not gen.standby_ready:
+                gen.standby_ready = True
+                log("standby_ready", epoch=gen.epoch,
+                    note="GOP pré-bufferé, bascule possible sans attente IDR")
+            if self.active is None:
+                self.failover("standby_ready_during_gap")
+            return
+        if gen.buffer_idr_ts is None:
+            gen.dropped_pre_commit += 1
+            return
+        delta = ((ts - gen.buffer_idr_ts + 2**31) % 2**32) - 2**31
+        if delta < -1000 or delta > STANDBY_BUFFER_MAX_MS or \
+                gen.buffer_bytes + len(payload) > STANDBY_BUFFER_MAX_BYTES:
+            # GOP anormalement long/gros : on abandonne ce GOP, la
+            # standby redeviendra prête au prochain IDR.
+            gen.buffer, gen.buffer_idr_ts, gen.buffer_bytes = [], None, 0
+            gen.standby_ready = False
+            log("standby_buffer_reset", epoch=gen.epoch, delta_ms=delta)
+            return
+        gen.buffer.append((mtype, ts, payload))
+        gen.buffer_bytes += len(payload)
+
+    def failover(self, reason, previous_epoch=None):
+        """Bascule automatique vers la standby pré-bufferée. Lock détenu
+        ou acquis ici (RLock). Retourne True si bascule effectuée."""
+        with self.lock:
+            gen = self.standby
+            if gen is None or not gen.standby_ready or not gen.buffer:
+                return False
+            previous = self.active.epoch if self.active else previous_epoch
+            if self.active is not None:
+                self.active.superseded = True
+            last_video, last_audio = self.last_video_egress_ts, self.last_audio_egress_ts
+            target = self.last_egress_ts + 33 if self.last_egress_ts >= 0 else 0
+            gen.committed = True
+            gen.first_keyframe_in_ts = gen.buffer_idr_ts
+            gen.target_ts = target
+            gen.offset = target - gen.buffer_idr_ts
+            contract_change = False
+            h = contract_hash(gen.avc_seq, gen.aac_seq)
+            if self.contract is None or self.contract[2] != h:
+                contract_change = self.contract is not None
+                self.contract = (gen.avc_seq, gen.aac_seq, h)
+                self._send_egress(9, target, gen.avc_seq)
+                self._send_egress(8, target, gen.aac_seq)
+            self.active = gen
+            self.standby = None
+            self.filler_active = False
+            replayed = 0
+            first_video_ts = first_audio_ts = None
+            for mtype, ts, payload in gen.buffer:
+                delta = ((ts - gen.buffer_idr_ts + 2**31) % 2**32) - 2**31
+                if delta < 0:
+                    continue  # audio antérieur à l'IDR : silence < 1 trame
+                sent_ts = self._send_egress(mtype, target + delta, payload)
+                if mtype == 9 and first_video_ts is None:
+                    first_video_ts = sent_ts
+                if mtype == 8 and first_audio_ts is None:
+                    first_audio_ts = sent_ts
+                replayed += 1
+                if mtype == 9:
+                    gen.video_frames += 1
+                    if is_video_keyframe_nalu(payload):
+                        self.last_idr_payload = payload
+                else:
+                    gen.audio_frames += 1
+            gen.buffer, gen.buffer_bytes = [], 0
+            record = {
+                "epoch": gen.epoch, "previous_epoch": previous,
+                "reason": reason, "egress_target_ts": target,
+                "video_gap_ms": (first_video_ts - last_video
+                                 if first_video_ts is not None and last_video >= 0 else None),
+                "audio_gap_ms": (first_audio_ts - last_audio
+                                 if first_audio_ts is not None and last_audio >= 0 else None),
+                "replayed_packets": replayed,
+                "contract_change": contract_change,
+                "wall": round(time.time(), 3)}
+            self.failovers.append(record)
+            self.handoffs.append({**record, "after_filler": False})
+            log("failover", **record)
+            return True
+
+    def _start_filler_locked(self, reason):
+        if self.last_idr_payload is None or self.stop_flag.is_set():
+            return False
+        self.filler_active = True
+        self._filler_base_wall = time.monotonic()
+        self._filler_base_ts = self.last_egress_ts
+        self._filler_next_audio = self.last_audio_egress_ts + AAC_FRAME_MS
+        self._filler_next_video = self.last_video_egress_ts + self.filler_video_ms
+        log("filler_started", reason=reason,
+            filler_video_ms=self.filler_video_ms,
+            last_egress_ts=self.last_egress_ts)
+        return True
+
+    def _watchdog_loop(self):
+        """Détection moteur figé (pas d'EOF, plus de média) : bascule
+        standby si prête, sinon filler. Couvre le hang, pas que le crash."""
+        while not self.stop_flag.is_set():
+            time.sleep(0.02)
+            with self.lock:
+                gen = self.active
+                if gen is None or gen.last_media_wall is None:
+                    continue
+                silence_ms = (time.monotonic() - gen.last_media_wall) * 1000
+                if silence_ms < self.watchdog_ms:
+                    continue
+                if self.standby is not None and self.standby.standby_ready:
+                    log("watchdog_silence", epoch=gen.epoch,
+                        silence_ms=round(silence_ms))
+                    self.failover("watchdog_silence")
+                elif not self.filler_active:
+                    log("watchdog_silence", epoch=gen.epoch,
+                        silence_ms=round(silence_ms), standby_ready=False)
+                    self._start_filler_locked("watchdog_silence")
 
     def generation_disconnected(self, gen):
         with self.lock:
             was_active = self.active is gen
+            was_standby = self.standby is gen
+            if was_standby:
+                self.standby = None
+                log("standby_disconnected", epoch=gen.epoch)
             if was_active:
                 self.active = None
-                if self.last_idr_payload is not None and not self.stop_flag.is_set():
-                    self.filler_active = True
-                    self._filler_base_wall = time.monotonic()
-                    self._filler_base_ts = self.last_egress_ts
-                    self._filler_next_audio = self.last_audio_egress_ts + AAC_FRAME_MS
-                    self._filler_next_video = self.last_video_egress_ts + 500
+                # Bascule immédiate si standby chaude, sinon filler.
+                if not self.failover("active_disconnected", previous_epoch=gen.epoch):
+                    self._start_filler_locked("active_disconnected")
             log("generation_disconnected", epoch=gen.epoch, was_active=was_active,
+                was_standby=was_standby,
                 video_frames=gen.video_frames, audio_frames=gen.audio_frames,
-                dropped_pre_commit=gen.dropped_pre_commit, dropped_stale=gen.dropped_stale, delta_min=gen.delta_min, delta_max=gen.delta_max,
+                dropped_pre_commit=gen.dropped_pre_commit,
+                dropped_stale=gen.dropped_stale,
+                delta_min=gen.delta_min, delta_max=gen.delta_max,
                 filler_started=self.filler_active,
                 last_egress_ts=self.last_egress_ts)
 
-    # -- filler : freeze dernière keyframe + silence AAC -------------------
     def _filler_loop(self):
         while not self.stop_flag.is_set():
             time.sleep(0.005)
@@ -526,7 +800,7 @@ class Theseus:
                         self._send_egress(9, round(self._filler_next_video),
                                           self.last_idr_payload)
                         self.filler_video_frames += 1
-                        self._filler_next_video += 500
+                        self._filler_next_video += self.filler_video_ms
                 except Exception as e:
                     log("filler_error", error=f"{type(e).__name__}: {e}")
                     self.filler_active = False
@@ -580,10 +854,23 @@ class Theseus:
                     elif name in ("releaseStream", "FCPublish"):
                         conn.send_command("_result", txn, None, None)
                     elif name == "publish":
-                        # Identifiant d'ingest local, sans valeur : jamais la
-                        # stream key plateforme (propriété ZabAuth).
+                        # Identifiant d'ingest local : jamais la stream key
+                        # plateforme (propriété ZabAuth). Comparaison en
+                        # temps constant, valeur jamais loggée.
+                        presented = vals[3] if len(vals) > 3 else None
+                        if self.ingest_id is not None and not (
+                                isinstance(presented, str) and
+                                hmac.compare_digest(presented, self.ingest_id)):
+                            log("engine_publish_rejected", epoch=gen.epoch,
+                                reason="identifiant ingest invalide")
+                            conn.send_command("onStatus", 0, None,
+                                {"level": "error",
+                                 "code": "NetStream.Publish.BadName",
+                                 "description": "Invalid ingest id."}, msid=1)
+                            break
                         log("engine_publish", epoch=gen.epoch,
-                            ingest_id_present=bool(len(vals) > 3 and vals[3]))
+                            ingest_id_present=bool(presented),
+                            ingest_id_checked=self.ingest_id is not None)
                         conn.send_command("onStatus", 0, None,
                             {"level": "status", "code": "NetStream.Publish.Start",
                              "description": "Start publishing.", "details": "",
@@ -605,31 +892,72 @@ class Theseus:
         return {
             "egress_connections": self.egress_connections,
             "handoffs": self.handoffs,
+            "failovers": self.failovers,
+            "active_epoch": self.active.epoch if self.active else None,
+            "standby_epoch": self.standby.epoch if self.standby else None,
             "filler_video_frames": self.filler_video_frames,
             "filler_audio_frames": self.filler_audio_frames,
             "last_egress_ts": self.last_egress_ts,
             "contract": self.contract[2] if self.contract else None,
         }
 
+def disable_core_dumps():
+    """La stream key vit en mémoire : pas de core dump qui la figerait sur
+    disque. POSIX uniquement, gardé (Windows : no-op documenté, WER à
+    désactiver côté déploiement)."""
+    if sys.platform == "win32":
+        return "win32: no-op (désactiver Windows Error Reporting au déploiement)"
+    try:
+        import resource
+        resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
+        return "RLIMIT_CORE=0"
+    except Exception as e:
+        return f"échec {type(e).__name__}"
+
 def main():
-    ap = argparse.ArgumentParser(description="Theseus MVP — egress RTMP persistant")
+    ap = argparse.ArgumentParser(description="Theseus — egress RTMP(S) persistant, hot standby")
     ap.add_argument("--ingest-host", default="127.0.0.1")
     ap.add_argument("--ingest-port", type=int, default=1935)
     ap.add_argument("--platform-host", default="127.0.0.1")
     ap.add_argument("--platform-port", type=int, default=1936)
     ap.add_argument("--platform-app", default="live")
+    ap.add_argument("--platform-tls", action="store_true",
+                    help="RTMPS : TLS + vérification de certificat obligatoire")
+    ap.add_argument("--platform-ca", default=None,
+                    help="CA bundle PEM pour vérifier le certificat plateforme")
+    ap.add_argument("--platform-server-name", default=None,
+                    help="nom vérifié dans le certificat (défaut : platform-host)")
     ap.add_argument("--destination", default="plateforme-locale",
                     help="identifiant de destination demandé à ZabAuth")
     ap.add_argument("--zabauth-url", default=os.environ.get("ZABAUTH_URL", "http://127.0.0.1:8899"))
+    ap.add_argument("--zabauth-path", default="/api/v1/stream-key")
     ap.add_argument("--strict-contract", action="store_true")
+    ap.add_argument("--filler-video-ms", type=int, default=200)
+    ap.add_argument("--watchdog-ms", type=int, default=400,
+                    help="silence moteur avant bascule/filler (moteur figé)")
     args = ap.parse_args()
+    loopback = args.ingest_host in ("127.0.0.1", "localhost", "::1")
+    ingest_id = os.environ.get("THESEUS_INGEST_ID")
+    if not loopback and not ingest_id:
+        print("ingest non-loopback sans THESEUS_INGEST_ID : refusé "
+              "(surface réseau, revue sécurité)", file=sys.stderr)
+        return 2
     token = os.environ.get("THESEUS_ZABAUTH_TOKEN")
     if not token:
         print("THESEUS_ZABAUTH_TOKEN manquant (credential Theseus→ZabAuth)", file=sys.stderr)
         return 2
-    provider = ZabAuthKeyProvider(args.zabauth_url, token, args.destination)
+    log("theseus_start", core_dumps=disable_core_dumps(),
+        ingest_loopback=loopback, ingest_id_checked=ingest_id is not None,
+        platform_tls=args.platform_tls, watchdog_ms=args.watchdog_ms,
+        filler_video_ms=args.filler_video_ms)
+    provider = ZabAuthKeyProvider(args.zabauth_url, token, args.destination,
+                                  path=args.zabauth_path)
     theseus = Theseus(args.platform_host, args.platform_port, args.platform_app,
-                      provider, strict_contract=args.strict_contract)
+                      provider, strict_contract=args.strict_contract,
+                      platform_tls=args.platform_tls, tls_ca=args.platform_ca,
+                      tls_server_name=args.platform_server_name,
+                      filler_video_ms=args.filler_video_ms,
+                      watchdog_ms=args.watchdog_ms, ingest_id=ingest_id)
     theseus.connect_egress()
     try:
         theseus.serve_ingest(args.ingest_host, args.ingest_port)

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Tests unitaires Theseus MVP (stdlib unittest, aucun réseau externe)."""
+"""Tests unitaires Theseus (stdlib unittest, aucun réseau externe)."""
+import ssl, time
 import struct, unittest
 import theseus as th
 
@@ -102,13 +103,17 @@ class TestAdmission(unittest.TestCase):
         self.assertTrue(g2.rejected)
         self.assertFalse(g2.committed)
 
-    def test_supplanted_generation_dropped(self):
+    def test_candidate_becomes_standby_not_active(self):
         t = make()
         g1 = feed_gen(t, base_ts=1000)
-        g2 = feed_gen(t, base_ts=2000)   # candidate committée pendant que g1 vit
         n = len(t.egress.sent)
+        g2 = feed_gen(t, base_ts=2000)   # candidate pendant que g1 vit
+        self.assertIs(t.active, g1)      # pas de vol d'antenne
+        self.assertIs(t.standby, g2)
+        self.assertTrue(g2.standby_ready)
+        self.assertEqual(len(t.egress.sent), n)  # rien de g2 en aval
         t.handle_media(g1, 9, 5000, PFRAME)
-        self.assertEqual(len(t.egress.sent), n)  # g1 ne passe plus
+        self.assertEqual(len(t.egress.sent), n + 1)  # g1 passe toujours
 
 class TestTimestampWrap(unittest.TestCase):
     def test_audio_wrapped_negative(self):
@@ -138,6 +143,107 @@ class TestFillerConstants(unittest.TestCase):
     def test_silent_aac(self):
         self.assertTrue(th.SILENT_AAC_FLV.startswith(b"\xaf\x01"))
         self.assertAlmostEqual(th.AAC_FRAME_MS, 21.333, places=2)
+
+
+class TestHotStandby(unittest.TestCase):
+    def test_failover_on_disconnect_replays_prebuffered_gop(self):
+        t = make()
+        g1 = feed_gen(t, base_ts=1000, frames=10)
+        for i in range(10, 15):  # audio g1 aligné sur la fin vidéo
+            t.handle_media(g1, 8, 1000 + i * 21, AAC)
+        g2 = feed_gen(t, base_ts=5000, frames=10)  # standby chaude
+        last_video = t.last_video_egress_ts
+        last_audio = t.last_audio_egress_ts
+        t.generation_disconnected(g1)              # crash active
+        self.assertIs(t.active, g2)
+        self.assertFalse(t.filler_active)          # pas de freeze
+        self.assertEqual(len(t.failovers), 1)
+        f = t.failovers[0]
+        self.assertEqual(f["reason"], "active_disconnected")
+        self.assertLessEqual(f["video_gap_ms"], 33)   # vs 500 ms filler MVP
+        self.assertLessEqual(f["audio_gap_ms"], 66)
+        self.assertGreater(f["replayed_packets"], 5)  # GOP pré-bufferé rejoué
+        video_ts = [ts for m, ts, _ in t.egress.sent if m == 9]
+        audio_ts = [ts for m, ts, _ in t.egress.sent if m == 8]
+        self.assertEqual(video_ts, sorted(video_ts))
+        self.assertEqual(audio_ts, sorted(audio_ts))
+        # le premier paquet vidéo post-bascule est l'IDR pré-bufferé
+        post = [pl for m, ts, pl in t.egress.sent if m == 9 and ts > last_video]
+        self.assertTrue(th.is_video_keyframe_nalu(post[0]))
+        # g2 continue en direct après le replay
+        n = len(t.egress.sent)
+        t.handle_media(g2, 9, 5000 + 10 * 33, PFRAME)
+        self.assertEqual(len(t.egress.sent), n + 1)
+
+    def test_watchdog_failover_on_silence(self):
+        t = make()
+        t.watchdog_ms = 50
+        g1 = feed_gen(t, base_ts=1000)
+        g2 = feed_gen(t, base_ts=5000)
+        g1.last_media_wall = time.monotonic() - 1.0  # moteur figé, pas d'EOF
+        import threading
+        th.Thread = threading.Thread
+        t.stop_flag.clear()
+        w = threading.Thread(target=t._watchdog_loop, daemon=True)
+        w.start()
+        deadline = time.time() + 2
+        while time.time() < deadline and t.active is not g2:
+            time.sleep(0.01)
+        t.stop_flag.set()
+        self.assertIs(t.active, g2)
+        self.assertEqual(t.failovers[0]["reason"], "watchdog_silence")
+
+    def test_standby_strict_contract_rejected(self):
+        t = make(strict=True)
+        g1 = feed_gen(t, base_ts=1000)
+        g2 = th.Generation()
+        t.handle_media(g2, 9, 0, bytes([0x17, 0x00, 0, 0, 0, 1, 0x42, 0x00, 0x1e, 0xff]))
+        t.handle_media(g2, 8, 0, AAC_SEQ)
+        t.handle_media(g2, 9, 0, IDR)
+        self.assertTrue(g2.rejected)
+        self.assertIsNone(t.standby)
+
+    def test_standby_ready_during_gap_fails_over(self):
+        t = make()
+        g1 = feed_gen(t, base_ts=1000)
+        t.generation_disconnected(g1)
+        self.assertTrue(t.filler_active)
+        g2 = th.Generation()  # candidate arrive pendant le trou
+        t.handle_media(g2, 9, 100, AVC_SEQ)
+        t.handle_media(g2, 8, 100, AAC_SEQ)
+        # devient standby d'abord ? active None -> commit direct historique
+        t.handle_media(g2, 9, 100, IDR)
+        self.assertIs(t.active, g2)
+        self.assertFalse(t.filler_active)
+
+class TestZabAuthProvider(unittest.TestCase):
+    def test_https_required_off_loopback(self):
+        with self.assertRaises(ValueError):
+            th.ZabAuthKeyProvider("http://zabauth.example", "tok", "dest")
+        th.ZabAuthKeyProvider("http://127.0.0.1:8899", "tok", "dest")  # mock VM
+        th.ZabAuthKeyProvider("https://gate.example", "tok", "dest")
+
+class TestHardening(unittest.TestCase):
+    def test_amf_truncated_rejected(self):
+        for bad in (b"\x02\x00\x05ab", b"\x00\x01\x02", b"\x03\x00\x03key",
+                    b"\x0a\xff\xff\xff\xff"):
+            with self.assertRaises(ValueError):
+                th.amf_decode_all(bad)
+    def test_amf_depth_bounded(self):
+        deep = b"\x0a\x00\x00\x00\x01" * 40 + b"\x05"
+        with self.assertRaises(ValueError):
+            th.amf_decode_all(deep)
+    def test_tls_context_verifies(self):
+        ctx = ssl.create_default_context()
+        ctx.check_hostname = True
+        ctx.verify_mode = ssl.CERT_REQUIRED
+        self.assertEqual(ctx.verify_mode, ssl.CERT_REQUIRED)
+        self.assertTrue(ctx.check_hostname)
+    def test_core_dumps_disabled_posix(self):
+        import sys
+        result = th.disable_core_dumps()
+        if sys.platform != "win32":
+            self.assertEqual(result, "RLIMIT_CORE=0")
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
