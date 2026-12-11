@@ -70,6 +70,10 @@ def locate_runtime(env: dict | None = None) -> tuple[str | None, list[str]]:
     explicit = env.get("CONCORDIA_NDI_LIB")
     if explicit:
         searched.append(explicit)
+        # dlopen path must be absolute: a relative path would load
+        # whatever library the current directory happens to contain.
+        if not os.path.isabs(explicit):
+            return None, searched
         return (explicit if os.path.isfile(explicit) else None), searched
     for var in ("NDI_RUNTIME_DIR_V6", "NDI_RUNTIME_DIR_V5"):
         base = env.get(var)
@@ -272,7 +276,9 @@ class NdiRuntime:
             sources = self.lib.NDIlib_find_get_current_sources(
                 finder, ctypes.byref(count))
             out = []
-            for i in range(count.value):
+            if not sources:
+                return out
+            for i in range(min(count.value, 10000)):
                 s = sources[i]
                 out.append(DiscoveredSource(
                     (s.p_ndi_name or b"").decode("utf-8", "replace"),
@@ -332,8 +338,10 @@ def run_sender_receiver_proof(runtime: NdiRuntime, seconds: float = 10.0,
         found = []
         deadline = time.monotonic() + 10.0
         while time.monotonic() < deadline:
+            # Exact "(name)" suffix match: a foreign LAN sender whose
+            # name merely contains ours must not be picked instead.
             found = [s for s in runtime.discover(2000)
-                     if source_name in s.ndi_name]
+                     if s.ndi_name.rstrip().endswith(f"({source_name})")]
             if found:
                 break
         if not found:
@@ -398,6 +406,15 @@ def _pump(lib, sender, receiver, target, seconds, width, height, fps,
                 measured = (rv.xres, rv.yres, rv.frame_rate_N,
                             rv.frame_rate_D)
                 stride = rv.line_stride_in_bytes
+                # Validate SDK-reported geometry before string_at:
+                # a buggy/hostile sender must not size our allocation.
+                if not rv.p_data or not (0 < rv.xres <= 16384) \
+                        or not (0 < rv.yres <= 16384) \
+                        or not (0 < stride <= 1 << 20) \
+                        or stride * rv.yres > (256 << 20):
+                    lib.NDIlib_recv_free_video_v2(
+                        receiver, ctypes.byref(rv))
+                    continue
                 raw = ctypes.string_at(rv.p_data, stride * rv.yres)
                 # Counter survives only if the SDK delivered UYVY-like
                 # luma; BGRX conversion destroys it, so this is a

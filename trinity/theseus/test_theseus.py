@@ -388,5 +388,36 @@ class TestHardening(unittest.TestCase):
         if sys.platform != "win32":
             self.assertEqual(result, "RLIMIT_CORE=0")
 
+class TestZabAuthRedirectRefused(unittest.TestCase):
+    def test_redirect_not_followed_with_token(self):
+        import http.server, threading
+        hits = []
+        class H(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                hits.append(self.path)
+                if self.path.startswith("/api/"):
+                    self.send_response(302)
+                    self.send_header("Location", "/leaked")
+                    self.end_headers()
+                else:
+                    self.send_response(200)
+                    self.send_header("Content-Type", "application/json")
+                    self.end_headers()
+                    self.wfile.write(b'{"stream_key": "should-not-be-used"}')
+            def log_message(self, *a):
+                pass
+        srv = http.server.HTTPServer(("127.0.0.1", 0), H)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        try:
+            prov = th.ZabAuthKeyProvider(
+                f"http://127.0.0.1:{srv.server_port}", "tok-test",
+                "plateforme-locale")
+            with self.assertRaises(RuntimeError):
+                prov.fetch_stream_key()
+            self.assertEqual(len(hits), 1)  # /leaked never requested
+        finally:
+            srv.shutdown()
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -329,9 +329,14 @@ class St2110Receiver:
     """Reassembles RFC 4175 frames, counts loss/jitter, verifies the
     deterministic pattern in-band. Optional Concordia store sink."""
 
-    def __init__(self, fmt: VideoFormat, verify_pattern: bool = True):
+    MAX_ASSEMBLIES = 8        # concurrent partial frames retained
+    MAX_RETAINED_FRAMES = 512  # stats.frames tail (data included)
+
+    def __init__(self, fmt: VideoFormat, verify_pattern: bool = True,
+                 expected_ssrc: int | None = None):
         self.fmt = fmt
         self.verify_pattern = verify_pattern
+        self.expected_ssrc = expected_ssrc
         self.stats = ReceiverStats()
         self._frames: dict[int, dict] = {}   # rtp_ts -> assembly
         self._last_seq: int | None = None
@@ -341,6 +346,9 @@ class St2110Receiver:
 
     def feed(self, data: bytes, arrival_wall_ns: int) -> ReceivedFrame | None:
         pkt = parse_rtp(data)
+        if self.expected_ssrc is not None \
+                and pkt.ssrc != self.expected_ssrc:
+            return None  # foreign sender on the essence port: ignore
         st = self.stats
         st.packets_received += 1
         st.bytes_received += len(data)
@@ -369,6 +377,11 @@ class St2110Receiver:
 
         asm = self._frames.get(pkt.timestamp)
         if asm is None:
+            # Bound concurrent assemblies: distinct RTP timestamps
+            # without markers must not exhaust memory (each assembly
+            # can hold a full frame). Evict oldest as incomplete.
+            while len(self._frames) >= self.MAX_ASSEMBLIES:
+                self._finish(next(iter(self._frames)))
             asm = {"lines": {}, "first": arrival_wall_ns,
                    "last": arrival_wall_ns}
             self._frames[pkt.timestamp] = asm
@@ -383,7 +396,10 @@ class St2110Receiver:
             start = offset * self.fmt.pgroup_bytes
             if start + len(payload) <= self.fmt.line_bytes:
                 buf[start:start + len(payload)] = payload
-                asm["filled"][line] += len(payload)
+                # Track covered intervals, not byte counts: duplicate
+                # segments must not fake completeness over zero holes.
+                asm.setdefault("cover", {}).setdefault(line, []).append(
+                    (start, start + len(payload)))
         asm["last"] = arrival_wall_ns
         if pkt.marker:
             return self._finish(pkt.timestamp)
@@ -392,9 +408,24 @@ class St2110Receiver:
     def _finish(self, rtp_ts: int) -> ReceivedFrame:
         asm = self._frames.pop(rtp_ts)
         lines = asm["lines"]
-        filled = asm.get("filled", {})
+        cover = asm.get("cover", {})
+
+        def covered(i: int) -> int:
+            total, cur_lo, cur_hi = 0, None, None
+            for lo, hi in sorted(cover.get(i, [])):
+                if cur_lo is None:
+                    cur_lo, cur_hi = lo, hi
+                elif lo <= cur_hi:
+                    cur_hi = max(cur_hi, hi)
+                else:
+                    total += cur_hi - cur_lo
+                    cur_lo, cur_hi = lo, hi
+            if cur_lo is not None:
+                total += cur_hi - cur_lo
+            return total
+
         complete = len(lines) == self.fmt.height and all(
-            filled.get(i, 0) >= self.fmt.line_bytes
+            covered(i) >= self.fmt.line_bytes
             for i in range(self.fmt.height))
         data = b"".join(bytes(lines.get(
             i, b"\x00" * self.fmt.line_bytes))
@@ -423,6 +454,8 @@ class St2110Receiver:
         else:
             self.stats.frames_incomplete += 1
         self.stats.frames.append(frame)
+        if len(self.stats.frames) > self.MAX_RETAINED_FRAMES:
+            del self.stats.frames[:-self.MAX_RETAINED_FRAMES]
         return frame
 
     def flush_incomplete(self) -> list:

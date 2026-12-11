@@ -168,7 +168,14 @@ class RelayEgress:
             except (socket.timeout, OSError):
                 continue
             with self._lock:
-                active = sum(1 for t in self._client_threads if t.is_alive())
+                # Prune dead client threads/details: reconnect churn
+                # must not grow these lists (and the accept scan)
+                # without bound on a long-running relay.
+                self._client_threads = [t for t in self._client_threads
+                                        if t.is_alive()]
+                if len(self._clients_detail) > 128:
+                    del self._clients_detail[:-128]
+                active = len(self._client_threads)
                 if active >= self.max_clients:
                     self.stats["clients_refused"] += 1
                     try:
@@ -333,8 +340,10 @@ class RelayEgress:
                         self.stats["bytes_out"] += data_len
                         if sample.arrival_wall_us:
                             # arrival_wall_us is monotonic-based in gateway.
-                            self.stats["added_latency_us"].append(
-                                sent_us - sample.arrival_wall_us)
+                            lat = self.stats["added_latency_us"]
+                            lat.append(sent_us - sample.arrival_wall_us)
+                            if len(lat) > 20000:
+                                del lat[:-10000]
                         if self.stats["first_forward_wall_us"] is None:
                             self.stats["first_forward_wall_us"] = sent_us
                         self.stats["last_forward_wall_us"] = sent_us

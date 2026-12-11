@@ -108,5 +108,14 @@ class NdiRuntimeGateTest(unittest.TestCase):
         self.assertEqual(ndi._decode_counter(b, 640 * 2), 8)
 
 
+class HardeningTest(unittest.TestCase):
+    def test_relative_explicit_lib_path_refused(self):
+        found, _ = ndi.locate_runtime({"CONCORDIA_NDI_LIB": "libndi.so"})
+        self.assertIsNone(found)
+        found, _ = ndi.locate_runtime(
+            {"CONCORDIA_NDI_LIB": "./evil/libndi.so"})
+        self.assertIsNone(found)
+
+
 if __name__ == "__main__":
     unittest.main()

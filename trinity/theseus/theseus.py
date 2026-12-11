@@ -300,8 +300,8 @@ class ZabAuthKeyProvider:
     Contrat (aligné sur le ZabAuth réel, vérifié 2026-12-11 : FastAPI
     derrière ZabGate, préfixe /api/v1, Bearer = service token ZabAuth à
     scope `paths`, identité injectée en X-Authenticated-* par ZabGate ;
-    l'endpoint stream-key n'existe pas encore côté ZabAuth, voir
-    docs/trinity/theseus-complet.md pour le contrat exact à implémenter) :
+    endpoint implémenté côté ZabAuth 2026-12-11, branche
+    Anaïs-Recherche-zabauth-streamkey, validé E2E derrière vrai ZabGate) :
 
       GET {base}/api/v1/stream-key?destination=<id>
       Authorization: Bearer <service token Theseus, scope stream-key>
@@ -334,8 +334,15 @@ class ZabAuthKeyProvider:
         req = urllib.request.Request(
             url, headers={"Authorization": f"Bearer {self.auth_token}",
                           "Accept": "application/json"})
+        # Never follow redirects with the Authorization header attached:
+        # a 3xx from a compromised/misconfigured endpoint must not leak
+        # the service token to the redirect target.
+        class _NoRedirect(urllib.request.HTTPRedirectHandler):
+            def redirect_request(self, *a, **kw):
+                return None
+        opener = urllib.request.build_opener(_NoRedirect())
         try:
-            with urllib.request.urlopen(req, timeout=5) as resp:
+            with opener.open(req, timeout=5) as resp:
                 raw = resp.read(65536)   # borne : une clé n'est pas un payload
                 cache = resp.headers.get("Cache-Control", "")
                 body = json.loads(raw.decode())
@@ -434,6 +441,7 @@ class Theseus:
         self.active_audio_ref = []      # idem audio
         self.egress_connections = 0
         self.stop_flag = threading.Event()
+        self._ingest_slots = threading.Semaphore(8)
 
     # -- egress : une seule publication, clé demandée à ZabAuth -----------
     def connect_egress(self):
@@ -1053,6 +1061,12 @@ class Theseus:
             log("audio_hole_filler_error", error=f"{type(e).__name__}: {e}")
 
     # -- ingest : serveur RTMP local pour le moteur ------------------------
+    def _handle_engine_slot(self, sock, addr):
+        try:
+            self._handle_engine(sock, addr)
+        finally:
+            self._ingest_slots.release()
+
     def serve_ingest(self, host, port):
         srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
@@ -1065,12 +1079,21 @@ class Theseus:
                 client, addr = srv.accept()
             except socket.timeout:
                 continue
-            threading.Thread(target=self._handle_engine, args=(client, addr),
-                             daemon=True).start()
+            # Bound pre-auth connections: handshake flood must not
+            # accumulate unbounded threads (engines are 2 by design).
+            if not self._ingest_slots.acquire(blocking=False):
+                log("engine_refused", reason="too many ingest connections")
+                client.close()
+                continue
+            threading.Thread(target=self._handle_engine_slot,
+                             args=(client, addr), daemon=True).start()
 
     def _handle_engine(self, sock, addr):
         gen = Generation()
-        sock.settimeout(None)
+        # Handshake/command phase is time-bounded (slowloris); the
+        # timeout is lifted once publish is accepted (media is
+        # continuous, watchdog handles stalls).
+        sock.settimeout(15)
         conn = RTMPConn(sock)
         try:
             conn.handshake_server()
@@ -1115,6 +1138,7 @@ class Theseus:
                                  "code": "NetStream.Publish.BadName",
                                  "description": "Invalid ingest id."}, msid=1)
                             break
+                        sock.settimeout(None)
                         log("engine_publish", epoch=gen.epoch,
                             ingest_id_present=bool(presented),
                             ingest_id_checked=self.ingest_id is not None)

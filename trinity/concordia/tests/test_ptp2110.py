@@ -220,3 +220,47 @@ class SegmentationTest(unittest.TestCase):
             result = rx.feed(p, time.time_ns()) or result
         self.assertTrue(result.complete)
         self.assertTrue(result.byte_exact)
+
+
+class HardeningTest(unittest.TestCase):
+    """Security-review regressions (integration max, 2026-12-11)."""
+
+    def test_ptp_rejects_short_length_and_bad_nsec(self):
+        from concordia.ptp_soft import MSG_SYNC, build_ptp, parse_ptp
+        pkt = bytearray(build_ptp(MSG_SYNC, 127, b"\x00" * 10, 1))
+        pkt[2:4] = (20).to_bytes(2, "big")  # length < header
+        with self.assertRaises(ValueError):
+            parse_ptp(bytes(pkt))
+        pkt = bytearray(build_ptp(MSG_SYNC, 127, b"\x00" * 10, 1))
+        pkt[40:44] = (1_000_000_000).to_bytes(4, "big")  # nsec == 1e9
+        with self.assertRaises(ValueError):
+            parse_ptp(bytes(pkt))
+
+    def test_receiver_bounds_assemblies_and_ssrc(self):
+        fmt = VideoFormat(width=64, height=16)
+        rx = St2110Receiver(fmt, expected_ssrc=7)
+        frame = make_test_frame(fmt, 0)
+        # Foreign SSRC ignored entirely.
+        for p in packetize_frame(fmt, frame, 1000, 0, 9):
+            self.assertIsNone(rx.feed(p, time.time_ns()))
+        self.assertEqual(rx.stats.packets_received, 0)
+        # Many marker-less assemblies: retained count stays bounded,
+        # evicted ones are counted incomplete, memory cannot grow.
+        for i in range(40):
+            pkts = packetize_frame(fmt, frame, 2000 + i * 3600, i, 7)
+            rx.feed(pkts[0], time.time_ns())  # first packet, no marker
+        self.assertLessEqual(len(rx._frames), rx.MAX_ASSEMBLIES)
+        self.assertGreaterEqual(rx.stats.frames_incomplete, 32)
+
+    def test_duplicate_segments_do_not_fake_completeness(self):
+        fmt = VideoFormat(width=64, height=16)
+        rx = St2110Receiver(fmt)
+        pkts = packetize_frame(fmt, make_test_frame(fmt, 3), 5000, 0, 1)
+        # Feed first half twice, then the marker packet: byte-count
+        # accounting would call this complete; coverage must not.
+        half = pkts[:len(pkts) // 2]
+        for p in half + half:
+            rx.feed(p, time.time_ns())
+        result = rx.feed(pkts[-1], time.time_ns())
+        self.assertIsNotNone(result)
+        self.assertFalse(result.complete)

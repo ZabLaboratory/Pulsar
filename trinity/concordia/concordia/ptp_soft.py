@@ -78,6 +78,8 @@ def parse_ptp(data: bytes) -> PtpMessage:
     if version != 2:
         raise ValueError(f"PTP version {version}, expected 2")
     length = struct.unpack(">H", data[2:4])[0]
+    if length < 34:
+        raise ValueError(f"PTP length {length} < header 34")
     if length > len(data):
         raise ValueError(f"PTP length {length} > datagram {len(data)}")
     domain = data[4]
@@ -94,6 +96,8 @@ def parse_ptp(data: bytes) -> PtpMessage:
             raise ValueError("PTP timestamp body too short")
         sec = int.from_bytes(body[0:6], "big")
         nsec = struct.unpack(">I", body[6:10])[0]
+        if nsec >= 1_000_000_000:
+            raise ValueError(f"PTP nsec out of range: {nsec}")
         msg.origin_ns = _ts_to_ns(sec, nsec)
         if msg_type == MSG_DELAY_RESP and len(body) >= 20:
             msg.requesting_port_id = body[10:20]
@@ -325,6 +329,7 @@ class PtpSlave:
         self._pending_delay: dict[int, tuple[int, int, int]] = {}
         # seq -> (t1, t2, t3) awaiting Delay_Resp t4
         self._delay_seq = 0
+        self._last_delay_req_mono = 0.0
         self._last_sample_wall_ns: int | None = None
         self.kernel_rx_ts = False
 
@@ -434,6 +439,13 @@ class PtpSlave:
 
     def _start_delay(self, t1: int, t2: int, gm_ip: str,
                      sock: socket.socket) -> None:
+        # Rate-limit Delay_Req: a Sync flood (spoofed source) must not
+        # turn the slave into a reflector toward the claimed GM.
+        # Legit sync is 8/s in our profile; 50/s is generous headroom.
+        now_mono = time.monotonic()
+        if now_mono - self._last_delay_req_mono < 0.02:
+            return
+        self._last_delay_req_mono = now_mono
         self._delay_seq = (self._delay_seq + 1) & 0xFFFF
         seq = self._delay_seq
         t3 = self.clock.now_ns()
@@ -454,6 +466,11 @@ class PtpSlave:
 
     def _servo(self, t1: int, t2: int, t3: int, t4: int) -> None:
         offset = ((t2 - t1) - (t4 - t3)) / 2.0     # slave - master
+        # Sanity bound: PTP has no source authentication, so a spoofed
+        # exchange must not step the (virtual) clock by absurd amounts.
+        # 2 s is far above any real acquisition offset we accept.
+        if abs(offset) > 2_000_000_000:
+            return
         delay = ((t2 - t1) + (t4 - t3)) / 2.0
         # Servo input is the median of the last 5 raw offsets
         # (software timestamps on a loaded host spike; the raw sample
@@ -483,6 +500,8 @@ class PtpSlave:
             t_wall_ns=now_wall, offset_ns=offset,
             mean_path_delay_ns=delay,
             freq_ppm=self.clock.skew_ppm, stepped=stepped))
+        if len(self.stats.samples) > 40000:
+            del self.stats.samples[:-20000]
 
 
 class PtpGrandmaster:
