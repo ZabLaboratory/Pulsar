@@ -6,6 +6,9 @@
  *   - obs_encoder_add_roi()/has_roi()/enum_roi()/clear_roi() and the ROI
  *     increment behave (add -> has, enum count, clear -> empty);
  *   - invalid ROIs are refused (too small, priority out of range);
+ *   - ffmpeg_vaapi declares OBS_ENCODER_CAP_ROI when it registers
+ *     (patch 0070) -- registration is hardware-gated, so on a machine
+ *     without a VAAPI GPU this is reported SKIP, never faked;
  *   - obs_encoder_request_keyframe() exists and accepts on x264 when the
  *     fork carries patch 0066 (OBS_ENCODER_REQUEST_KEYFRAME), and is
  *     reported as absent otherwise -- never faked.
@@ -126,6 +129,46 @@ int main(int argc, char **argv)
 #endif
 
 	obs_encoder_release(encoder);
+
+	/* VAAPI ROI cap (patch 0070): obs-ffmpeg only registers
+	 * ffmpeg_vaapi when a VAAPI device answers, so in the VM this
+	 * enumerates nothing and SKIPs; on a VAAPI GPU machine it must
+	 * declare the cap.  The VM-side cap evidence is the built
+	 * obs-ffmpeg.so info structs (see continuation report). */
+	{
+		char ffmpeg_path[4096];
+		snprintf(ffmpeg_path, sizeof(ffmpeg_path), "%s/obs-ffmpeg.so", argv[1]);
+		obs_module_t *ffmpeg_module = NULL;
+		int frc = obs_open_module(&ffmpeg_module, ffmpeg_path, NULL);
+		if (frc == MODULE_SUCCESS && ffmpeg_module &&
+		    obs_init_module(ffmpeg_module)) {
+			bool vaapi_enumerated = false;
+			const char *id = NULL;
+			for (size_t i = 0; obs_enum_encoder_types(i, &id); ++i) {
+				if (id && strcmp(id, "ffmpeg_vaapi") == 0)
+					vaapi_enumerated = true;
+			}
+			if (vaapi_enumerated) {
+				obs_data_t *vsettings = obs_data_create();
+				obs_encoder_t *vencoder = obs_video_encoder_create(
+					"ffmpeg_vaapi", "roi-probe-vaapi", vsettings, NULL);
+				obs_data_release(vsettings);
+				uint32_t vcaps = vencoder ? obs_encoder_get_caps(vencoder) : 0;
+				snprintf(detail, sizeof(detail), "caps=0x%x", vcaps);
+				check("ffmpeg_vaapi declares OBS_ENCODER_CAP_ROI (patch 0070)",
+				      vencoder && (vcaps & OBS_ENCODER_CAP_ROI) != 0, detail);
+				if (vencoder)
+					obs_encoder_release(vencoder);
+			} else {
+				printf("[SKIP] ffmpeg_vaapi not registered (no VAAPI GPU); "
+				       "cap check deferred to GPU machine (patch 0070)\n");
+			}
+		} else {
+			printf("[SKIP] obs-ffmpeg module not loadable rc=%d; "
+			       "VAAPI cap check deferred (patch 0070)\n", frc);
+		}
+	}
+
 	obs_shutdown();
 	printf("RESULT: %s\n", failures == 0 ? "PASS" : "FAIL");
 	return failures == 0 ? 0 : 1;

@@ -17,9 +17,10 @@
 # PAS embarquees : liste apt dans docs/linux-port/INSTALL.md.
 #
 # Usage : scripts/package-linux.sh [--rundir DIR] [--out-dir DIR]
-#                                  [--no-strip]
-# Defauts : rundir = ../obs-studio-build/build_ubuntu/rundir/Debug
-#           (sinon upstream/build_ubuntu/rundir/Debug), out = dist/
+#                                  [--no-strip] [--build-type TYPE]
+# Defauts : rundir = ../obs-studio-build/build_ubuntu/rundir/<TYPE>
+#           (TYPE=Debug par defaut ; RelWithDebInfo pour la release),
+#           out = dist/. Avec --build-type, le MANIFEST note le type.
 # Sortie : dist/pulsar-linux-x64-v<VERSION>.tar.gz + .sha256
 set -euo pipefail
 
@@ -31,18 +32,20 @@ VERSION="$(tr -d ' \t\r\n' < "$REPO_ROOT/VERSION")"
 RUNDIR=""
 OUT_DIR="$REPO_ROOT/dist"
 STRIP=1
+BUILD_TYPE="Debug"
 while [ $# -gt 0 ]; do
   case "$1" in
     --rundir) RUNDIR="$2"; shift 2 ;;
     --out-dir) OUT_DIR="$2"; shift 2 ;;
     --no-strip) STRIP=0; shift ;;
-    *) echo "usage: $0 [--rundir DIR] [--out-dir DIR] [--no-strip]" >&2; exit 2 ;;
+    --build-type) BUILD_TYPE="$2"; shift 2 ;;
+    *) echo "usage: $0 [--rundir DIR] [--out-dir DIR] [--no-strip] [--build-type TYPE]" >&2; exit 2 ;;
   esac
 done
 if [ -z "$RUNDIR" ]; then
   for candidate in \
-    "$PARENT_DIR/obs-studio-build/build_ubuntu/rundir/Debug" \
-    "$REPO_ROOT/upstream/build_ubuntu/rundir/Debug"; do
+    "$PARENT_DIR/obs-studio-build/build_ubuntu/rundir/$BUILD_TYPE" \
+    "$REPO_ROOT/upstream/build_ubuntu/rundir/$BUILD_TYPE"; do
     if [ -x "$candidate/bin/pulsar" ]; then RUNDIR="$candidate"; break; fi
   done
 fi
@@ -99,6 +102,7 @@ fi
 {
   echo "pulsar-linux-x64 v$VERSION"
   echo "rundir source: $RUNDIR"
+  echo "build-type: $BUILD_TYPE"
   echo "plugins:"
   ls "$STAGE/lib/x86_64-linux-gnu/obs-plugins" | sed 's/^/  /'
   echo "dependances systeme: voir INSTALL.md (apt, Ubuntu 24.04)"

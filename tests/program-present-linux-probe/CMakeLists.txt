@@ -13,8 +13,8 @@ if(NOT DEFINED PULSAR_UPSTREAM_DIR OR NOT DEFINED PULSAR_UPSTREAM_BUILD_DIR)
   return()
 endif()
 set(_libobs "${PULSAR_UPSTREAM_BUILD_DIR}/libobs/libobs.so")
-set(_rundir_lib "${PULSAR_UPSTREAM_BUILD_DIR}/rundir/Debug/lib/x86_64-linux-gnu")
-set(_libobs_data "${PULSAR_UPSTREAM_BUILD_DIR}/rundir/Debug/share/obs/libobs/")  # trailing slash: check_path concatenates
+set(_rundir_lib "${PULSAR_UPSTREAM_BUILD_DIR}/rundir/${CMAKE_BUILD_TYPE}/lib/x86_64-linux-gnu")
+set(_libobs_data "${PULSAR_UPSTREAM_BUILD_DIR}/rundir/${CMAKE_BUILD_TYPE}/share/obs/libobs/")  # trailing slash: check_path concatenates
 if(NOT EXISTS "${_libobs}")
   message(WARNING "program-present-linux-probe skipped: ${_libobs} not found (fork not built)")
   return()

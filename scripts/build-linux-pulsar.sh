@@ -14,7 +14,7 @@
 # obs-x264 obs-ffmpeg obs-nvenc obs-frontend-api).
 #
 # Usage :
-#   scripts/build-linux-pulsar.sh [--fork-dir DIR] [--build-dir DIR]
+#   scripts/build-linux-pulsar.sh [--fork-dir DIR] [--build-dir DIR] [--build-type TYPE]
 #     --fork-dir  : checkout du fork (defaut : ../obs-studio-build a cote
 #                   du repo, sinon upstream/ du repo)
 #     --build-dir : repertoire de build Pulsar (defaut : ../pulsar-build
@@ -41,11 +41,13 @@ PARENT_DIR="$(dirname "$REPO_ROOT")"
 
 FORK_DIR=""
 BUILD_DIR=""
+BUILD_TYPE="Debug"
 while [ $# -gt 0 ]; do
   case "$1" in
     --fork-dir) FORK_DIR="$2"; shift 2 ;;
     --build-dir) BUILD_DIR="$2"; shift 2 ;;
-    *) echo "usage: $0 [--fork-dir DIR] [--build-dir DIR]" >&2; exit 2 ;;
+    --build-type) BUILD_TYPE="$2"; shift 2 ;;
+    *) echo "usage: $0 [--fork-dir DIR] [--build-dir DIR] [--build-type TYPE]" >&2; exit 2 ;;
   esac
 done
 
@@ -68,7 +70,7 @@ mkdir -p "$BUILD_DIR" "$PARENT_DIR/tmp"
 export TMPDIR="$PARENT_DIR/tmp"
 
 echo "== configure ($BUILD_DIR) =="
-cmake -S "$REPO_ROOT" -B "$BUILD_DIR" -G Ninja -DCMAKE_BUILD_TYPE=Debug \
+cmake -S "$REPO_ROOT" -B "$BUILD_DIR" -G Ninja -DCMAKE_BUILD_TYPE="$BUILD_TYPE" \
   "-DPULSAR_UPSTREAM_DIR=$FORK_DIR" \
   "-DPULSAR_UPSTREAM_BUILD_DIR=$FORK_BUILD_DIR" \
   -DPULSAR_BUILD_MULTISTREAM=ON \
@@ -84,11 +86,12 @@ cmake --build "$BUILD_DIR" --target pulsar-headless pulsar-websocket \
   output-classify-probe-test output-attempt-settled-probe-test \
   ws-debug-probe-test log-handler-probe-test \
   pulsar-dual-lane-config-probe pulsar-transition-controller-probe \
-  pulsar-media-transition-config-probe equal-view-swap return-queue-runtime -- -j2
+  pulsar-media-transition-config-probe equal-view-swap return-queue-runtime \
+  return-queue-orphan encoder-roi-probe program-present-linux-probe -- -j2
 
 echo "OK :"
-echo "  binaire   : $FORK_BUILD_DIR/rundir/Debug/bin/pulsar"
-echo "  websocket : $FORK_BUILD_DIR/rundir/Debug/lib/x86_64-linux-gnu/obs-plugins/obs-websocket.so"
-echo "  plugins   : $FORK_BUILD_DIR/rundir/Debug/lib/x86_64-linux-gnu/obs-plugins/pulsar-*.so"
+echo "  binaire   : $FORK_BUILD_DIR/rundir/$BUILD_TYPE/bin/pulsar"
+echo "  websocket : $FORK_BUILD_DIR/rundir/$BUILD_TYPE/lib/x86_64-linux-gnu/obs-plugins/obs-websocket.so"
+echo "  plugins   : $FORK_BUILD_DIR/rundir/$BUILD_TYPE/lib/x86_64-linux-gnu/obs-plugins/pulsar-*.so"
 echo "  tests     : ctest --test-dir \"$BUILD_DIR\" --output-on-failure"
 echo "  probes    : scripts/run-probes.sh"

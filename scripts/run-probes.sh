@@ -47,7 +47,9 @@ done
 if [ -z "$EXE" ]; then
   for candidate in \
     "$PARENT_DIR/obs-studio-build/build_ubuntu/rundir/Debug/bin/pulsar" \
-    "$REPO_ROOT/upstream/build_ubuntu/rundir/Debug/bin/pulsar"; do
+    "$PARENT_DIR/obs-studio-build/build_ubuntu/rundir/RelWithDebInfo/bin/pulsar" \
+    "$REPO_ROOT/upstream/build_ubuntu/rundir/Debug/bin/pulsar" \
+    "$REPO_ROOT/upstream/build_ubuntu/rundir/RelWithDebInfo/bin/pulsar"; do
     if [ -x "$candidate" ]; then EXE="$candidate"; break; fi
   done
 fi

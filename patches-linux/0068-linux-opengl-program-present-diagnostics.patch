@@ -1,6 +1,6 @@
 Patch libobs-opengl presentation Program Linux — fork ZabLaboratory/obs-studio, pin bd73b922
 ====================================================================================
-Fichier : patches-linux/0067-linux-opengl-program-present-diagnostics.patch
+Fichier : patches-linux/0068-linux-opengl-program-present-diagnostics.patch
 Origine : itération 5 du socle Linux (F1), 2026-12-11. Contrepartie Linux
 du patch 0065 (file de présentation Program D3D11) : EGL n'a pas
 d'équivalent DXGI (maximum frame latency / waitable object), donc pas de
@@ -15,9 +15,10 @@ rythme de présentation. Ce patch apporte ce qui est portable :
 Défaut inchangé (interval 0), Windows inchangé (libobs-opengl Linux
 uniquement, gl-nix/gl-x11-egl/gl-wayland-egl). Généré par git diff sur la
 copie de build après la série complète + 0066 ; application en dernier.
-Numéro : 0067 dans la série patches-linux ; si le patch ROI QSV prend
-0067 à l'entrée dans patches/ de main (collision 0066, voir README),
-celui-ci passera en 0068.
+Numéro : 0068 alloué dans la file d'allocation
+(docs/linux-port/NUMEROTATION-PATCHES.md) ; ex-0067, renommé le
+2026-12-11 quand 0067 a été alloué au patch ROI QSV. Entrée dans
+patches/ de main sans renommage.
 Vérifié : compilation libobs-opengl 0 erreur, probe
 tests/program-present-linux-probe PASS sous Xvfb/llvmpipe (voir
 docs/linux-port/ETAPE5.md). Preuve GPU/écran réel : non simulée.

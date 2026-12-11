@@ -5,9 +5,10 @@ plugins portables + obs-websocket. Hors v1 : browser/CEF, caméra
 virtuelle, nv-filters (décision étape 0). Présentation v1 = offscreen
 EGL (pas d'écran requis ; un serveur X virtuel suffit).
 
-Cible vérifiée : **Ubuntu 24.04 (noble) x86_64**. Le tarball est
-produit depuis un build `Debug` strippé — fonctionnel et vérifié,
-pas optimisé release.
+Cible vérifiée : **Ubuntu 24.04 (noble) x86_64**. Le tarball de
+release est produit depuis un build `RelWithDebInfo` strippé
+(`scripts/build-linux.sh --build-type RelWithDebInfo --package`) ;
+le défaut des scripts reste `Debug` pour le développement.
 
 ## Option A — tarball (recommandé pour tester)
 
@@ -61,17 +62,20 @@ INSTALL.md, MANIFEST.txt
 Prérequis : Ubuntu 24.04, accès au fork `ZabLaboratory/obs-studio`
 (pin `bd73b922`), ~10 Go de disque, ne pas builder dans `/tmp`
 (tmpfs). Le script installe les dépendances apt (86 paquets, liste
-du fork), clone le fork, applique les 31 patches de la série Linux
-(23 portables + 4 extraits libobs + fix-up + 0066 IDR + 0067
-présentation + 0068 shared-memory-queue POSIX), configure le preset
+du fork), clone le fork, applique les 32 patches de la série Linux
+(23 portables + 4 extraits libobs + fix-up + 0066 IDR + 0068
+présentation + 0069 shared-memory-queue POSIX + 0070 ROI VAAPI ;
+0067 = ROI QSV, autre branche — voir NUMEROTATION-PATCHES.md),
+configure le preset
 `ubuntu` avec `-DENABLE_BROWSER=OFF`, puis build Pulsar.
 
 ```bash
-scripts/build-linux.sh --package     # fork + pulsar + tarball dist/
-# ou par étapes :
-scripts/build-linux-fork.sh          # --skip-apt si deps déjà là
-scripts/build-linux-pulsar.sh
-scripts/package-linux.sh             # dist/pulsar-linux-x64-v<VERSION>.tar.gz
+scripts/build-linux.sh --build-type RelWithDebInfo --package  # release
+scripts/build-linux.sh --package     # Debug (défaut)
+# ou par étapes (même --build-type partout) :
+scripts/build-linux-fork.sh --build-type RelWithDebInfo   # --skip-apt si deps là
+scripts/build-linux-pulsar.sh --build-type RelWithDebInfo --build-dir ../pulsar-build-relwithdebinfo
+scripts/package-linux.sh --build-type RelWithDebInfo      # dist/*.tar.gz
 ```
 
 `patchelf` (optionnel, `sudo apt-get install patchelf`) nettoie le
@@ -83,7 +87,7 @@ paquet fonctionne quand même (`$ORIGIN` est en premier).
 Depuis un build (repo) :
 
 ```bash
-ctest --test-dir ../pulsar-build --output-on-failure   # 12 tests
+ctest --test-dir ../pulsar-build --output-on-failure   # 13 tests
 scripts/run-probes.sh                                  # loopback + plugins
 ```
 
@@ -105,9 +109,9 @@ répond).
   présentation : exigent une machine Linux avec GPU — non prouvés
   en VM (llvmpipe).
 - Pas de browser/CEF, pas de caméra virtuelle, pas de nv-filters.
-- Build `Debug` strippé dans le tarball ; build release à faire
-  avant distribution.
-- Un writer `shared-memory-queue` tué brutalement laisse l'objet
-  shm + le sémaphore dans `/dev/shm` ; la recréation ne les récupère
-  que si l'état est `STOPPING`, sinon supprimer
-  `/dev/shm/pulsar-smq-*` à la main.
+- Tarball release `RelWithDebInfo` strippé ; pas encore de
+  signature/`.deb`/AppImage.
+- Un writer `shared-memory-queue` tué brutalement (SIGKILL) laisse
+  l'objet shm + le sémaphore dans `/dev/shm`, mais le prochain
+  `video_queue_create_named()` les récupère (flock writer + pid
+  estampillé, patch 0069) ; un writer vivant n'est jamais volé.

@@ -135,7 +135,7 @@ enable_testing()
 # pulsar-headless-shutdown, probe-nvenc-*, native-rtmp-receiver;
 # program-display-144 and d3d11-return-transport were never wired here).
 # return-queue-safety (B3, iteration 7): the shared-memory-queue now
-# has a POSIX backend (patches-linux/0068), so queue-runtime-test.c
+# has a POSIX backend (patches-linux/0069), so queue-runtime-test.c
 # runs on Linux too (pthread producer, same checks); its CMakeLists
 # only skips when the patched fork checkout is absent.
 if(WIN32)
@@ -268,7 +268,7 @@ add_subdirectory(tests/return-queue-safety)
 # early on Windows and when the fork build is absent.
 add_subdirectory(tests/encoder-roi-probe)
 # Iteration 5 (Linux socle F1 presentation): windowed EGL present
-# probe (obs_display under Xvfb/llvmpipe + patch 0067 counters).
+# probe (obs_display under Xvfb/llvmpipe + patch 0068 counters).
 # Its CMakeLists returns early on Windows and when the fork build
 # is absent.
 add_subdirectory(tests/program-present-linux-probe)

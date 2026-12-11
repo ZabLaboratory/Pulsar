@@ -4,7 +4,7 @@
  * Creates a real X11 window, an obs_display on it, and counts draw
  * callbacks (each followed by eglSwapBuffers in device_present) over
  * a fixed window. Reads the fork's present diagnostics
- * (pulsar_opengl_program_present_snapshot, patch 0067) via dlsym and
+ * (pulsar_opengl_program_present_snapshot, patch 0068) via dlsym and
  * checks present_calls tracks the draws.
  *
  * This proves the presentation *path* compiles, runs and presents
@@ -61,7 +61,7 @@ static void draw(void *param, uint32_t cx, uint32_t cy)
 	obs_render_main_texture();
 }
 
-/* Mirror of libobs-opengl/pulsar-program-present-linux.h (patch 0067).
+/* Mirror of libobs-opengl/pulsar-program-present-linux.h (patch 0068).
  * Kept local so the probe also builds against a fork without the
  * patch; the dlsym then simply reports it absent. */
 struct present_snapshot {
@@ -190,7 +190,7 @@ int main(int argc, char **argv)
 			 (unsigned long long)snap.present_calls,
 			 snap.present_calls ? (double)snap.present_total_ns / (double)snap.present_calls / 1e6 : 0.0,
 			 (double)snap.present_max_ns / 1e6);
-		check("present snapshot (patch 0067)", snap.version == 1 && snap.present_calls > 0, detail);
+		check("present snapshot (patch 0068)", snap.version == 1 && snap.present_calls > 0, detail);
 		/* present happens after the draw callback in the same video
 		 * tick; allow the in-flight frame. */
 		int64_t diff = (int64_t)snap.present_calls - (int64_t)draws;
@@ -199,7 +199,7 @@ int main(int argc, char **argv)
 		check("readiness_checks == present_calls (no EGL gate)",
 		      snap.readiness_checks == snap.present_calls, detail);
 	} else {
-		check("present snapshot (patch 0067)", false, "symbol absent: fork built without patch 0067");
+		check("present snapshot (patch 0068)", false, "symbol absent: fork built without patch 0068");
 	}
 
 	obs_shutdown();

@@ -28,6 +28,24 @@ set_target_properties(return-queue-runtime PROPERTIES RUNTIME_OUTPUT_DIRECTORY "
 add_test(NAME return-queue-runtime COMMAND return-queue-runtime)
 set_tests_properties(return-queue-runtime PROPERTIES TIMEOUT 30)
 
+# Orphan cleanup (patch 0069): SIGKILLed writer reclaim, live writer
+# never stolen, semaphore-only orphan, explicit sweep.  POSIX only --
+# Windows mappings die with their handles, there is nothing to sweep.
+if(NOT WIN32)
+  add_executable(return-queue-orphan orphan-queue-test.c
+    "${OBS_SOURCE_DIR}/shared/obs-shared-memory-queue/shared-memory-queue.c"
+    "${OBS_SOURCE_DIR}/shared/obs-tiny-nv12-scale/tiny-nv12-scale.c")
+  target_include_directories(return-queue-orphan PRIVATE
+    "${OBS_SOURCE_DIR}/shared/obs-shared-memory-queue"
+    "${OBS_SOURCE_DIR}/shared/obs-tiny-nv12-scale")
+  target_link_libraries(return-queue-orphan PRIVATE Threads::Threads)
+  target_compile_options(return-queue-orphan PRIVATE -UNDEBUG -Wall -Wextra)
+  set_property(TARGET return-queue-orphan PROPERTY C_STANDARD 11)
+  set_target_properties(return-queue-orphan PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/tests/nv-probe")
+  add_test(NAME return-queue-orphan COMMAND return-queue-orphan)
+  set_tests_properties(return-queue-orphan PROPERTIES TIMEOUT 30)
+endif()
+
 if(WIN32 AND DEFINED PULSAR_UPSTREAM_BUILD_DIR)
   add_executable(video-content-runtime video-content-test.c)
   target_include_directories(video-content-runtime PRIVATE "${OBS_SOURCE_DIR}/libobs" "${PULSAR_UPSTREAM_BUILD_DIR}/config")

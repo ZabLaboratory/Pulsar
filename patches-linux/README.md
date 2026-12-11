@@ -35,8 +35,9 @@ fait appliquer les 8 portables en échec à l'étape 1 :
 0056-linux-unused-var-fixup,
 0057, 0058, 0059,
 0066 (IDR, itération 4),
-0067 (présentation OpenGL, itération 5),
-0068 (shared-memory-queue POSIX, itération 7)
+0068 (présentation OpenGL, itération 5 ; 0067 = ROI QSV, autre branche),
+0069 (shared-memory-queue POSIX + orphelins, itération 7 + continuation),
+0070 (ROI VAAPI, continuation)
 ```
 
 Résultat mesuré 2026-12-11 : **12/12 appliqués, 0 échec** (11 extraits +
@@ -69,17 +70,18 @@ obs-nvenc mesurée en itération 4 (`NV_ENC_PIC_FLAG_FORCEIDR` résout
 dans les headers FFnvcodec installés). Preuve 100 Takes : PC ou machine
 Linux avec GPU, non simulée.
 
-**Collision de numéro à trancher** : le patch ROI QSV (branche
-`Anaïs-Recherche-pulsar-roi-qsv`, tête `ece1fc2f`) revendique aussi
-0066. `patches-linux/` est une série séparée ; quand les deux patches
-entreront dans `patches/` de main, un des deux devra passer en 0067.
+**Collision tranchée (2026-12-11)** : file d'allocation append-only
+dans `docs/linux-port/NUMEROTATION-PATCHES.md` — 0066 IDR, **0067 ROI
+QSV** (branche `Anaïs-Recherche-pulsar-roi-qsv`, tête `ece1fc2f`, à
+renommer 0066 → 0067 sur cette branche), 0068 présentation, 0069 smq
+POSIX, 0070 ROI VAAPI. Entrée dans `patches/` de main sans renommage.
 Le patch ROI QSV lui-même n'est pas recopié ici : `git apply --check`
 OK sur la copie de build Linux (itération 4), compilation obs-qsv11
 avec le cap ROI v1 vérifiée dans la copie de build.
 
-## 0067 — Présentation Program OpenGL/EGL (itération 5, F1)
+## 0068 — Présentation Program OpenGL/EGL (itération 5, F1)
 
-`0067-linux-opengl-program-present-diagnostics.patch` : contrepartie Linux
+`0068-linux-opengl-program-present-diagnostics.patch` (ex-0067) : contrepartie Linux
 du patch 0065 (file D3D11). EGL n'a ni maximum-frame-latency ni waitable
 object : pas de file à borner, le compositeur/serveur X possède le rythme.
 Le patch apporte le knob opt-in `PULSAR_EGL_SWAP_INTERVAL=0|1` (défaut 0,
@@ -91,12 +93,11 @@ Windows inchangés. Généré par `git diff` sur la copie de build (série
 complète + 0066), `git apply --check -R` OK, compilation libobs-opengl
 mesurée, probe `tests/program-present-linux-probe` PASS sous
 Xvfb/llvmpipe (voir `docs/linux-port/ETAPE5.md`). Preuve d'affichage réelle
-(GPU + écran, latence de présentation) : non simulée. Numéro : si le patch
-ROI QSV prend 0067 à l'entrée dans `patches/` de main, celui-ci → 0068.
+(GPU + écran, latence de présentation) : non simulée.
 
-## 0068 — `shared-memory-queue` POSIX (itération 7, B3)
+## 0069 — `shared-memory-queue` POSIX + orphelins (itération 7, B3)
 
-`0068-linux-shared-memory-queue-posix.patch` : le fichier du fork
+`0069-linux-shared-memory-queue-posix.patch` (ex-0068) : le fichier du fork
 (229 lignes au pin, pas 609 — les patches 0011/0023/0035/0040/0048
 qui l'étendent ne sont pas dans la série Linux) était Win32
 uniquement. Le patch garde le code Windows byte-identique sous
@@ -111,12 +112,38 @@ frame-header. Les files nommées de retour utilisent le layout
 son header legacy 32 o. L'API étendue 0011/0023/0048
 (`write_ex`/`read_ex`/`has_unread_frame`/compteurs) est déclarée
 sans condition dans le header et implémentée côté POSIX ; côté
-Windows elle vient toujours de la série `patches/`. 551 insertions,
-2 fichiers, généré par `git diff` sur la copie de build (série
-complète + 0066 + 0067), `git apply --check -R` OK, appliqué après
-0067 par `scripts/build-linux-fork.sh` (compteur 31). Preuves :
+Windows elle vient toujours de la série `patches/`. Nettoyage des
+orphelins (continuation chantier 3) : le writer tient un
+`flock(LOCK_EX)` sur le fd shm toute sa vie (libéré par le noyau à
+toute mort, SIGKILL inclus) et estampille `reserved[3]` = pid,
+`reserved[4..5]` = start-time /proc, `reserved[6]` = version du
+protocole. `video_queue_create_named()` balaye `/dev/shm`
+(`video_queue_sweep_orphans()`, exporté POSIX uniquement) et ne
+récupère une file que si le verrou est libre ET le writer estampillé
+prouvablement parti (pid mort ou réutilisé), ou état `STOPPING` ;
+file legacy sans estampille : `STOPPING` ou âge > 300 s seulement.
+Sémaphore orphelin seul : unlink sous propriété du shm. Un writer
+vivant n'est jamais volé. Appliqué après 0068 par
+`scripts/build-linux-fork.sh` (compteur 32 avec 0070). Preuves :
 compilation `-Wall -Wextra -Werror` propre, CTest
-`return-queue-runtime` PASS, writer/reader inter-processus PASS,
-`/dev/shm` propre après close (voir `docs/linux-port/ETAPE7-8.md`).
-Numéro : si le ROI QSV prend 0067 à l'entrée dans `patches/` de
-main, 0067 présentation → 0068 et celui-ci → 0069.
+`return-queue-runtime` + `return-queue-orphan` PASS (writer SIGKILL
+récupéré, writer vivant refusé, `/dev/shm` propre).
+
+## 0070 — ROI VAAPI (continuation chantier 4)
+
+`0070-linux-ffmpeg-vaapi-roi.patch` : au pin, aucune des 6 infos
+VAAPI ne déclare `OBS_ENCODER_CAP_ROI` et le chemin d'encode ne
+consomme jamais les régions (aucun `obs_encoder_has_roi/enum_roi`
+dans `obs-ffmpeg-vaapi.c`) — contrairement au QSV v1, ce n'est pas
+un simple oubli de déclaration : déclarer le cap seul rendrait la
+ROI silencieusement ignorée. FFmpeg consomme la ROI VAAPI via le
+side-data `AV_FRAME_DATA_REGIONS_OF_INTEREST` (`vaapi_encode`,
+`roi_allowed` H.264/HEVC, gate driver `VAConfigAttribEncROI` dans
+FFmpeg). Le patch fait les deux moitiés : cap sur les infos H.264 et
+HEVC (copy + texture), attache des régions libobs en side-data à
+chaque frame dans `vaapi_encode_internal` (`qoffset = -priority`,
+convention obs-x264). Infos AV1 non déclarées : `roi_allowed` pour
+`av1_vaapi` non établi, cap non prouvé. Sans ROI ajoutée, aucun
+side-data, chemin d'encode inchangé. Preuve : build obs-ffmpeg +
+cap lu par `encoder-roi-probe` dans le `.so` construit ; effet ROI
+sur la qualité = machine Linux avec GPU VAAPI, non simulé.

@@ -17,7 +17,8 @@
 # 34 s, 0 erreur, 0 warning ; les 5 composants compilent et lient.
 #
 # Usage :
-#   scripts/build-linux-fork.sh [--patches-dir DIR] [--work-dir DIR] [--fork-dir DIR] [--skip-apt]
+#   scripts/build-linux-fork.sh [--patches-dir DIR] [--work-dir DIR] [--fork-dir DIR] [--skip-apt] [--build-type TYPE]
+#     --build-type : Debug (defaut, preset ubuntu) ou RelWithDebInfo (release)
 #     --patches-dir : copies LF des patches (defaut : ../pulsar-linux/patches-lf
 #                     si present, sinon patches-lf/ a cote du script — voir §3)
 #     --work-dir    : racine de travail (defaut : ~/workspace/pulsar-linux)
@@ -25,11 +26,13 @@
 # Ne builder JAMAIS dans /tmp (tmpfs 512 Mo sur cette VM).
 # Ne touche jamais a main, ne merge rien.
 set -euo pipefail
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 
 PATCHES_DIR=""
 WORK_DIR="${HOME}/workspace/pulsar-linux"
 FORK_DIR=""
 SKIP_APT=0
+BUILD_TYPE="Debug"
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -37,19 +40,20 @@ while [ $# -gt 0 ]; do
     --work-dir) WORK_DIR="$2"; shift 2 ;;
     --fork-dir) FORK_DIR="$2"; shift 2 ;;
     --skip-apt) SKIP_APT=1; shift ;;
-    *) echo "usage: $0 [--patches-dir DIR] [--work-dir DIR] [--skip-apt]" >&2; exit 2 ;;
+    --build-type) BUILD_TYPE="$2"; shift 2 ;;
+    *) echo "usage: $0 [--patches-dir DIR] [--work-dir DIR] [--fork-dir DIR] [--skip-apt] [--build-type TYPE]" >&2; exit 2 ;;
   esac
 done
 
 if [ -z "$PATCHES_DIR" ]; then
   if [ -d "$WORK_DIR/patches-lf" ]; then PATCHES_DIR="$WORK_DIR/patches-lf";
-  elif [ -d "$(dirname "$0")/../patches-lf" ]; then PATCHES_DIR="$(dirname "$0")/../patches-lf";
-  elif [ -d "$(dirname "$0")/../patches" ]; then
+  elif [ -d "$SCRIPT_DIR/../patches-lf" ]; then PATCHES_DIR="$SCRIPT_DIR/../patches-lf";
+  elif [ -d "$SCRIPT_DIR/../patches" ]; then
     # Clone frais / CI : copies LF generees depuis patches/ du repo
     # (certains patches y sont en CRLF, git apply les refuse sur Linux).
     PATCHES_DIR="$WORK_DIR/patches-lf"
     mkdir -p "$PATCHES_DIR"
-    for f in "$(dirname "$0")"/../patches/*.patch; do
+    for f in "$SCRIPT_DIR"/../patches/*.patch; do
       sed 's/\r$//' "$f" > "$PATCHES_DIR/$(basename "$f")"
     done
     echo "patches-lf generes depuis patches/ dans $PATCHES_DIR"
@@ -93,8 +97,18 @@ if [ ! -d "$FORK_DIR/.git" ]; then
   git clone https://github.com/ZabLaboratory/obs-studio.git "$FORK_DIR"
 fi
 cd "$FORK_DIR"
+# Copie de build jetable : repartir propre du pin a chaque run.
+# Sans ce reset, un deuxieme run reapplique la serie sur un arbre deja
+# patche (mesure 2026-12-11 : 14/31, patches 0066-0068 perdus car
+# committes localement puis ecartes par le checkout du pin).
 git checkout --quiet "$PIN"
-git submodule update --init --quiet plugins/obs-browser plugins/obs-websocket
+git reset --hard --quiet "$PIN"
+# Les fichiers crees par les patches (ex. pulsar-program-present-linux.h)
+# survivent a reset --hard : clean obligatoire, build_ubuntu preserve.
+git clean -fdq -e build_ubuntu
+git submodule update --init --force --quiet plugins/obs-browser plugins/obs-websocket
+git -C plugins/obs-browser reset --hard --quiet HEAD
+git -C plugins/obs-browser clean -fdq
 
 # --- 3. Application des patches LF, ordre numerique ---
 # Etape 2 : les extraits libobs des patches gardes (patches-linux/) sont
@@ -104,7 +118,9 @@ git submodule update --init --quiet plugins/obs-browser plugins/obs-websocket
 # Le fix-up -Werror s'applique juste apres 0056. Voir patches-linux/README.md.
 PATCH_LOG="$LOG_DIR/patches-apply.log"
 : > "$PATCH_LOG"
-EXTRACTS_DIR="$(dirname "$0")/../patches-linux"
+# Chemin absolu : apply_one cd dans le fork, un chemin relatif
+# (bash scripts/build-linux-fork.sh) ne resoudrait plus (mesure : 15/31).
+EXTRACTS_DIR="$SCRIPT_DIR/../patches-linux"
 apply_one() {
   local file="$1" dir="$2" srcdir="${3:-$PATCHES_DIR}"
   echo "=== $file ===" | tee -a "$PATCH_LOG"
@@ -157,18 +173,25 @@ done
 # Etape 4 (D5) : patch IDR rebase 0066 (ex-0065 v2, hunk obs-encoder.h
 # rebase apres get_pending_packet de 0051), livre dans patches-linux/.
 apply_one "0066-feat-libobs-encoder-request-keyframe.patch" "$FORK_DIR" "$EXTRACTS_DIR"
-# Etape 5 (F1) : diagnostics presentation Program OpenGL/EGL (knob
+# Etape 5 (F1) : diagnostics presentation Program OpenGL/EGL 0068 (knob
 # PULSAR_EGL_SWAP_INTERVAL + compteurs present), livre dans patches-linux/.
-apply_one "0067-linux-opengl-program-present-diagnostics.patch" "$FORK_DIR" "$EXTRACTS_DIR"
-# Etape 7 (B3) : backend POSIX shared-memory-queue (shm_open/mmap +
-# semaphore nomme), livre dans patches-linux/.
-apply_one "0068-linux-shared-memory-queue-posix.patch" "$FORK_DIR" "$EXTRACTS_DIR"
+apply_one "0068-linux-opengl-program-present-diagnostics.patch" "$FORK_DIR" "$EXTRACTS_DIR"
+# Etape 7 (B3) : backend POSIX shared-memory-queue 0069 (shm_open/mmap +
+# semaphore nomme + nettoyage orphelins flock/pid), patches-linux/.
+apply_one "0069-linux-shared-memory-queue-posix.patch" "$FORK_DIR" "$EXTRACTS_DIR"
+# Continuation chantier 4 : ROI VAAPI 0070 (cap + side-data FFmpeg).
+apply_one "0070-linux-ffmpeg-vaapi-roi.patch" "$FORK_DIR" "$EXTRACTS_DIR"
 echo "--- resume patches ---"
 grep -E '^APPLY' "$PATCH_LOG"
-echo "appliques: $(grep -c '^APPLY .* rc=0' "$PATCH_LOG") / 31 (23 portables + 4 extraits + 1 fix-up + 0066 IDR + 0067 present + 0068 smq POSIX)"
+APPLIED="$(grep -c '^APPLY .* rc=0' "$PATCH_LOG")"
+echo "appliques: $APPLIED / 32 (23 portables + 4 extraits + 1 fix-up + 0066 IDR + 0068 present + 0069 smq POSIX + 0070 VAAPI ROI ; 0067 = ROI QSV, autre branche)"
+if [ "$APPLIED" != "32" ]; then
+  echo "ERREUR: serie de patches incomplete ($APPLIED/32) -- build refuse (voir $PATCH_LOG)" >&2
+  exit 1
+fi
 
 # --- 4. Configure preset ubuntu, sans browser (evite le telechargement CEF) ---
-cmake --preset ubuntu -DENABLE_BROWSER=OFF 2>&1 | tee "$LOG_DIR/configure.log"
+cmake --preset ubuntu -DENABLE_BROWSER=OFF -DCMAKE_BUILD_TYPE="$BUILD_TYPE" 2>&1 | tee "$LOG_DIR/configure.log"
 
 # --- 5. Build ninja -j2 (RAM limitee : 8 Go, ~1-2 Go libres) ---
 # Forme exacte validee le 2026-12-11 (ninja direct dans build_ubuntu).
@@ -176,7 +199,14 @@ cmake --preset ubuntu -DENABLE_BROWSER=OFF 2>&1 | tee "$LOG_DIR/configure.log"
 # et pulsar-websocket lient libobs-frontend-api.so.
 START=$(date +%s)
 cd "$FORK_DIR/build_ubuntu"
-ninja -j2 libobs-opengl obs-x264 obs-ffmpeg obs-nvenc obs-qsv11 obs-frontend-api 2>&1 | tee "$LOG_DIR/build.log"
+# Cibles plugins = jeu complet du tarball (23 .so avec pulsar/websocket) :
+# sans elles un rundir frais (ex. RelWithDebInfo) ne contient que 9 plugins
+# et le tarball release perd decklink/capture/filters/outputs/... (mesure
+# 2026-12-11 : 307 entrees / 4,8 Mo contre 1389 / 6,5 Mo en Debug).
+ninja -j2 libobs-opengl obs-x264 obs-ffmpeg obs-ffmpeg-mux obs-nvenc obs-qsv11 obs-frontend-api \
+  decklink image-source linux-alsa linux-capture linux-pipewire \
+  linux-pulseaudio linux-v4l2 obs-filters obs-outputs obs-transitions \
+  obs-vst rtmp-services text-freetype2 vlc-video 2>&1 | tee "$LOG_DIR/build.log"
 echo "BUILD_SECONDS=$(( $(date +%s) - START ))"
 echo "OK : artefacts dans $FORK_DIR/build_ubuntu/{libobs,libobs-opengl,plugins/{obs-ffmpeg,obs-nvenc,obs-x264},frontend/api}"
 # Etape 2 : le staging rundir du fork copie libobs-opengl.so.30 et cree le
@@ -185,5 +215,5 @@ echo "OK : artefacts dans $FORK_DIR/build_ubuntu/{libobs,libobs-opengl,plugins/{
 # demarrage echoue avec "libobs-opengl.so: cannot open shared object file".
 # (Ecart de staging du fork, pas du code Pulsar.)
 ln -sf libobs-opengl.so.30 \
-  "$FORK_DIR/build_ubuntu/rundir/Debug/lib/x86_64-linux-gnu/libobs-opengl.so"
+  "$FORK_DIR/build_ubuntu/rundir/$BUILD_TYPE/lib/x86_64-linux-gnu/libobs-opengl.so"
 echo "OK : lien libobs-opengl.so -> libobs-opengl.so.30 dans le rundir"
