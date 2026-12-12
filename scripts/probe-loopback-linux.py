@@ -30,7 +30,7 @@ import sys
 import time
 
 READY_RE = re.compile(r"^PULSAR_READY ws=(\S+) password=(\S+)$")
-PASSWORD = "testpassword12345678"
+PASSWORD = os.urandom(18).hex()
 PORT = 4455
 
 

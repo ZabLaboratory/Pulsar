@@ -9,38 +9,29 @@ egress -> Theseus -> local RTMP receiver ("platform"). Repeatedly:
 kill -9 the active engine mid-publication, Theseus must fail over
 frame-accurate (audio gap at AAC-frame scale, no timeline drift),
 start a replacement engine fed by the same Concordia egress as the
-new standby. Continuum journal must verify complete. Stream key from
-the local ZabAuth mock; every secret generated per run, never printed.
+new standby. Continuum journal must verify complete. Per-run credentials are delivered on private stdin.
 
-Env: PULSAR_TARBALL, CONTINUUM_BUILD, CONTINUUM_PLUGIN_SO,
-PULSAR_SYSLIBS (optional), MAX_CYCLES (default 5),
+Env: PULSAR_TARBALL (required), PULSAR_SYSLIBS (optional), MAX_CYCLES (default 5),
 MAX_SOAK_SECONDS (extra steady publication, default 0),
 MAX_STEADY_SECONDS (steady time before each kill, default 8).
 Usage: python3 trinity/max_e2e.py [workdir]
 """
-import base64, hashlib, json, os, pathlib, re, secrets, shutil, signal
+import base64, hashlib, json, os, pathlib, re, secrets, signal
 import socket, struct, subprocess, sys, tarfile, time
 
 HERE = pathlib.Path(__file__).resolve().parent
 WORK = pathlib.Path(sys.argv[1] if len(sys.argv) > 1
-                    else "/tmp/trinite-max-e2e")
-TARBALL = pathlib.Path(os.environ.get(
-    "PULSAR_TARBALL", str(pathlib.Path.home() /
-    "workspace/pulsar-linux/dist-integration/"
-    "pulsar-linux-x64-sans-browser.tar.gz")))
-BUILD = pathlib.Path(os.environ.get("CONTINUUM_BUILD",
-                                    "/tmp/build-continuum-int"))
-PLUGIN_SO = pathlib.Path(os.environ.get("CONTINUUM_PLUGIN_SO",
-                                        "/tmp/pulsar-continuum.so"))
+                    else "/tmp/trinite-max-e2e").resolve()
+TARBALL = pathlib.Path(os.environ["PULSAR_TARBALL"])
 CYCLES = int(os.environ.get("MAX_CYCLES", "5"))
 SOAK = float(os.environ.get("MAX_SOAK_SECONDS", "0"))
 STEADY = float(os.environ.get("MAX_STEADY_SECONDS", "8"))
 CONC_INGEST, CONC_EGRESS = 12250, 12251
-TH_INGEST, PLATFORM, ZAB = 12252, 12253, 18899
+TH_INGEST, PLATFORM = 12252, 12253
 WS_PORTS = [14491, 14492]
 WS_PW = secrets.token_hex(12)
 WRITER_TOKEN = secrets.token_hex(16)
-ZAB_TOKEN = secrets.token_hex(16)
+STREAM_KEY = secrets.token_hex(16)
 INGEST_ID = secrets.token_hex(16)
 summary, fails = {}, []
 
@@ -252,16 +243,16 @@ def analyze(flv):
     return out
 
 def main():
-    if WORK.exists():
-        shutil.rmtree(WORK)
     WORK.mkdir(parents=True)
     extract = WORK / "extract"
     with tarfile.open(TARBALL) as tf:
-        tf.extractall(extract)
+        tf.extractall(extract, filter="data")
     root = [p for p in extract.iterdir() if p.is_dir()][0]
     exe = root / "bin/pulsar"
-    shutil.copy(PLUGIN_SO,
-                root / "lib/x86_64-linux-gnu/obs-plugins/pulsar-continuum.so")
+    BUILD = root / "bin"
+    for tool in ["pulsar-concordia", "pulsar-theseus", "continuum_tool", "continuum_writer"]:
+        if not (BUILD / tool).is_file():
+            raise RuntimeError(f"Trinity missing from package: {tool}")
     # Budget: engine starts are the slow part; sender/relay outlive it.
     budget = 120 + CYCLES * (STEADY + 45) + SOAK
     display = next(n for n in range(90, 180)
@@ -341,18 +332,13 @@ def main():
              "copy", "-f", "flv", "-y", str(received)], "receiver.log",
             stdin=subprocess.DEVNULL)
         time.sleep(1.0)
-        spawn([sys.executable, str(HERE / "theseus/zabauth_mock.py")],
-              "zabauth-mock.log",
-              env=dict(os.environ, ZABAUTH_MOCK_TOKEN=ZAB_TOKEN,
-                       ZABAUTH_MOCK_PORT=str(ZAB)))
-        wait_log(WORK / "zabauth-mock.log", "zabauth_mock_listening", 15)
         theseus = spawn(
-            [sys.executable, str(HERE / "theseus/theseus.py"),
-             "--ingest-port", str(TH_INGEST), "--platform-port",
-             str(PLATFORM), "--zabauth-url", f"http://127.0.0.1:{ZAB}",
-             "--destination", "plateforme-locale"], "theseus.log",
-            env=dict(os.environ, THESEUS_ZABAUTH_TOKEN=ZAB_TOKEN,
-                     THESEUS_INGEST_ID=INGEST_ID))
+            [str(BUILD / "pulsar-theseus"), "--listen", f"127.0.0.1:{TH_INGEST}",
+             "--target", f"rtmp://127.0.0.1:{PLATFORM}/live", "--config-stdin"],
+            "theseus.log", stdin=subprocess.PIPE)
+        with theseus.stdin:
+            theseus.stdin.write((json.dumps({"stream_key": STREAM_KEY,
+                                             "ingest_token": INGEST_ID}) + "\n").encode())
         wait_log(WORK / "theseus.log", "egress_published", 30)
         journal, wsock = WORK / "show.journal", WORK / "show.sock"
         writer = spawn(
@@ -361,11 +347,11 @@ def main():
             env=dict(os.environ, CONTINUUM_WRITER_TOKEN=WRITER_TOKEN))
         wait_log(WORK / "writer.log", "continuum_writer ready", 15)
         relay = spawn(
-            [sys.executable, "-m", "concordia.cli", "--db",
+            [str(BUILD / "pulsar-concordia"), "--db",
              str(WORK / "concordia.db"), "relay-rtmp", "--name", "cam-07",
              "--port", str(CONC_INGEST), "--egress-port",
-             str(CONC_EGRESS), "--seconds", str(budget), "--audio"],
-            "concordia-relay.log", cwd=str(HERE / "concordia"))
+             str(CONC_EGRESS), "--seconds", str(int(budget)), "--audio"],
+            "concordia-relay.log", cwd=str(BUILD))
         time.sleep(2.0)
         sender = spawn(
             ["ffmpeg", "-hide_banner", "-loglevel", "error", "-re", "-f",
@@ -397,7 +383,7 @@ def main():
             kill_wall = time.time()
             os.killpg(active["proc"].pid, signal.SIGKILL)
             active["proc"].wait(); active["cli"].close()
-            wait_count(WORK / "theseus.log", '"event": "failover"',
+            wait_count(WORK / "theseus.log", '"event":"failover"',
                        cycle, 30)
             print(f"cycle {cycle}: active {active['tag']} SIGKILLed, "
                   f"failover recorded", flush=True)
@@ -425,9 +411,9 @@ def main():
         except subprocess.TimeoutExpired:
             stop(receiver, signal.SIGINT, 5)
         audit = subprocess.run(
-            [sys.executable, "-m", "concordia.cli", "--db",
+            [str(BUILD / "pulsar-concordia"), "--db",
              str(WORK / "concordia.db"), "inspect", "--name", "cam-07"],
-            cwd=str(HERE / "concordia"), capture_output=True, text=True)
+            cwd=str(BUILD), capture_output=True, text=True)
         stop(relay, signal.SIGTERM, 10)
         stop(writer)
         summary["concordia_inspect"] = json.loads(audit.stdout)
@@ -442,7 +428,7 @@ def main():
             log.close()
     # --- verdicts ---
     rlog = (WORK / "receiver.log").read_text(errors="replace")
-    redacted = re.sub(r"mock-[0-9a-f]+", "<stream-key>", rlog)
+    redacted = rlog.replace(STREAM_KEY, "<stream-key>")
     (WORK / "receiver.log").write_text(redacted)
     sessions = redacted.count("Input #0, flv")
     check("single platform session across all kills", sessions == 1,
@@ -473,7 +459,7 @@ def main():
     summary["theseus_events"] = events
     failovers = [e for e in events if e.get("event") == "failover"]
     summary["failovers"] = failovers
-    check("no stream key in theseus log", "mock-" not in tlog)
+    check("no stream key in theseus log", STREAM_KEY not in tlog and INGEST_ID not in tlog)
     stats_ev = [e for e in events if e.get("event") == "theseus_stats"]
     hole_frames = stats_ev[-1].get("audio_hole_filler_frames", 0) \
         if stats_ev else -1

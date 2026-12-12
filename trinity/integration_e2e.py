@@ -7,34 +7,24 @@ plugin journalising to continuum_writer) -> Theseus ingest (hot standby
 engine 2 streaming in parallel) -> local RTMP receiver ("platform").
 Mid-run: Orion intent + take on engine 1, then engine 1 is SIGKILLed;
 Theseus must hold the single platform session via the standby, and the
-Continuum journal must verify complete. Stream key comes from the local
-ZabAuth mock (contract in docs/trinity/theseus-complet.md); every secret
-is generated per run and never printed.
+Continuum journal must verify complete. Per-run credentials are delivered on private stdin.
 
-Env: PULSAR_TARBALL, CONTINUUM_BUILD (continuum_writer/continuum_tool),
-CONTINUUM_PLUGIN_SO, PULSAR_SYSLIBS (optional extracted system libs).
+Env: PULSAR_TARBALL (required), PULSAR_SYSLIBS (optional extracted system libs).
 Usage: python3 trinity/integration_e2e.py [workdir]
 """
-import base64, hashlib, json, os, pathlib, re, secrets, shutil, signal
+import base64, hashlib, json, os, pathlib, re, secrets, signal
 import socket, struct, subprocess, sys, tarfile, time
 
 HERE = pathlib.Path(__file__).resolve().parent
 WORK = pathlib.Path(sys.argv[1] if len(sys.argv) > 1
-                    else "/tmp/trinite-integration-e2e")
-TARBALL = pathlib.Path(os.environ.get(
-    "PULSAR_TARBALL", str(pathlib.Path.home() /
-    "workspace/pulsar-linux/dist-integration/"
-    "pulsar-linux-x64-sans-browser.tar.gz")))
-BUILD = pathlib.Path(os.environ.get("CONTINUUM_BUILD",
-                                    "/tmp/build-continuum-int"))
-PLUGIN_SO = pathlib.Path(os.environ.get("CONTINUUM_PLUGIN_SO",
-                                        "/tmp/pulsar-continuum.so"))
+                    else "/tmp/trinite-integration-e2e").resolve()
+TARBALL = pathlib.Path(os.environ["PULSAR_TARBALL"])
 CONC_INGEST, CONC_EGRESS = 12150, 12151
-TH_INGEST, PLATFORM, ZAB = 12152, 12153, 18898
+TH_INGEST, PLATFORM = 12152, 12153
 WS1, WS2 = 14481, 14482
 WS_PW = secrets.token_hex(12)
 WRITER_TOKEN = secrets.token_hex(16)
-ZAB_TOKEN = secrets.token_hex(16)
+STREAM_KEY = secrets.token_hex(16)
 INGEST_ID = secrets.token_hex(16)
 summary, fails = {}, []
 
@@ -259,16 +249,16 @@ def analyze(flv):
     return out
 
 def main():
-    if WORK.exists():
-        shutil.rmtree(WORK)
     WORK.mkdir(parents=True)
     extract = WORK / "extract"
     with tarfile.open(TARBALL) as tf:
-        tf.extractall(extract)
+        tf.extractall(extract, filter="data")
     root = [p for p in extract.iterdir() if p.is_dir()][0]
     exe = root / "bin/pulsar"
-    shutil.copy(PLUGIN_SO,
-                root / "lib/x86_64-linux-gnu/obs-plugins/pulsar-continuum.so")
+    BUILD = root / "bin"
+    for tool in ["pulsar-concordia", "pulsar-theseus", "continuum_tool", "continuum_writer"]:
+        if not (BUILD / tool).is_file():
+            raise RuntimeError(f"Trinity missing from package: {tool}")
     standby_src = WORK / "standby.mp4"
     subprocess.run(
         ["ffmpeg", "-v", "error", "-f", "lavfi", "-i",
@@ -300,18 +290,13 @@ def main():
              "copy", "-f", "flv", "-y", str(received)], "receiver.log",
             stdin=subprocess.DEVNULL)
         time.sleep(1.0)
-        spawn([sys.executable, str(HERE / "theseus/zabauth_mock.py")],
-              "zabauth-mock.log",
-              env=dict(os.environ, ZABAUTH_MOCK_TOKEN=ZAB_TOKEN,
-                       ZABAUTH_MOCK_PORT=str(ZAB)))
-        wait_log(WORK / "zabauth-mock.log", "zabauth_mock_listening", 15)
         theseus = spawn(
-            [sys.executable, str(HERE / "theseus/theseus.py"),
-             "--ingest-port", str(TH_INGEST), "--platform-port",
-             str(PLATFORM), "--zabauth-url", f"http://127.0.0.1:{ZAB}",
-             "--destination", "plateforme-locale"], "theseus.log",
-            env=dict(os.environ, THESEUS_ZABAUTH_TOKEN=ZAB_TOKEN,
-                     THESEUS_INGEST_ID=INGEST_ID))
+            [str(BUILD / "pulsar-theseus"), "--listen", f"127.0.0.1:{TH_INGEST}",
+             "--target", f"rtmp://127.0.0.1:{PLATFORM}/live", "--config-stdin"],
+            "theseus.log", stdin=subprocess.PIPE)
+        with theseus.stdin:
+            theseus.stdin.write((json.dumps({"stream_key": STREAM_KEY,
+                                             "ingest_token": INGEST_ID}) + "\n").encode())
         wait_log(WORK / "theseus.log", "egress_published", 30)
         journal, wsock = WORK / "show.journal", WORK / "show.sock"
         writer = spawn(
@@ -322,11 +307,11 @@ def main():
         relay_log = open(WORK / "concordia-relay.log", "wb")
         logs.append(relay_log)
         relay = subprocess.Popen(
-            [sys.executable, "-m", "concordia.cli", "--db",
+            [str(BUILD / "pulsar-concordia"), "--db",
              str(WORK / "concordia.db"), "relay-rtmp", "--name", "cam-07",
              "--port", str(CONC_INGEST), "--egress-port",
              str(CONC_EGRESS), "--seconds", "75", "--audio"],
-            cwd=str(HERE / "concordia"), stdout=relay_log,
+            cwd=str(BUILD), stdout=relay_log,
             stderr=subprocess.STDOUT)
         procs.append(relay)
         time.sleep(2.0)
@@ -415,9 +400,9 @@ def main():
             stop(receiver, signal.SIGINT, 5)
         # Concordia audit from the store (relay may still be draining).
         audit = subprocess.run(
-            [sys.executable, "-m", "concordia.cli", "--db",
+            [str(BUILD / "pulsar-concordia"), "--db",
              str(WORK / "concordia.db"), "inspect", "--name", "cam-07"],
-            cwd=str(HERE / "concordia"), capture_output=True, text=True)
+            cwd=str(BUILD), capture_output=True, text=True)
         stop(relay, signal.SIGTERM, 10)
         stop(writer)
         summary["concordia_inspect"] = json.loads(audit.stdout)
@@ -431,7 +416,7 @@ def main():
             log.close()
     # --- verdicts ---
     rlog = (WORK / "receiver.log").read_text(errors="replace")
-    redacted = re.sub(r"mock-[0-9a-f]+", "<stream-key>", rlog)
+    redacted = rlog.replace(STREAM_KEY, "<stream-key>")
     (WORK / "receiver.log").write_text(redacted)
     sessions = redacted.count("Input #0, flv")
     check("single platform session across engine kill", sessions == 1,
@@ -447,10 +432,9 @@ def main():
     tlog = (WORK / "theseus.log").read_text(errors="replace")
     summary["theseus_events"] = [json.loads(l) for l in tlog.splitlines()
                                  if l.strip().startswith("{")]
-    check("no stream key in theseus log", "mock-" not in tlog)
+    check("no stream key in theseus log", STREAM_KEY not in tlog and INGEST_ID not in tlog)
     check("theseus saw standby + promotion",
-          "standby" in tlog and ("promot" in tlog or "bascul" in tlog
-                                 or "active" in tlog),
+          {"standby_ready", "failover"} <= {e.get("event") for e in summary["theseus_events"]},
           "; ".join(sorted({e.get("event", "?")
                             for e in summary["theseus_events"]})))
     insp = summary.get("concordia_inspect", {})

@@ -1,7 +1,10 @@
-# Pulsar — development (3.0.0)
+# Building and testing Pulsar
 
-Build and test Pulsar from a dedicated checkout/worktree. The native target is
-Windows x64; the WebSocket client and pure analysis tests can run elsewhere.
+Build and test Pulsar from a dedicated checkout/worktree. This guide covers
+Windows x64. See the [Linux build](linux-port/INSTALL.md) for Ubuntu and
+the [Trinity guide](trinity/README.md) for Go tools and the C++ integration.
+Python is used for scripts and tests. The native components do not require
+a Python interpreter at runtime.
 The [architecture](ARCHITECTURE.md) explains ownership and the
 [OBS/libobs inventory](LIBOBS-CHANGES.md) explains the complete patch stack.
 
@@ -83,8 +86,8 @@ The exact CI native cache also requires this module when sealing or restoring
 an artifact, so a build-only job cannot admit an incomplete runtime before packaging.
 
 ```powershell
-python scripts/check-source-telemetry-bundle.py --bundle dist/pulsar-windows-x64-full-v3.0.1 --out .cache/telemetry-cohort.json
-python scripts/probe-source-telemetry.py --exe dist/pulsar-windows-x64-full-v3.0.1/bin/64bit/pulsar.exe --work-dir .cache/telemetry-probe --report .cache/telemetry-probe/result.json
+python scripts/check-source-telemetry-bundle.py --bundle dist/pulsar-windows-x64-full-v3.0.3 --out .cache/telemetry-cohort.json
+python scripts/probe-source-telemetry.py --exe dist/pulsar-windows-x64-full-v3.0.3/bin/64bit/pulsar.exe --work-dir .cache/telemetry-probe --report .cache/telemetry-probe/result.json
 ```
 
 The protocol probe reuses the existing isolated process/shutdown controller.
@@ -242,7 +245,7 @@ README as if they already ship.
 `VERSION` is the native/release version source. The client and two bundle
 package versions and exact client dependencies must match it. Refresh the
 lockfile and internal tooling dependencies deliberately. Other packages,
-such as pgm-correlator, do not become version 3.0.0 merely because Pulsar does.
+such as pgm-correlator, keep their own versions.
 
 A source merge, npm publication, release ZIP and installed consumer runtime
 are four different delivery states. Verify the actual asset and consumer

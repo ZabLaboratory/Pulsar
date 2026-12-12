@@ -1,9 +1,5 @@
 #!/usr/bin/env python3
-"""Hardware interface contract proof: Python descriptors refuse
-explicitly, C++ header compiles+links+runs with g++ and (if present)
-MinGW cross-compiler targeting Windows. MSVC is NOT available in the
-VM: that limitation is printed, not hidden. No hardware media is
-produced or simulated by this script."""
+"""Read the native gateway descriptors and exercise available C++ compilers."""
 import json
 import os
 import shutil
@@ -14,7 +10,6 @@ import tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.join(HERE, "..")
 sys.path.insert(0, ROOT)
-from concordia.interfaces import describe_all  # noqa: E402
 
 
 def compile_and_run(compiler, out, run=True):
@@ -34,7 +29,7 @@ def compile_and_run(compiler, out, run=True):
 
 def main():
     tmp = tempfile.mkdtemp(prefix="concordia-interfaces-")
-    results = {"descriptors": describe_all(), "builds": []}
+    results = {"descriptors": json.loads(subprocess.check_output([os.environ.get("PULSAR_CONCORDIA", "pulsar-concordia"), "interfaces"])), "builds": []}
     if shutil.which("g++"):
         results["builds"].append(compile_and_run(
             "g++", os.path.join(tmp, "interfaces_test")))
@@ -43,9 +38,7 @@ def main():
         # Cross-compile for Windows PE; cannot execute it in the VM.
         results["builds"].append(compile_and_run(
             mingw, os.path.join(tmp, "interfaces_test.exe"), run=False))
-    results["msvc"] = ("not available in this VM; header uses only "
-                       "C++17 stdlib, no POSIX/Windows API -- MSVC "
-                       "compile remains to verify on the Windows PC")
+    results["msvc"] = "not exercised by this script"
     print(json.dumps(results, indent=1))
 
 

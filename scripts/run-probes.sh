@@ -58,7 +58,7 @@ if [ -z "$EXE" ] || [ ! -x "$EXE" ]; then
   exit 2
 fi
 
-PASSWORD="testpassword12345678"
+PASSWORD="$(python3 -c 'import secrets; print(secrets.token_hex(18))')"
 mkdir -p "$WORK_DIR"
 PASS_COUNT=0; FAIL_COUNT=0; SKIP_COUNT=0
 report() { # name verdict

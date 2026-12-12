@@ -1,14 +1,12 @@
-# Pulsar — architecture (3.0.2)
+# Pulsar architecture
 
-> **Statut du document — dernière vérification : 2026-12-08.**
-> Pulsar **3.0.2** (fichier `VERSION` vérifié). État du projet : **actif**,
-> dernier commit 2026-11-21 (#305), 0 issue ouverte. Ce document décrit
-> l'implémentation actuelle ; les ADR conservent leur historique et ne sont
-> pas réécrites pour faire paraître les anciens jalons actuels. Voir le
-> [README](../README.md) pour l'usage et le statut complet.
+This guide follows the Windows x64 production graph. The [Linux build](linux-port/INSTALL.md)
+uses OpenGL/EGL and [POSIX returns](../plugins/pulsar-linux-compat/README.md).
+The [Trinity integration](trinity/README.md) covers the optional local C++
+journal and the separate Go executables `pulsar-concordia` and `pulsar-theseus`.
+These local changes have no published runtime version.
 
-
-Pulsar is a headless Windows x64 media engine built from a pinned OBS fork,
+Pulsar is a headless media engine built from a pinned OBS fork,
 an ordered native patch stack, Pulsar-owned C++ components and a pure
 WebSocket TypeScript SDK. It is designed for application-controlled live
 production, not for hosting the OBS Studio desktop interface.
@@ -302,7 +300,7 @@ modes keep their prior automatic path. The explicit rollback is
 
 Fresh-frame polling, NVENC ready drain and asynchronous output are retained
 as opt-in experiments, not promoted as universal improvements.
-See [LIBOBS-CHANGES](LIBOBS-CHANGES.md) for defaults and all 61 patch files and
+See [LIBOBS-CHANGES](LIBOBS-CHANGES.md) for defaults and the platform patch stacks and
 the [native study](issue-253-native-optimized.md) for measured results/limits.
 
 Trace signals are individually selectable. Producer and DirectShow sidecar

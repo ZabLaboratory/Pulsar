@@ -76,6 +76,18 @@ foreach ($p in @($binSrc, $pluginsSrc, $dataSrc)) {
         throw "missing rundir component: $p -- run scripts/build-win.ps1 first"
     }
 }
+if (-not (Test-Path -LiteralPath (Join-Path $pluginsSrc 'pulsar-continuum.dll') -PathType Leaf)) {
+    throw 'Missing pulsar-continuum.dll in the runtime.'
+}
+if ((Test-Path -LiteralPath (Join-Path $pluginsSrc 'obs-qsv11.dll')) -and
+    -not (Test-Path -LiteralPath (Join-Path $binSrc 'obs-qsv-test.exe') -PathType Leaf)) {
+    throw 'The Intel QSV plugin requires obs-qsv-test.exe in bin/64bit.'
+}
+foreach ($tool in 'pulsar-concordia.exe', 'pulsar-theseus.exe', 'continuum_tool.exe') {
+    if (-not (Test-Path -LiteralPath (Join-Path $binSrc $tool) -PathType Leaf)) {
+        throw "Missing $tool. Build the pulsar-trinity target before packaging."
+    }
+}
 if (-not (Test-Path (Join-Path $binSrc 'pulsar.exe'))) {
     throw "pulsar.exe not found in $binSrc -- build is incomplete"
 }
@@ -305,6 +317,14 @@ if (Test-Path $dataPluginsSrc) {
 & python (Join-Path $PSScriptRoot 'check-source-telemetry-bundle.py') --bundle $dist
 if ($LASTEXITCODE -ne 0) { throw 'Native source telemetry bundle coherence check failed' }
 
+$guide = Join-Path $dist 'trinity'
+New-Item -ItemType Directory -Force -Path $guide | Out-Null
+Copy-Item -LiteralPath (Join-Path $root 'trinity/README.md') -Destination $guide
+foreach ($component in 'concordia','continuum','theseus') {
+    $section = New-Item -ItemType Directory -Force -Path (Join-Path $guide $component)
+    Copy-Item -LiteralPath (Join-Path $root "trinity/$component/README.md") -Destination $section.FullName
+}
+
 # --- Marker file -----------------------------------------------------------
 $readme = @"
 Pulsar v$version (windows-x64)
@@ -313,8 +333,7 @@ Self-contained broadcast engine. Run pulsar.exe; it binds the
 obs-websocket v5 WebSocket on loopback :4455 with a session-random
 password printed in obs-websocket/config.json (created on first run).
 
-This bundle is designed to be consumed by Prism's Electron installer
-(packed as resources/pulsar/) but also works standalone for testing.
+See trinity/README.md for the optional native tools and journal.
 
 Built from https://github.com/ZabLaboratory/Pulsar (commit captured
 in build metadata).

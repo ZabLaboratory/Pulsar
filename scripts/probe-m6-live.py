@@ -35,7 +35,7 @@ ever printed, logged, or written anywhere: both are registered with the
 redactor at startup, and any ``token=eyJ…`` shaped string is masked on top of
 that. NO token is ever hard-coded in this file -- a JWT committed here leaks
 its full HS256 signature on a public repo, which is an offline cracking oracle
-against ZabAuth's signing secret (that is exactly what happened once; do not
+against the external issuer's signing secret (that is exactly what happened once; do not
 reintroduce it). The proof PNG is the rendered scene -- not a secret -- and is
 safe to save.
 
@@ -133,7 +133,7 @@ PROOF_PNG = BUILD_DIR / "m6-live-scene.png"
 # M6_SHOW_TOKEN (etage-1) at run time and spliced in by build_solar_url(),
 # exactly like M10_SHOW_TOKEN in probe-m10-canvas-live.py. A show-token is a
 # signed JWT: committing one publishes its full HS256 signature, i.e. an
-# offline cracking oracle against ZabAuth's signing secret. Read-only scope
+# offline cracking oracle against the external issuer's signing secret. Read-only scope
 # does NOT make it committable. Overridable via SOLAR_HOST_URL / ORION_LSDP_URL
 # when the tunnel moves, or bypassed wholesale with SOLAR_SCENE_URL/--solar-url.
 DEFAULT_SOLAR_HOST_URL = "http://127.0.0.1:8099/host.html"

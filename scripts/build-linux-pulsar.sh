@@ -94,7 +94,7 @@ cmake -S "$REPO_ROOT" -B "$BUILD_DIR" -G Ninja -DCMAKE_BUILD_TYPE="$BUILD_TYPE" 
   -DPULSAR_BUILD_CAPTURE_EFFECTS=ON
 
 echo "== build pulsar + plugins portables + tests logique pure =="
-cmake --build "$BUILD_DIR" --target pulsar-headless pulsar-websocket \
+cmake --build "$BUILD_DIR" --target pulsar-headless pulsar-websocket pulsar-trinity \
   pulsar-multi-stream pulsar-scene-source pulsar-capture-effects \
   pulsar-camera-effects pulsar-linux-compat "${BROWSER_TARGETS[@]}" \
   output-classify-probe-test output-attempt-settled-probe-test \

@@ -1,5 +1,7 @@
 # ADR 003 — M10: Blue-driven OBS program-scene switch with an animated transition
 
+> Historical decision. For exact quotations and original wording, see the [source revision](https://github.com/ZabLaboratory/Pulsar/blob/ce1cbdb574fc7bb90f69f56f854375f590873554/docs/adr/003-blue-driven-obs-scene-transition.md).
+
 - **Status**: accepted
 - **Date**: 2026-06-08
 - **Decided**: 2026-06-09
@@ -27,7 +29,7 @@
 
 ## 1. Context
 
-The porteur wants a Blue blueprint to drive a scene that **captures physical
+The maintainer wants a Blue blueprint to drive a scene that **captures physical
 screen 1, then switches to screen 2 with an *animated* transition** — on air. This
 is the first time the platform asks Blue to control **OBS composition** (which
 scene is on the program output, and *how* it cuts), as opposed to controlling the
@@ -57,7 +59,7 @@ scene is on the program output, and *how* it cuts), as opposed to controlling th
   them on a scoped service-token WS to Orion (`m9_setup.py:257-301`,
   Blue ADR 001 §3.2). **This bridge drives Solar (DOM in a browser_source). It does
   NOT touch OBS program scenes or transitions.**
-- **The prod porteur of the obs-websocket connection is Prism's `BroadcastEngine`**
+- **The prod owner of the obs-websocket connection is Prism's `BroadcastEngine`**
   (`Prism/src/main/broadcast-engine.ts`). It spawns `pulsar.exe` via
   `@clodocapeo/pulsar-bundle-full` (l.39-56), holds the v5 WS on a session-random
   loopback port, and already issues vendor calls — `pulsar-scene:SetCaptureSource`
@@ -92,7 +94,7 @@ This is the decisive finding. The frontend-stub:
 **Consequence:** the obs-websocket *control surface* for transitions exists and is
 routed, but on the **headless Prism/probe build** a `SetCurrentProgramScene`
 produces a hard cut regardless of the configured transition. To deliver the
-*animated* transition the porteur asked for, the frontend-stub must be taught to
+*animated* transition the maintainer asked for, the frontend-stub must be taught to
 **run the active transition through the program output** on a scene change
 (`obs_transition_set(transition, fromScene)` + `obs_transition_start(transition,
 MOVE_TO, durationMs, toScene)` + bind the transition as output source 0). This is a
@@ -119,7 +121,7 @@ this milestone (§5 R1).
   already creates two scenes and flips them live mid-broadcast. M10 = that, with
   (a) `monitor_capture` sources instead of HTML pages, (b) a transition set before
   the flip, (c) the flip *triggered by a Blue blueprint*, not a timer.
-- **One porteur of the OBS connection.** Prism's `BroadcastEngine` already owns the
+- **One owner of the OBS connection.** Prism's `BroadcastEngine` already owns the
   v5 WS. A Blue→OBS path must route *through* whoever holds that socket — not open
   a second, competing obs-websocket client.
 - **Do not re-route through Orion.** Orion never re-evaluates Blue hot and carries
@@ -131,7 +133,7 @@ this milestone (§5 R1).
 
 ## 3. Decision
 
-**Go — with one hard precondition (Gap B) and one product question to the porteur
+**Go — with one hard precondition (Gap B) and one product question to the maintainer
 (§4 Q1).** Build **M10**: a Blue blueprint trigger drives an OBS program-scene
 switch between two `monitor_capture` scenes, with a native animated transition,
 proven live mid-broadcast by a probe in the
@@ -139,10 +141,10 @@ proven live mid-broadcast by a probe in the
 
 The recommended mechanism, justified in §3.4, is **Option (A): Blue emits a typed
 "scene-control" trigger output; the obs-websocket socket holder (Prism
-`BroadcastEngine`, or the probe harness for the first jalon) consumes it and issues
+`BroadcastEngine`, or the probe harness for the first milestone) consumes it and issues
 `SetCurrentSceneTransition` → `SetCurrentProgramScene`.** Orion is not on the path.
 
-### 3.1 Scene setup — `monitor_capture` ×2, harness-authored for the first jalon
+### 3.1 Scene setup — `monitor_capture` ×2, harness-authored for the first milestone
 
 Two OBS program scenes, created over obs-websocket (the proven path,
 `probe-twitch-scene-switch.py:490-536`):
@@ -153,7 +155,7 @@ Two OBS program scenes, created over obs-websocket (the proven path,
 `CreateInput(monitor_capture)` is proven creatable (§1.1). The `monitor_id` /
 `monitor` setting key and value format is a **spike item** (§4 U1) — the
 source-kinds probe creates with empty settings and removes; it never sets a
-specific monitor. For the **first jalon, the harness creates both scenes** (façon
+specific monitor. For the **first milestone, the harness creates both scenes** (as in
 `m8_setup` / `m9_setup` — explicit, acceptable, stated here). Authoring these as
 **Canvas scenes** is out of scope: Canvas/Orion produce *web* render bundles for a
 browser_source, not OBS scene graphs with native capture sources — wiring Canvas to
@@ -166,7 +168,7 @@ requests:
 - `SetCurrentSceneTransition{transitionName: "Fade"}` (`RequestHandler_Transitions.cpp:144`).
   The stub registers exactly one transition, `"Fade"`
   (`pulsar-frontend-stub.cpp:532`); a stinger needs a registered stinger source —
-  out of scope for v1, **Fade is the v1 transition** (§4 Q1 lets the porteur ask
+  out of scope for v1, **Fade is the v1 transition** (§4 Q1 lets the maintainer ask
   for stinger).
 - `SetCurrentSceneTransitionDuration{transitionDuration: <ms>}`
   (`cpp:174`, clamped 50–20000).
@@ -186,18 +188,18 @@ stub. The smaller, correct fix is to make the **single** scene-change path
 (`obs_frontend_set_current_scene`) composite the active transition. Real OBS does
 exactly this on a non-studio program switch. **Decision: no studio mode for v1;
 close Gap B in `obs_frontend_set_current_scene` so any `SetCurrentProgramScene`
-animates.** (If the porteur later wants TBar/preview control, studio mode becomes a
+animates.** (If the maintainer later wants TBar/preview control, studio mode becomes a
 follow-up — `SetTBarPosition` is already routed, `cpp:304`.)
 
 ### 3.4 Where the Blue intent travels — VERDICT: (A) Blue→socket-holder, NOT via Orion
 
 | Option | What it costs | Verdict |
 |---|---|---|
-| **(A) Blue typed scene-control output → obs-websocket socket holder** | Blue gains a small typed output (`scene_control`); the socket holder (Prism `BroadcastEngine` in prod, probe harness for the jalon) consumes it and issues the two obs-websocket requests. Orion: **0**. Reuses the proven OBS scene-switch path. | **CHOSEN** |
+| **(A) Blue typed scene-control output → obs-websocket socket holder** | Blue gains a small typed output (`scene_control`); the socket holder (Prism `BroadcastEngine` in prod, probe harness for the milestone) consumes it and issues the two obs-websocket requests. Orion: **0**. Reuses the proven OBS scene-switch path. | **CHOSEN** |
 | **(B) Route through Orion (M9-style leaf)** | Orion has no OBS-scene concept; would need a new leaf semantics that means "tell Pulsar to switch program scene", a new Orion→Pulsar control egress, and abuses the recompute/delta model (which targets Solar repaint, not OBS). Orion never re-evaluates Blue hot. | Rejected — net-new Orion surface for a concern Orion does not own; two control models. |
 | **(C) Blue opens its own obs-websocket client direct to Pulsar** | A second client competing with Prism's `BroadcastEngine` for the loopback socket; Blue would need the per-session random port + password (`PULSAR_READY` line, `probe-twitch-scene-switch.py:192`), which only the spawner knows. Cross-process, cross-host (Blue is a VPS container; Pulsar is the operator's Windows box) — no network path today. | Rejected — Blue cannot reach a loopback-bound socket on a different machine; duplicates the connection owner. |
 
-**(A) is the only option coherent with "one porteur of the OBS connection"
+**(A) is the only option coherent with "one owner of the OBS connection"
 (§1.1) and "Orion not on the path" (§2).** The honest seam: Blue says *what* should
 happen (switch to scene-screen-2 with a fade); the component that already holds the
 OBS socket decides *how* and *when* to issue it.
@@ -220,7 +222,7 @@ body: { inputs?: {...} }
 - Blue does **not** push this onto an Orion leaf (it is not an `__inputs.blue.*`
   value). Instead, `/trigger`'s response carries it in `outputs`, and the
   **socket-holder** (subscribed to Blue triggers, or polling the response) issues
-  the obs-websocket calls. For the **first jalon, the probe harness fires
+  the obs-websocket calls. For the **first milestone, the probe harness fires
   `/trigger` and reads `outputs.scene_control` directly**, then drives the OBS
   requests itself — mirroring how `m9_setup.fire_trigger` reads `outputs` today
   (`m9_setup.py:290-301`). Prod wiring into Prism's `BroadcastEngine` is a
@@ -238,14 +240,14 @@ If the C++ transition-compositing fix (§5 R1) is descoped or slips, M10 ships a
 **hard cut** between the two `monitor_capture` scenes — the *exact* mechanism
 `probe-twitch-scene-switch.py` already proves, retargeted to monitors and triggered
 by Blue. This delivers the screen-1→screen-2 **switch driven by a blueprint** but
-**not the animation**. This is a real, demoable result and a valid degraded jalon —
-but it does **not** satisfy the porteur's "animation de transition" literally. The
-porteur decides (§4 Q1) whether to gate the milestone on the animation or accept
+**not the animation**. This is a real, demoable result and a valid degraded milestone —
+but it does **not** satisfy the maintainer's "transition animation" literally. The
+maintainer decides (§4 Q1) whether to gate the milestone on the animation or accept
 the cut first and animate after.
 
 ## 4. Open questions & unknowns
 
-**Product questions — DECIDED by the porteur 2026-06-08 → see `## Amendment 1`.**
+**Product questions — DECIDED by the maintainer 2026-06-08 → see `## Amendment 1`.**
 Kept here for the audit trail; the binding resolution is in Amendment 1.
 - **Q1 (animation vs cut, scope gate).** ~~hard cut vs animated; Fade vs stinger?~~
   **RESOLVED — Amendment 1 §A1.1:** animation is **on the critical path** (close
@@ -266,7 +268,7 @@ Kept here for the audit trail; the binding resolution is in Amendment 1.
   full build to enumerate available monitors. Probe owns this spike.
 - **U2 (prod wiring of the socket holder).** How `BroadcastEngine` subscribes to /
   is handed a Blue `scene_control` output (new IPC `broadcast:scene-control`? a
-  poll of `/trigger`?). Designable but unspecified; first jalon sidesteps it via the
+  poll of `/trigger`?). Designable but unspecified; first milestone sidesteps it via the
   harness. Conduit + a follow-up issue.
 - **U3 (Blue output typing).** Dedicated registry type vs conventional dict (§3.5).
   Small Blue call, deferred to build.
@@ -290,7 +292,7 @@ Security-surfaced risks → **Bastion** (do not self-clear).
   is the milestone's primary risk; Q1 decides if it is on the critical path.**
 - **R2 — obs-websocket password / new control surface.** The v5 socket is
   loopback-bound with a session-random password surfaced on the `PULSAR_READY` line
-  (`probe-twitch-scene-switch.py:192`). The first jalon stays on loopback (no new
+  (`probe-twitch-scene-switch.py:192`). The first milestone stays on loopback (no new
   surface). **Any prod path where a non-co-located component (VPS Blue) drives the
   OBS switch is a NEW network/control surface and a NEW credential hop → Bastion
   clearance required** before such a path is built (ties to Q2 / §3.4 (C)).
@@ -305,17 +307,17 @@ Security-surfaced risks → **Bastion** (do not self-clear).
 - **R4 — Capturing physical monitors = capturing whatever is on the operator's
   screens.** `monitor_capture` of display 1/2 puts the operator's **actual desktop
   content** on air — a data-exposure surface entirely outside the platform
-  (notifications, private windows, secrets on screen). → Bastion + porteur: this is
+  (notifications, private windows, secrets on screen). → Bastion + maintainer: this is
   inherent to the feature, not introduced by the wiring; document it as an operator
   responsibility / accepted operational risk. Distinct from the platform's own
   authored content (M8/M9) which never showed the raw desktop. **Accepted-risk
-  candidate; record once the porteur acknowledges.**
+  candidate; record once the maintainer acknowledges.**
 - **R5 — Twitch stream key + show-token hygiene (inherited).** The probe broadcasts
   to Twitch; the M6/M8 redaction invariants (`probe-twitch-scene-switch.py:161-164`)
   carry over verbatim. → Bastion: confirm the M10 probe redacts the key and any
   token in every log line. **Low — reuses proven redaction.**
 
-No residual risk is pre-accepted; the porteur records R4 (and R2 if Q2 picks a
+No residual risk is pre-accepted; the maintainer records R4 (and R2 if Q2 picks a
 remote driver) before merge.
 
 ## 6. Resolution criteria
@@ -368,11 +370,11 @@ Testable, aligned with the M-series convention and the org gates
 - **Date**: 2026-06-08
 - **Author**: Atlas (architect agent)
 - **Status of the ADR**: still **proposed** (Vigil flips `accepted`). This amendment
-  records the porteur's binding answers to §4 Q1/Q2 and the design the third answer
+  records the maintainer's binding answers to §4 Q1/Q2 and the design the third answer
   forces. It does **not** rewrite §1–§6; it supersedes the §4 questions and §3.6
   fallback, and extends §3, §5, §6 by the sections below.
 
-The porteur made three firm calls. They move the milestone's centre of gravity from
+The maintainer made three firm calls. They move the milestone's centre of gravity from
 "obs-websocket wiring" to **two real builds**: a stinger-compositing fork change
 **and** a brand-new VPS→operator control path. Both are designed here, code-anchored.
 
@@ -380,7 +382,7 @@ The porteur made three firm calls. They move the milestone's centre of gravity f
 
 **Decision.** Gap B (frontend-stub transition compositing, §1.2 / §5 R1) is closed
 **before the demo**. The animated transition is the M10 deliverable; the hard cut is
-only a dev-intermediate checkpoint, **not** a shippable jalon. **§3.6 is demoted**:
+only a dev-intermediate checkpoint, **not** a shippable milestone. **§3.6 is demoted**:
 it remains a useful "does the program-scene flip at all" checkpoint during dev, but
 it is **no longer a valid M10 exit** — criterion 5 (§6) is now mandatory, not
 deferrable.
@@ -411,7 +413,7 @@ is the increment over the fade-only plan; it is folded into issue #57 (re-scoped
 short royalty-free stinger `.webm` with alpha, checked in under
 `scripts/assets/stinger-demo.webm` (or fetched by the harness), referenced by an
 absolute `path` the stub can decode. A *production-grade* branded stinger (logo
-sweep) is a **post-M10 asset-authoring task** owned by the porteur/design, out of
+sweep) is a **post-M10 asset-authoring task** owned by the maintainer/design, out of
 scope here. The probe pins the demo asset; the contract carries the `path` as an
 operator-resolved local file, never a VPS URL (the media stays local to the box that
 composites it — see §A1.4 surface notes).
@@ -425,11 +427,10 @@ stinger needs preview/program ceremony. The Gap B' fix is the same single seam.
 
 ### A1.3 §3.4 Q2 RESOLVED — VPS-fired trigger reaches the operator via **Prism subscribing to the `scene_control` leaf** (pull, no inbound hop)
 
-This is the load-bearing new design. The porteur fires the blueprint **from the VPS**
+This is the load-bearing new design. The maintainer fires the blueprint **from the VPS**
 (not the local Prism button). §3.4 (C) correctly noted there is **no network path
 today** from a VPS Blue container to the loopback obs-websocket socket Prism holds on
-the operator's Windows box. We design that path here, choosing **moindre privilège
-réseau** — and we ground it in the existing reactive pipe rather than inventing a new
+the operator's Windows box. We design that path here, choosing **least network privilege** — and we ground it in the existing reactive pipe rather than inventing a new
 one.
 
 **The seam already exists and is pull-based.** Three facts from the source decide it:
@@ -481,8 +482,7 @@ reaches through the gateway, and the only thing crossing the network is a **leaf
 state delta** — identical in transport and trust to the M9 Solar repaint. The
 operator box exposes **no new listening port**.
 
-**Reconciliation with the M9 note "Orion ne pilote pas la scène OBS, il repeint
-Solar".** Honoured, and sharpened: **Orion is a dumb fan-out channel** for the
+**Reconciliation with the M9 note "Orion repaints Solar without controlling the OBS scene".** Honoured, and sharpened: **Orion is a dumb fan-out channel** for the
 `scene_control` leaf — it stores a leaf value and broadcasts the delta, exactly as it
 does for any `__inputs.blue.*` leaf. **Orion still does not interpret OBS semantics.**
 The OBS *meaning* of `scene_control` (issue the four obs-websocket requests) is
@@ -497,7 +497,7 @@ M9 invariant stands: the payload *transits* Orion as opaque leaf state; the
 | Option | Cost | Verdict |
 |---|---|---|
 | **(A′) Prism subscribes to the `scene_control` leaf on `/show/stream`** | Reuses Blue's existing service-token push, Orion's existing fan-out, and Prism's existing show-stream client. Net-new: a Blue leaf write + a Prism consumer + the obs-ws executor. **Zero new inbound surface.** | **CHOSEN** |
-| (B′) Inbound tunnel / reverse channel to the operator box (ngrok-style, VPS→box push) | Opens a listening surface on the operator's machine for a VPS to push broadcast-control commands. New port, new credential, new exposed control plane on a residential box. | Rejected — maximal network surface for the most sensitive action (what's on air); violates moindre privilège. |
+| (B′) Inbound tunnel / reverse channel to the operator box (ngrok-style, VPS→box push) | Opens a listening surface on the operator's machine for a VPS to push broadcast-control commands. New port, new credential, new exposed control plane on a residential box. | Rejected — maximal network surface for the most sensitive action (what's on air); violates least privilege. |
 | (C′) Blue opens a direct obs-ws client to Pulsar across the WAN | Same as original §3.4 (C): the socket is loopback-bound on the operator box, the per-session port+password are known only to the spawner (Prism). Cross-host impossible without exposing the loopback socket. | Rejected — unchanged from §3.4 (C). |
 | (D′) A dedicated Blue control channel (separate WS, not the leaf stream) | A second push fabric parallel to `/show/stream`, with its own auth, fan-out, reconnect, buffering — re-implementing what `orion_client.py` + `server.go` already do. | Rejected — duplicates a proven pipe; more surface, no benefit. The leaf stream already carries exactly-once-ish ordered deltas with reconnect/replay-snapshot semantics. |
 
@@ -585,7 +585,7 @@ M10 does not exit on a cut.
   never honours a leaf-supplied `path`.**
 - **R4 reaffirmed — physical monitor capture = real desktop on air.** Unchanged from
   §5 R4, but now **certain** (the milestone ships the animation, so the capture is
-  real, not hypothetical). Operator-responsibility accepted-risk; porteur to record.
+  real, not hypothetical). Operator-responsibility accepted-risk; maintainer to record.
 
 ### A1.7 Resolution criteria delta (extends §6)
 
@@ -722,20 +722,20 @@ never reaches Prism. The end-to-end probe (#61/#63) **must prove the delta reach
 the consumer without silent-drop**. This is a Resolution criterion of **#60** (scene
 declares the path) and **#63/#61** (C-FANOUT, no silent-drop end-to-end).
 
-### A2.4 §risques — three residual texts recorded verbatim (Bastion)
+### A2.4 §risks — English translations of three residual risks (Bastion)
 
-> **R6 (résiduel accepté) — primitive de contrôle d'antenne télécommandable depuis le VPS.** Un opérateur/admin légitime, un Blue compromis, ou un opérateur écrivant le leaf en direct (`CanWritePath` = true pour operator/admin, `Orion/internal/auth/identity.go:82-85`) peut basculer la scène program d'un live. Inhérent à un primitive de remote-control ; non éliminable. Accepté sous mitigations : trigger operator-gated (`trigger.py:81-94`), service-token scope-pinné `__inputs.blue.*` fail-closed (`config.py:99-117`), abonnement Prism read-only (viewer token), allowlist `action`+`target_scene` au consumer (#63), rate-limit `/trigger` (429). Confiance haute. Repose sur la segmentation réseau : Orion joignable via ZabGate uniquement (C-NET).
+> **R6 — accepted residual remote-control risk.** An authorized operator or administrator, or a compromised Blue service, can affect live Program. Controls include an operator-gated trigger, restricted `__inputs.blue.*` writes, a read-only Prism subscription, action and target scene allowlists (#63), request rate limits and gateway-only access to Orion.
 
-> **R7 (résiduel — conditionnel à C-PATH) — asset stinger décodé à l'antenne.** Le média stinger est décodé par libobs à chaque switch. Le `path` est épinglé local côté consumer et jamais lu du leaf ; le leaf ne porte au plus qu'un `asset_id` d'allowlist (#63) ; asset démo sha256-pinné (#64). Risque résiduel : fuzz du décodeur sur un asset local malveillant — borné par le pinning + checksum. Tant que le contrat porte un `path` libre, non accepté (veto).
+> **R7 — conditional on C-PATH.** The consumer pins the Stinger locally. The control leaf may select only an allowlisted `asset_id` (#63). Pin the demonstration asset by SHA-256 (#64). An unrestricted file path is unacceptable. Checksum verification limits exposure to malicious local media.
 
-> **R4 (résiduel accepté — responsabilité opérateur) — capture moniteur = bureau réel à l'antenne.** `monitor_capture` des écrans 1/2 met le bureau réel de l'opérateur (notifications, fenêtres privées, secrets affichés) sur la VOD publique Twitch. Inhérent à la feature, hors périmètre platform-code. Accepté : responsabilité opérationnelle de l'opérateur (écran propre avant go-live). Le porteur acte ce risque.
+> **R4 — operator responsibility.** Monitor capture can publish private windows, notifications and visible credentials to a public recording. The operator must prepare the desktop before going live. The maintainer accepted this operational risk.
 
 **Veto status.** With A2.1 in force (the contract carries `asset_id`, not a free
 `path`), the **R7 condition C-PATH is met at design level** → the veto is **lifted at
 design level**. R7 survives as the residual above (decoder fuzz on a *pinned* asset,
 bounded by checksum), conditional on C-PATH being enforced at the consumer (#63) and
 the asset being sha256-pinned (#64). R6 and R4 are accepted residuals — R4 acted by
-the porteur. No residual is implicit; all three are recorded here.
+the maintainer. No residual is implicit; all three are recorded here.
 
 ### A2.5 Bastion clearance conditions → issue mapping
 
@@ -787,7 +787,7 @@ criterion:
 - **Author**: Atlas (architect agent)
 - **Status of the ADR**: returns to **proposed** (Vigil re-validates; Bastion
   re-clears the reduced surface). This amendment is a **mechanism pivot** ordered by
-  the porteur mid-build. It **supersedes the transition-rendering mechanism** of all
+  the maintainer mid-build. It **supersedes the transition-rendering mechanism** of all
   prior sections (the OBS-native `SetCurrentSceneTransition{Stinger}` +
   fork-composited stinger). It does **not** rewrite §1–§6 or Amendments 1–2 in place;
   the prior text remains the audit trail of the *abandoned* approach, and every
@@ -796,11 +796,9 @@ criterion:
   fired from the VPS), the VPS→operator **pull** delivery via the existing leaf
   stream, the broadcast-control authorisation chain, and the proof doctrine.
 
-### A3.0 The porteur's correction (verbatim, 2026-06-08, mid-build)
+### A3.0 The maintainer's correction (translated, 2026-06-08, mid-build)
 
-> « D'ailleurs erreur, la transition doit aussi être gérer par nous dans ce cas.
-> Sinon la preuve tout marche ne fonctionne pas. En gros animation par notre moteur
-> a nous et via cef pas de natif media obs. »
+> Translated requirement — The end-to-end demonstration must include our own transition animation rendered through CEF. Native OBS media would leave that path untested.
 
 **Interpretation (confirmed against the code).** The screen-1→screen-2 **animation
 must be rendered by our own engine (Solar) inside a CEF `browser_source`, driven
@@ -814,7 +812,7 @@ milestone and is retired here.
 
 ### A3.1 The pivot is feasible and grounded — Solar already animates leaf-driven scene transitions
 
-The mechanism the porteur points at **already exists and is proven** (M8/M9). Three
+The mechanism the maintainer points at **already exists and is proven** (M8/M9). Three
 code facts decide it:
 
 1. **Solar's runtime ships a leaf-driven transition engine.** Since ADR 007 (Lumencast
@@ -852,11 +850,11 @@ scenes with an OBS switch.** The two "screens" are **two Solar scene roots** (or
 states of one root) rendered inside the single `PulsarSceneSource` browser_source.
 Solar's `<Crossfade trackKey>` mounts both during the window and animates between them.
 
-- **On the porteur's real GPU desktop**, if a "screen" must show *actual desktop /
+- **On the maintainer's real GPU desktop**, if a "screen" must show *actual desktop /
   monitor content* (not authored web content), the resolved primitive is Solar's
   **`Image`** leaf (`…/render/primitives/image.d.ts` — `src`, `fit`, opacity animated
   under a declared transition) fed a captured/served image, **or** the screen-1/screen-2
-  visuals are authored Canvas content (the M8 path). **Which of the two the porteur
+  visuals are authored Canvas content (the M8 path). **Which of the two the maintainer
   wants is the one open product question — §A3.6 Q3.** Either way the *transition* is
   Solar's, in CEF.
 - **`monitor_capture` is dropped from the transition mechanism.** Capturing physical
@@ -886,7 +884,7 @@ unavailable … needs an interactive operator desktop").
 **Reconciliation (decided):**
 - The pivot **removes `monitor_capture` from the path** → the only GPU consumer left is
   the CEF browser_source (Solar), which M8/M9 already run successfully **with
-  `--disable-gpu` in headless/CI** and would run **GPU-on on the porteur's real
+  `--disable-gpu` in headless/CI** and would run **GPU-on on the maintainer's real
   desktop**. CEF does not need DXGI desktop-duplication.
 - **`--disable-gpu` is a headless/CI concern only.** On the operator's real GPU desktop
   the antenna run should spawn **GPU-on** (no `--disable-gpu`); in CI/agent headless the
@@ -903,7 +901,7 @@ per artefact:
 
 | Artefact (merged) | What it is | Disposition | Why |
 |---|---|---|---|
-| **#67 — fork stinger compositing** (`pulsar-frontend-stub.cpp:471-610`: `bindTransitionOutput`, stinger source registration, transition-through-output fix) | C++ change making OBS composite a media stinger through the program output | **REVERT** (open a `forge/` revert PR; keep the commit in history). The transition-through-output change and the `obs_stinger_transition` registration are **not used** by the Solar/CEF mechanism. | The whole point of the pivot is *no native OBS transition*. Dead, load-bearing C++ on the encoder path = risk with no caller. Revert removes R1′/R7 entirely. **Exception:** if the porteur foresees a near-future native-stinger need, mark dormant behind an env flag instead — §A3.6 Q4. Default recommendation: **revert.** |
+| **#67 — fork stinger compositing** (`pulsar-frontend-stub.cpp:471-610`: `bindTransitionOutput`, stinger source registration, transition-through-output fix) | C++ change making OBS composite a media stinger through the program output | **REVERT** (open a `forge/` revert PR; keep the commit in history). The transition-through-output change and the `obs_stinger_transition` registration are **not used** by the Solar/CEF mechanism. | The whole point of the pivot is *no native OBS transition*. Dead, load-bearing C++ on the encoder path = risk with no caller. Revert removes R1′/R7 entirely. **Exception:** if the maintainer foresees a near-future native-stinger need, mark dormant behind an env flag instead — §A3.6 Q4. Default recommendation: **revert.** |
 | **#64 — pinned stinger `.webm` asset** (`scripts/assets/stinger-demo.webm`) | demo media for the native stinger | **REVERT/REMOVE** with #67. No media is decoded in the Solar mechanism (Solar animates opacity/transform, no media plane). If §A3.6 Q3 picks a *media wipe* rendered by Solar, a small asset may return as a **Solar/Canvas** asset (web-served), not an OBS-decoded one — different artefact. | The R7 decoder-fuzz surface disappears with the asset. |
 | **#63 — Prism obs-ws executor** (`Prism/src/main/scene-control/{consumer,executor,asset-allowlist}.ts`) | main-process consumer that reads the leaf and issues `SetCurrentSceneTransition{Stinger}` → `SetCurrentProgramScene` | **REUSE the subscriber half, REPLACE the executor half.** The `/show/stream` **subscriber** + the **C-INJ/C-PATHREAL validation gate** are exactly the VPS→operator pull consumer we still need (§A1.3 path is unchanged). But the **executor** (the four obs-ws calls) is **deleted** — under the pivot Prism issues **no OBS transition/scene call**; the leaf is consumed by **Solar in CEF**, not by Prism. *Re-scope #63 to: subscribe + validate + (if anything) forward to nothing — the leaf reaches Solar directly via the same `/show/stream` fan-out.* See §A3.5 for the sharpened seam. | Prism owning the obs-ws executor was only meaningful for a native switch. With Solar consuming the leaf, **Prism may have nothing to execute** — the consumer collapses to "Solar already gets the delta". This is the biggest simplification of the pivot; confirm scope in §A3.6 Q2. |
 | **#66/#59 — frozen `scene_control` contract** (`Pulsar/scripts/contracts/scene_control/`, Blue `scene_control.py`) | the `{action:switch_program_scene, target_scene, transition:{kind:stinger,asset_id,point_ms,duration_ms}}` shape | **REPLACE the schema, KEEP the Conduit contract discipline.** `action:switch_program_scene`, `target_scene` (OBS scene name), `transition.kind:stinger`, `asset_id` no longer have meaning — there is no OBS scene to switch, no stinger, no media asset. The leaf becomes a **Solar render input** (§A3.5). The *contract machinery* (frozen shape + producer/consumer round-trip test, #59) is good and stays; its **payload** is redefined. | A contract that names OBS constructs is wrong for a Solar-rendered transition. Conduit re-freezes the new shape. |
@@ -953,7 +951,7 @@ __inputs.blue.<slug>.scene_control = {
   `sceneAcceptsPath`, §A2.3). The harness (#60) declares it; the probe proves no
   silent-drop.
 
-### A3.6 Open product questions — porteur only (do not self-decide)
+### A3.6 Open product questions — maintainer only (do not self-decide)
 
 The pivot resolves the *mechanism*; two genuine **product** choices remain that the
 architecture cannot make:
@@ -965,12 +963,12 @@ architecture cannot make:
   frame/stream)? (a) is clean and proves the pipeline outright; (b) re-introduces a
   "get the desktop pixels into Solar" sub-problem (a capture→serve→`Image` path) that
   is a **separate spike** and may re-open R4 (real desktop on air) inside our engine.
-  **The porteur's "screen 1 / screen 2" wording suggests real screens; confirm.** This
+  **The maintainer's "screen 1 / screen 2" wording suggests real screens; confirm.** This
   is the single most load-bearing unknown of the pivot.
 - **Q4 (fate of the native-stinger work) — PRODUCT/STRATEGY.** Revert #67/#64 outright
   (recommended — dead code on the encoder path), or keep them **dormant behind a flag**
   because a native OBS stinger is a foreseen *future* capability independent of M10?
-  Atlas recommends **revert**; the porteur owns the roadmap call.
+  Atlas recommends **revert**; the maintainer owns the roadmap call.
 
 ### A3.7 Risks (supersedes §5 R1′, R7; revises R6, R4)
 
@@ -988,8 +986,8 @@ architecture cannot make:
   re-clears the reduced surface; this should be a lighter clearance than #62.**
 - **R4 (real desktop on air) — CONDITIONAL on Q3.** If Q3 picks (a) authored content,
   **R4 is eliminated** (no desktop capture anywhere). If Q3 picks (b) real
-  desktop/game pixels into Solar, R4 returns **inside our engine** and the porteur
-  records it as before. **Bastion + porteur revisit only if Q3=(b).**
+  desktop/game pixels into Solar, R4 returns **inside our engine** and the maintainer
+  records it as before. **Bastion + maintainer revisit only if Q3=(b).**
 - **R-GPU (new, low, engineering) — launch-flag branch.** The antenna run must spawn
   GPU-on on the real desktop (no `--disable-gpu`), headless/CI stays `--disable-gpu`.
   A wrong flag on the operator box degrades CEF rendering but cannot blank the encoder
@@ -1060,7 +1058,7 @@ capture (R-SOLAR-CAP).
 - **Date**: 2026-06-08
 - **Author**: Atlas (architect agent)
 - **Status of the ADR**: stays **proposed** (Vigil re-validates; Bastion re-clears
-  the surface). This amendment records the porteur's two product answers to §A3.6
+  the surface). This amendment records the maintainer's two product answers to §A3.6
   (Q3, Q4) and **finalises the coordination design** the answers force. It **does not
   rewrite** §1–§6 or Amendments 1–3 in place — those remain the audit trail. It
   **supersedes the Amendment 3 mechanism** in three precise places (named in A4.0) and
@@ -1078,9 +1076,9 @@ capture (R-SOLAR-CAP).
 | §A3.3 "the GPU conflict dissolves; no `monitor_capture` → no D3D11 duplication on the path" | **CORRECTED — the GPU conflict is BACK and is verification #1.** With `monitor_capture` retained AND a CEF browser_source (Solar overlay) rendering simultaneously on a real GPU-on desktop, the D3D11 desktop-duplication ⟷ CEF-GPU coexistence is exactly the thing that failed before. A4.4 designs it and marks it the run's first gate. |
 | §A3.4 "REVERT #67 (fork stinger) + #64 (asset)" | **CHANGED to FLAG-DORMANT (Q4).** No revert. Neutralise behind an inert-by-default flag. A4.3. |
 | §A3.4 "REUSE the subscriber half of #63, DELETE the executor" | **REFINED — the executor RETURNS, reduced.** Prism #63 keeps the subscriber + validation AND regains a **reduced executor**: it fires the **hard-cut** (`SetCurrentProgramScene` / `SetSceneItemEnabled` — a cut, NOT a transition) at the synchronised moment. A4.2/A4.3. |
-| §A3.7 "R1′/R7 DELETED; R4 conditional" | **REVISED — R1′/R7 become DORMANT-behind-flag (not deleted); R4 RETURNS (Q3=(b)), already accepted by the porteur.** A4.5. |
+| §A3.7 "R1′/R7 DELETED; R4 conditional" | **REVISED — R1′/R7 become DORMANT-behind-flag (not deleted); R4 RETURNS (Q3=(b)), already accepted by the maintainer.** A4.5. |
 
-### A4.1 The porteur's two decisions (verbatim intent, 2026-06-08)
+### A4.1 The maintainer's two decisions (verbatim intent, 2026-06-08)
 
 - **Q3 = (b).** Both screens show **real screen content via `monitor_capture`**
   (physical capture, GPU-on on the real desktop). The transition is animated by
@@ -1103,7 +1101,7 @@ The composition is **two planes**:
    Solar renders a **full-screen opaque wipe/cover** (an authored overlay element whose
    opacity/transform is animated), layered over the capture(s). **Solar composes web
    with alpha on top of OBS sources; it never reads the pixels of the captures below**
-   — confirmed by the architecture (the porteur's own constraint). So the overlay can
+   — confirmed by the architecture (the maintainer's own constraint). So the overlay can
    *cover* the content but cannot *crossfade between two captures*.
 
 **Therefore the visible animation = the Solar overlay; the screen-1→screen-2 change of
@@ -1125,7 +1123,7 @@ t0 ───────────── t_peak ──────────
 ```
 
 The cut MUST land inside the opaque window `[t_opaque_start, t_opaque_end]` around
-`t_peak`, or the cut is seen. **This is the hard unknown the porteur flagged.**
+`t_peak`, or the cut is seen. **This is the hard unknown the maintainer flagged.**
 
 **The runtime gives us NO transition-lifecycle callback — verified, decisive.** I read
 the runtime: the crossfade is `framer-motion` `AnimatePresence mode="sync"`, opacity-only,
@@ -1248,8 +1246,8 @@ that reopens the mechanism — hence it gates the build.
 
 - **R4 — RETURNS, already accepted.** `monitor_capture` of the real displays puts the
   operator's actual desktop on the public Twitch VOD (notifications, private windows,
-  on-screen secrets). Under Q3=(b) this is **certain**, not hypothetical. **The porteur
-  already accepts it** ("écran propre" — clean screen before go-live); operator
+  on-screen secrets). Under Q3=(b) this is **certain**, not hypothetical. **The maintainer
+  already accepts it** (clean screen before go-live); operator
   responsibility, outside platform code. Recorded as accepted residual (A2.4 R4 text
   stands, now firmly in force). Bastion notes it; no new mitigation owed by the platform.
 - **R1′ / R7 — DORMANT behind a flag, NOT deleted (Q4).** The fork stinger compositing
@@ -1280,7 +1278,7 @@ that reopens the mechanism — hence it gates the build.
   duplication ⟷ CEF shared-texture coexistence GPU-on, unproven on this fork. Gates the
   build (SPIKE-GPU).
 
-No residual is implicit. R4 accepted (porteur). R1′/R7 dormant. R6 to Bastion. R-CUT and
+No residual is implicit. R4 accepted (maintainer). R1′/R7 dormant. R6 to Bastion. R-CUT and
 R-GPU are engineering gates proven by the probe/spikes.
 
 ### A4.6 Resolution criteria (supersedes A3 §A3.8 mechanism criteria)
@@ -1356,7 +1354,7 @@ R-GPU are engineering gates proven by the probe/spikes.
   content present; C5″ overlay blend on CEF; **C-CUT** cut-invisibility; C-MECH
   zero-native-transition + flag-off; VPS-fired + pull (C10); secret hygiene. Owns
   **SPIKE-CUT**.
-- **#76 (Bastion) — re-clearance.** R4 accepted (porteur); R6 re-raised to ~#62 weight
+- **#76 (Bastion) — re-clearance.** R4 accepted (maintainer); R6 re-raised to ~#62 weight
   (leaf carries `target_scene` + drives an obs-ws cut), minus live R7; R1′/R7 dormant —
   confirm the flag is env-controlled, never leaf-reachable; confirm `SCENE_ALLOWLIST` at
   the consumer; confirm the leaf carries **no** `path`/`asset_id` in the live (flag-off)
@@ -1525,7 +1523,7 @@ and `omitempty`, breaking nothing.
   `__inputs.blue.m10-scene-control.scene_control`, so the served bundle carries the keyframed
   node. (It already declares the leaf for fan-out; it now also authors the node.)
 
-**The porteur's standing permission to touch `@lumencast/*`** is acknowledged: the cheapest
+**The maintainer's standing permission to touch `@lumencast/*`** is acknowledged: the cheapest
 *correct* maillon (B) deliberately **does not need it** — the runtime already has
 `keyframes`, and the compiler change is the expensive general path (A) we defer. So M10 ships
 without a Lumencast lib release; only Orion (+ fixture, + a Solar export) move.
@@ -1627,5 +1625,5 @@ follow-up ADR (or an amendment here) owns it; M10 does not pay for it.
 - **SPIKE-LSML-HASH** (A5.5) — the one build-gate unknown: does the overlay-element authoring
   perturb the LSML content-hash reconciliation? Small, must be lifted before #73 merges.
 - **No product questions.** A5 is a pure mechanism/authoring correction; nothing for the
-  porteur to decide. The maillon (B), the two §A4.2 corrections, and the deferral of the
+  maintainer to decide. The maillon (B), the two §A4.2 corrections, and the deferral of the
   general LSML vocab (A) are architectural calls recorded here for Vigil's re-validation.

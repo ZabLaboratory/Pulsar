@@ -157,6 +157,46 @@ bool harden_handle_dacl(HANDLE handle, const std::string &context)
 // ownership is exactly the property an attacker who pre-created the
 // object keeps permanently no matter how many times the DACL is
 // re-hardened, which is the residual risk this closes (R10).
+OwnerCheck check_handle_owner(HANDLE h, const std::string &context)
+{
+    // INVALID_HANDLE_VALUE also names the current process as a pseudo-handle.
+    if (!h || h == INVALID_HANDLE_VALUE)
+        return OwnerCheck::error;
+
+    HANDLE token = nullptr;
+    if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &token)) {
+        std::fprintf(stderr, "pulsar-dir-hardening: OpenProcessToken failed (%lu); %s\n", GetLastError(),
+                     context.c_str());
+        return OwnerCheck::error;
+    }
+    DWORD needed = 0;
+    GetTokenInformation(token, TokenOwner, nullptr, 0, &needed);
+    std::vector<BYTE> buf(needed);
+    bool have_owner = needed != 0 && GetTokenInformation(token, TokenOwner, buf.data(), needed, &needed);
+    CloseHandle(token);
+    if (!have_owner) {
+        std::fprintf(stderr, "pulsar-dir-hardening: GetTokenInformation(TokenOwner) failed (%lu); %s\n",
+                     GetLastError(), context.c_str());
+        return OwnerCheck::error;
+    }
+    auto *token_owner = reinterpret_cast<TOKEN_OWNER *>(buf.data());
+
+    PSID file_owner = nullptr;
+    PSECURITY_DESCRIPTOR sd = nullptr;
+    DWORD rc = GetSecurityInfo(h, SE_FILE_OBJECT, OWNER_SECURITY_INFORMATION, &file_owner, nullptr, nullptr,
+                                nullptr, &sd);
+    if (rc != ERROR_SUCCESS || !file_owner) {
+        std::fprintf(stderr, "pulsar-dir-hardening: GetSecurityInfo(owner) failed (%lu); %s\n", rc,
+                     context.c_str());
+        if (sd)
+            LocalFree(sd);
+        return OwnerCheck::error;
+    }
+    bool same = EqualSid(token_owner->Owner, file_owner) == TRUE;
+    LocalFree(sd);
+    return same ? OwnerCheck::match : OwnerCheck::mismatch;
+}
+
 bool verify_owned_by_current_token(const std::string &path, const std::string &context)
 {
     HANDLE h = CreateFileA(path.c_str(), GENERIC_READ | WRITE_DAC, FILE_SHARE_READ, nullptr, OPEN_EXISTING,
@@ -167,41 +207,9 @@ bool verify_owned_by_current_token(const std::string &path, const std::string &c
         return false;
     }
 
-    HANDLE token = nullptr;
-    if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &token)) {
-        std::fprintf(stderr, "pulsar-dir-hardening: OpenProcessToken failed (%lu); %s\n", GetLastError(),
-                     context.c_str());
-        CloseHandle(h);
-        return false;
-    }
-    DWORD needed = 0;
-    GetTokenInformation(token, TokenOwner, nullptr, 0, &needed);
-    std::vector<BYTE> buf(needed);
-    bool have_owner = needed != 0 && GetTokenInformation(token, TokenOwner, buf.data(), needed, &needed);
-    CloseHandle(token);
-    if (!have_owner) {
-        std::fprintf(stderr, "pulsar-dir-hardening: GetTokenInformation(TokenOwner) failed (%lu); %s\n",
-                     GetLastError(), context.c_str());
-        CloseHandle(h);
-        return false;
-    }
-    auto *token_owner = reinterpret_cast<TOKEN_OWNER *>(buf.data());
-
-    PSID file_owner = nullptr;
-    PSECURITY_DESCRIPTOR sd = nullptr;
-    DWORD rc = GetSecurityInfo(h, SE_FILE_OBJECT, OWNER_SECURITY_INFORMATION, &file_owner, nullptr, nullptr,
-                                nullptr, &sd);
+    const auto owner = check_handle_owner(h, context);
     CloseHandle(h);
-    if (rc != ERROR_SUCCESS || !file_owner) {
-        std::fprintf(stderr, "pulsar-dir-hardening: GetSecurityInfo(owner) failed (%lu); %s\n", rc,
-                     context.c_str());
-        if (sd)
-            LocalFree(sd);
-        return false;
-    }
-    bool same = EqualSid(token_owner->Owner, file_owner) == TRUE;
-    LocalFree(sd);
-    return same;
+    return owner == OwnerCheck::match;
 }
 
 bool create_directory_hardened(const std::string &dir, const std::string &context)
@@ -257,42 +265,13 @@ bool create_directory_hardened(const std::string &dir, const std::string &contex
         return false;
     }
 
-    // Ownership check by handle (3rd named gesture) -- see
-    // verify_owned_by_current_token's comment for TokenOwner vs
-    // TokenUser. Duplicated inline here (not delegated to that
-    // function) because it already has an open, verified-non-reparse
-    // handle in hand; re-opening by path would reintroduce exactly the
-    // TOCTOU this function exists to close.
-    HANDLE token = nullptr;
-    bool owned = false;
-    if (OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &token)) {
-        DWORD needed = 0;
-        GetTokenInformation(token, TokenOwner, nullptr, 0, &needed);
-        std::vector<BYTE> buf(needed);
-        if (needed != 0 && GetTokenInformation(token, TokenOwner, buf.data(), needed, &needed)) {
-            auto *token_owner = reinterpret_cast<TOKEN_OWNER *>(buf.data());
-            PSID file_owner = nullptr;
-            PSECURITY_DESCRIPTOR sd = nullptr;
-            DWORD rc = GetSecurityInfo(h, SE_FILE_OBJECT, OWNER_SECURITY_INFORMATION, &file_owner, nullptr,
-                                        nullptr, nullptr, &sd);
-            if (rc == ERROR_SUCCESS && file_owner) {
-                owned = EqualSid(token_owner->Owner, file_owner) == TRUE;
-            } else {
-                std::fprintf(stderr, "pulsar-dir-hardening: GetSecurityInfo(owner, %s) failed (%lu); %s\n",
-                             dir.c_str(), rc, context.c_str());
-            }
-            if (sd)
-                LocalFree(sd);
-        } else {
-            std::fprintf(stderr, "pulsar-dir-hardening: GetTokenInformation(TokenOwner) failed (%lu); %s\n",
-                         GetLastError(), context.c_str());
-        }
-        CloseHandle(token);
-    } else {
-        std::fprintf(stderr, "pulsar-dir-hardening: OpenProcessToken failed (%lu); %s\n", GetLastError(),
-                     context.c_str());
+    // Keep the verified handle through the owner check and DACL update.
+    const auto owner = check_handle_owner(h, context);
+    if (owner == OwnerCheck::error) {
+        CloseHandle(h);
+        return false;
     }
-    if (!owned) {
+    if (owner == OwnerCheck::mismatch) {
         std::fprintf(stderr,
                      "pulsar-dir-hardening: %s is owned by another account; refusing to trust or re-harden it "
                      "(fail closed, #201 N1); %s\n",

@@ -1,186 +1,69 @@
 # Pulsar Trinity
 
-Proposition d’architecture du 11 août 2026 pour une régie distribuée. **État 2026-12-12 : la trinité est implémentée, prouvée en VM/VPS et mergée dans main (`ef2f3a08`) — rien activé par défaut, plugin Continuum inerte sans env.** Notes : Concordia 15/20, Theseus 16/20, Continuum 15,5/20. Preuves : Concordia 52/52, Theseus 29/29, Continuum CTest 1/1, soak combiné 1 852 s (8 kill -9, gaps max vidéo 34 ms / audio 22 ms, 15/15 checks) — voir [`max-integration.md`](max-integration.md). Les protocoles, seuils et scénarios de qualification 8/16/32 sources ci-dessous restent des objectifs à tester. Les capacités livrées de Pulsar 3.0.3 sont décrites dans le [guide d’architecture](../ARCHITECTURE.md) et le [protocole actuel](../PROTOCOL.md).
+The August 2026 production design separates three questions. The local
+implementation uses two Go executables and a C++ engine integration.
+For build commands, actual flags, supported transports and tests, start
+with the [native implementation](../../trinity/). These changes
+are unpublished. Python is reserved for scripts and tests.
 
-| Composant | Question à laquelle il répond |
-| --- | --- |
-| [Continuum](continuum.md) | Quelle décision de réalisation a été exécutée, sur quelle frame et pour quelle sortie ? |
-| [Concordia](concordia.md) | Quelles sources et quels échantillons étaient disponibles à cet instant ? |
-| [Theseus](theseus.md) | Comment remplacer le processus de production tout en maintenant la publication RTMPS ? |
+| Question | Component | Design records |
+|---|---|---|
+| Which samples were available? | [Concordia](concordia.md), `pulsar-concordia` | [First trial](concordia-mvp.md), [media store](concordia-complet.md), [hardware](concordia-hardware.md), [NDI](concordia-ndi.md), [timing](concordia-ptp2110-soft.md), [security](concordia-security.md) |
+| What did the engine execute? | [Continuum](continuum.md), [C++ module](../../plugins/pulsar-continuum/README.md) | [Journal](continuum-mvp.md), [replay and retention](continuum-complet.md), [Orion boundary](continuum-orion-contract.md) |
+| Can publication survive a worker change? | [Theseus](theseus.md), `pulsar-theseus` | [First handoff](theseus-mvp.md), [publisher design](theseus-complet.md), [alignment](max-egress-frameaccurate.md) |
 
-Pour un changement de caméra, Concordia identifie les frames disponibles. Le moteur exécute le Take et Continuum relie l’intention aux frames effectivement utilisées. Si le moteur doit être remplacé, Theseus admet le flux de son successeur sur une frontière de GOP compatible. L’autorité de décision du Take reste décrite dans le [contrat de switch actuel](../architecture/switch-authority.md).
+## Local entry points
 
-## Architecture complète d’une régie Pulsar
+The default Pulsar build includes Trinity and requires Go 1.24 or newer.
+For the Go commands below, work from `trinity/`. The optional
+[Concordia CLI](../../trinity/concordia/README.md) records access units in
+SQLite and serves independent loopback MPEG-TS readers. RTMP and SRT
+ingest use an external FFmpeg process. The [Theseus service](../../trinity/theseus/README.md)
+accepts local H.264/AAC contributions and reads distinct ingest and
+destination credentials over a private pipe or an operator-selected helper.
+Neither Go executable starts automatically with the renderer.
 
-```text
-caméras / SDI / IP
-        |
-        v
-gateways ingest + timing + admission
-        |
-        v
-Concordia : SourceRef / epochs / clock / buffers / frame store
-        |
-        +------------------------------+
-        |                              |
-        v                              v
-Production Cell A                Production Cell B
-active PGM/PVW                   shadow chaud / N+1
-Pulsar + compositor              même état et même temps média
-        |                              |
-        +--------------+---------------+
-                       v
-             Continuum commits / EDL
-                       |
-                       v
-              Theseus egress circuits
-                       |
-                       v
-        RTMPS / écrans / CDN / archive / aux
+```sh
+go build -mod=readonly -o pulsar-concordia ./concordia
+go build -mod=readonly -o pulsar-theseus ./theseus
+go test -mod=readonly ./concordia ./theseus
 ```
 
-## Media plane et control plane
+Use `.exe` output names on Windows. The C++ [Continuum component](../../trinity/continuum/)
+can also be built separately. Read its integration instructions before
+starting a show.
 
-Le WebSocket reste adapté au contrôle, à Prism, aux panels et à l’automation. Il ne doit pas transporter 16–32 essences vidéo.
+## A camera change
 
-Le media plane doit être séparé :
+An external controller admits an intent. The production worker prepares
+the requested view from a known source and epoch, then commits the route at
+a frame boundary. Join the intent, selected input cursors and actual Program
+frame. Check what each output received independently. A publisher can keep
+a downstream session across a worker handoff only if the replacement stream
+is compatible and the downstream endpoint accepts it.
 
-- transports vidéo adaptés ;
-- frame buffers ;
-- horloges ;
-- stockage ;
-- GPU/NIC ;
-- métriques de cadence et backpressure.
+WebSocket carries control and observations. Media needs separate transport,
+buffering, clocks and backpressure. Keep the source registry and publication
+lifetime independent of the worker being replaced. The [integration plan](integration.md)
+explains how to test this. The [December VM trial](max-integration.md)
+predates the native port and cannot qualify it.
 
-Le control plane émet des intents et observe des commits. Il ne possède pas les pixels et ne doit pas être la source de vérité temporelle implicite.
+## Proposed qualification stages
 
-## Régie 8 → 16 → 32 sources
+1. **Four synthetic sources.** Mix synchronous and asynchronous clocks.
+   Require zero wrong-frame Cuts, explain every repeat and drop, recover
+   worker state and preserve the source registry. If libobs obscures selected
+   sample identity, isolate it as a compatibility worker before scaling.
+2. **Eight inputs.** Qualify a mix/effects bank, two keyers, Cut/dissolve,
+   Program audio, multiview, tally, a short frame ring and planned handoff.
+3. **Sixteen inputs.** Exercise PTP, network A/B, gateways, compressed ISO,
+   auxiliary feeds, active and standby workers and a reconstructible edit
+   decision list. Require a 24-hour soak with loss and recovery trials.
+4. **Thirty-two inputs.** Distribute storage, separate multiview and shard ISO.
+   Run 72 hours with repeated node and worker loss. Refuse admission without
+   spare capacity for one failure.
 
-### Étape 0 — falsification architecturale
-
-Avant le matériel :
-
-- quatre sources synthétiques horodatées ;
-- sources synchrones et asynchrones ;
-- frame ring ;
-- cut planifié ;
-- commit exact ;
-- deux workers de production ;
-- handoff Theseus simulé.
-
-Critères :
-
-- zéro cut sur la mauvaise frame dans une campagne définie ;
-- toute frame répétée ou abandonnée expliquée ;
-- reconstruction des frames sources utilisées ;
-- redémarrage du worker sans perte de registre source ;
-- replay de l’état Continuum sur un second worker ;
-- PGM continu pendant un handoff préparé.
-
-Falsificateur : si libobs écrase ou réinterprète le temps média de sorte que la frame réellement sélectionnée ne puisse pas être prouvée, il faut isoler libobs comme worker de compatibilité ou concevoir un media worker dédié.
-
-### Étape 1 — MVP 8 sources
-
-- sources via gateways certifiés ;
-- PGM/PVW ;
-- un M/E ;
-- deux keyers ;
-- cut/dissolve ;
-- audio PGM ;
-- multiviewer et tally ;
-- frame ring court ;
-- Continuum intents/commits ;
-- Theseus planifié.
-
-Objectif de positionnement : runtime multicam headless expérimental pour productions stream-first.
-
-### Étape 2 — pilote 16 sources
-
-- PTP réel ;
-- réseau A/B ;
-- gateways SDI/IP ;
-- ISO compressés ;
-- clean feed et aux ;
-- production cell active + shadow ;
-- perte de gateway, worker et leg ;
-- EDL reconstructible ;
-- surface opérateur Prism/Companion.
-
-Gates proposés : soak 24 h, opérations de production répétées, commits frame-accurate sur sources PTP admises, reprise sans reconnexion RTMPS, budgets CPU/GPU/NIC/NVMe publiés et diagnostics compréhensibles par un opérateur externe à l’équipe de développement.
-
-### Étape 3 — qualification 32 sources
-
-- frame store distribué ;
-- multiviewer séparé ;
-- sharding ISO ;
-- réseau 200 GbE, partitions 100 GbE ou mezzanine compressé selon le profil ;
-- shadow capable d’absorber la charge ;
-- pertes/rejoins répétées ;
-- perte d’une cellule et d’un frame-store node ;
-- soak 72 h ;
-- capacité refusée automatiquement si la marge N+1 n’existe pas.
-
-Un nombre de caméras n’est pas une spécification sans matrice résolution × framerate × codec × redondance × receivers × ISO × marge GPU/NIC/NVMe.
-
-## Fonctions indispensables pour une vraie régie
-
-- identité durable des sources ;
-- contrat temporel ;
-- PGM/PVW ;
-- au moins un M/E ;
-- cuts/transactions ;
-- keyers et transitions ;
-- audio PGM, buses, gain, mute, audio-follow-video et sync ;
-- multiviewer ;
-- tally et confidence plane ;
-- frame store court ;
-- monitoring source/PGM/audio/clock ;
-- active/shadow ou N+1 ;
-- ISO et EDL pour le profil de production visé ;
-- capacity envelope et runbooks.
-
-## Fonctions à laisser aux gateways ou systèmes externes
-
-- drivers SDI propriétaires ;
-- fabrication et gestion d’un grandmaster PTP ;
-- switch réseau media-grade ;
-- NMOS/routeur 2110 généraliste ;
-- shading caméra et CCU ;
-- intercom complet ;
-- console audio complète ;
-- archive/MAM ;
-- panneau matériel propriétaire.
-
-Pulsar doit intégrer ces fonctions par contrats et profils certifiés plutôt que réimplémenter tout le hardware broadcast.
-
-## Limites de qualification
-
-- 16–32 caméras simplement parce que 16–32 sources peuvent être créées ;
-- ingest SDI/DeckLink/AJA empaqueté ;
-- ST 2110 natif complet ;
-- NMOS conforme ;
-- genlock/PTP frame-accurate ;
-- replay multi-angle de niveau broadcast ;
-- audio sample-accurate ;
-- switching sans frame drop ;
-- handoff RTMPS invisible ;
-- zéro perte au crash ;
-- redondance active/active ;
-- latence adaptée à l’IMAG ;
-- équivalence avec une régie Tier 1 ;
-- fonctionnement broadcast prouvé par des sources synthétiques uniquement.
-
-## Intégration (2026-12-11)
-
-Les trois composantes ont été réunies sur
-`Anaïs-Recherche-trinite-integration`, poussées au maximum
-(`Anaïs-Recherche-trinite-max-integration` : egress frame-accurate,
-PTP/ST 2110 logiciels, backend NDI) puis **mergées dans main**
-(2026-12-11/12, main `ef2f3a08`). Architecture, contrats,
-exploitation, preuves d'ensemble et limites restantes :
-[`integration.md`](integration.md) et
-[`max-integration.md`](max-integration.md). Détail par composante :
-`concordia-complet.md`, `theseus-complet.md`, `continuum-complet.md`.
-Reste ouvert : licence NDI Vizrt (Mathias), KEK ZabAuth avant
-déploiement (Go séparé), refresh token Theseus, preuves PC
-Windows/GPU, matériel SDI/PTP/NIC.
+These are design gates. Publish resolution, frame rate, codec, receiver count,
+redundancy, ISO load and CPU/GPU/NIC/storage headroom with any capacity claim.
+Gateways own device drivers and external routing. A PTP grandmaster, SDI
+infrastructure and a standards-compliant broadcast network need separate proof.

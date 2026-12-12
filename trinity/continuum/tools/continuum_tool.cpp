@@ -14,6 +14,8 @@
 #include <chrono>
 #include <cstdio>
 #include <fstream>
+#include <filesystem>
+#include <stdexcept>
 #include <iostream>
 #include <sstream>
 using namespace continuum;
@@ -64,7 +66,27 @@ static void print_stats(const Journal& j, std::vector<double> lat_us) {
 int main(int argc, char** argv) {
     if (argc < 3) { std::fprintf(stderr, "usage: see header comment\n"); return 2; }
     std::string cmd = argv[1], path = argv[2];
+    namespace fs = std::filesystem;
+    int required = 3;
+    if (cmd == "compact" || cmd == "verify-anchored") required = 6;
+    else if (cmd == "prune") required = 5;
+    else if (cmd == "append-many" || cmd == "resume-append" ||
+             cmd == "export-edl" || cmd == "verify-manifest") required = 4;
+    if (argc < required) { std::fprintf(stderr, "missing arguments for %s\n", cmd.c_str()); return 2; }
     try {
+        if ((cmd == "verify" || cmd == "verify-anchored" || cmd == "replay" ||
+             cmd == "export-edl" || cmd == "parse-edl" || cmd == "compact") &&
+            !fs::is_regular_file(path)) throw std::runtime_error("input file missing");
+        auto read_events = [&] {
+            auto lr = load_journal(path, false);
+            if (lr.torn_tail) throw std::runtime_error("torn journal, verify before recovery");
+            return std::move(lr.events);
+        };
+        auto fps = [&] {
+            auto value = opt_ll(argc, argv, "--fps", 25);
+            if (value <= 0 || value > 99) throw std::runtime_error("EDL fps must be in 1..99");
+            return int(value);
+        };
         if (cmd == "append-many" || cmd == "resume-append") {
             int64_t count = std::stoll(argv[3]);
             JournalOptions opts; opts.fsync_each_append = !has(argc, argv, "--no-fsync");
@@ -98,24 +120,37 @@ int main(int argc, char** argv) {
                         sha256_hex(all).c_str(), lr.torn_tail ? 1 : 0,
                         (unsigned long long)lr.torn_bytes);
         } else if (cmd == "replay") {
-            Journal j = Journal::open(path, {false});
-            for (auto& e : j.replay(opt_ll(argc, argv, "--from-seq", -1),
+            auto events = read_events();
+            for (auto& e : replay_range(events, opt_ll(argc, argv, "--from-seq", -1),
                                     opt_ll(argc, argv, "--to-seq", -1),
                                     opt_ll(argc, argv, "--from-media-ns", -1),
                                     opt_ll(argc, argv, "--to-media-ns", -1)))
                 std::cout << canonical_line(e) << "\n";
         } else if (cmd == "export-edl") {
-            Journal j = Journal::open(path, {false});
+            auto events = read_events();
+            const auto rate = fps();
+            const auto text = export_edl(events, rate, "CONTINUUM");
+            if (fs::exists(argv[3]) && fs::equivalent(path, argv[3]))
+                throw std::runtime_error("output aliases journal");
             std::ofstream out(argv[3]);
-            out << export_edl(j.events(), int(opt_ll(argc, argv, "--fps", 25)), "CONTINUUM");
-            std::printf("segments=%zu\n", segments_from_events(j.events(), int(opt_ll(argc, argv, "--fps", 25))).size());
+            out << text;
+            out.close();
+            if (!out) throw std::runtime_error("cannot write EDL");
+            std::printf("segments=%zu\n", segments_from_events(events, rate).size());
         } else if (cmd == "parse-edl") {
-            std::ifstream in(path); std::stringstream ss; ss << in.rdbuf();
-            for (auto& s : parse_edl(ss.str(), int(opt_ll(argc, argv, "--fps", 25))))
+            std::ifstream in(path);
+            if (!in) throw std::runtime_error("cannot open EDL");
+            std::stringstream ss; ss << in.rdbuf();
+            for (auto& s : parse_edl(ss.str(), fps()))
                 std::printf("segment source=%s output=%s in_frame=%lld out_frame=%lld take_seq=%llu\n",
                             s.source_id.c_str(), s.output_id.c_str(), (long long)s.in_frame,
                             (long long)s.out_frame, (unsigned long long)s.take_seq);
         } else if (cmd == "compact") {
+            if ((fs::exists(argv[4]) && fs::equivalent(path, argv[4])) ||
+                (fs::exists(argv[5]) && fs::equivalent(path, argv[5])) ||
+                fs::weakly_canonical(argv[4]) == fs::weakly_canonical(argv[5]) ||
+                (fs::exists(argv[4]) && fs::exists(argv[5]) && fs::equivalent(argv[4], argv[5])))
+                throw std::runtime_error("journal, archive and manifest must be distinct");
             auto infos = compact_split(path, std::stoull(argv[3]), argv[4]);
             Manifest m; m.segments = infos;
             write_manifest(argv[5], m);

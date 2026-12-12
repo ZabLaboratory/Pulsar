@@ -1,5 +1,5 @@
 // Concordia hardware-gateway contract (C++17 mirror of
-// concordia/interfaces.py). Header-only, no POSIX, no Windows API:
+// interfaces.json). Header-only, no POSIX, no Windows API:
 // compiles with MSVC, g++ and clang on either OS. There is NO
 // implementation behind the hardware factories: they return nullptr
 // with an explicit requirement string. Hardware media is never

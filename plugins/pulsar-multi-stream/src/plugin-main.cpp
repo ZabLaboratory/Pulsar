@@ -2482,10 +2482,8 @@ static void on_set_scene_hints(obs_data_t *req, obs_data_t *res, void *)
         reject("frame_id must be >= 0");
         return;
     }
-    // obs_data_get_array rend un pointeur EMPRUNTÉ (propriété de req) :
-    // ne pas le libérer. Les items, eux, sont addrefés et libérés par
-    // OBSDataAutoRelease (voir obs-data.c : obs_data_array_item).
-    obs_data_array_t *regionsArr = obs_data_get_array(req, "regions");
+    // Both the array and each item carry their own reference.
+    OBSDataArrayAutoRelease regionsArr = obs_data_get_array(req, "regions");
     if (!regionsArr) {
         reject("regions (array, 1..16) required");
         return;
@@ -2571,11 +2569,12 @@ static void on_set_scene_hints(obs_data_t *req, obs_data_t *res, void *)
     }
     const bool accepted = calldata_bool(&cd, "accepted");
     const long long applied = calldata_int(&cd, "applied_regions");
-    const char *reason = calldata_string(&cd, "reason");
+    const char *rawReason = calldata_string(&cd, "reason");
+    const std::string reason = rawReason ? rawReason : "";
     calldata_free(&cd);
     obs_data_set_bool(res, "accepted", accepted);
     obs_data_set_int(res, "applied_regions", applied);
-    obs_data_set_string(res, "reason", reason ? reason : "");
+    obs_data_set_string(res, "reason", reason.c_str());
     obs_encoder_t *vEnc = nullptr, *aEnc = nullptr;
     get_current_encoders(vEnc, aEnc);
     if (vEnc)

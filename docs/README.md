@@ -1,14 +1,4 @@
-# Pulsar documentation — 3.0.3
-
-> **Statut du document — dernière vérification : 2026-12-08.**
-> Pulsar **3.0.3** (fichier `VERSION` vérifié). État 2026-12-12 : main
-> `ef2f3a08`, socle Linux + trinité + encodeur objectif 2 mergés (rien
-> activé par défaut) ; voir `RESTE-A-FAIRE.md`. État du projet : **actif**,
-> dernier commit 2026-11-21 (#305), 0 issue ouverte. Ce document décrit
-> l'implémentation actuelle ; les ADR conservent leur historique et ne sont
-> pas réécrites pour faire paraître les anciens jalons actuels. Voir le
-> [README](../README.md) pour l'usage et le statut complet.
-
+# Pulsar documentation
 
 Start with the [product README](../README.md). This index separates current
 operational guides, component contracts, historical measurements and approved
@@ -19,17 +9,17 @@ decisions so an older study is not mistaken for today's product behavior.
 | Document | Use it for |
 |---|---|
 | [Architecture](ARCHITECTURE.md) | Process/module topology, hot A/B producers, stable Program/Preview views, media flow, ownership and lifecycle. |
-| [Protocol](PROTOCOL.md) | obs-websocket baseline, all three vendors, capabilities, errors, environment and tracing controls. |
+| [Protocol](PROTOCOL.md) | obs-websocket baseline, runtime vendors, capabilities, errors, environment and tracing controls. |
 | [Development](DEVELOPMENT.md) | Toolchain, patch replay, build modes, TypeScript/native gates and packaging. |
 | [Embedding](PRISM-EMBEDDING.md) | Manual and Node integration, private runtime directories, authentication, distribution and shutdown. |
-| [libobs changes](LIBOBS-CHANGES.md) | Fork lineage, five integrated changes, all 61 patch files, defaults, experiments and rollback. |
+| [libobs changes](LIBOBS-CHANGES.md) | Fork lineage, five integrated changes, platform-specific patch stacks, defaults, experiments and rollback. |
 | [Changelog](../CHANGELOG.md) / [3.0.0 notes](releases/3.0.0.md) | Release scope from the v2.0.0b commit and full commit inventory. |
 | [Distribution invariants](../LICENSE-INVARIANTS.md) | Maintainer's host/native separation policy; not a legal certification. |
 | [Consumer audit](../CONSUMER-AUDIT.md) | Adaptable source/import checks and the limits of static fingerprints. |
 
-## Architecture proposals
+## Local development and qualification
 
-[Pulsar Trinity](trinity/README.md) describes the proposed roles of Continuum, Concordia and Theseus in distributed live production, with qualification criteria for each stage.
+[Pulsar Trinity](trinity/README.md) distinguishes the native local implementation from its distributed production design. See the [Linux installation](linux-port/INSTALL.md), [encoder experiments](encoder-bench/SYNTHESE-OBJECTIF-2.md) and [remaining qualification](RESTE-A-FAIRE.md) before transferring any historical measurement to a new build.
 
 ## SDKs and packages
 
@@ -121,35 +111,16 @@ guide can explain later implementation, but cannot silently amend an ADR.
 - [Dual-lane core](adr/ADR-PULSAR-DUAL-LANE-001.md)
 - [Dual-lane Amendment 2 reference](adr/ADR-PULSAR-DUAL-LANE-001-Amendment-2-reference.md)
 
-## Documentation review boundary
 
-The 3.0.0 refresh reviews every repository-owned README and secondary guide
-outside vendored dependencies, generated output and historical evidence.
-It rewrites the obsolete single-canvas architecture; reconciles package/API,
-build/packaging and module naming; documents the complete OBS stack; and
-corrects operational rollback/lifecycle claims.
+## Integration and maintenance
 
-Approved ADR payloads, schema definitions/diffs and historical measurement
-values remain intact. Study headers clarify their status. Component guides
-are source descriptions, not evidence that every optional GPU/device path
-was exercised on the release runner. Use the tag pipeline, downloaded assets
-and workload-specific evidence for those claims.
+- [Switch authority](architecture/switch-authority.md) and [capture paths](architecture/capture-paths.md)
+- [Contracts](contracts/README.md), [runbooks](runbooks/README.md) and [decision register](adr/ADR-INDEX.md)
+- [Engineering backlog](WORK-ITEMS.md) and [Linux patch allocation](linux-port/NUMEROTATION-PATCHES.md)
+- [144 Hz Program display harness](../tests/program-display-144/README.md)
+- [Camera effects](../plugins/pulsar-camera-effects/README.md), [capture effects](../plugins/pulsar-capture-effects/README.md), [Linux compatibility](../plugins/pulsar-linux-compat/README.md) and [Continuum](../plugins/pulsar-continuum/README.md)
 
-## Docs rework — 2026-12-08
-
-New orientation documents added under `docs/` (the existing guides above are
-kept as-is; only the patch count was corrected from 52 to 61):
-
-| Document | Use it for |
-|---|---|
-| [architecture/switch-authority.md](architecture/switch-authority.md) | Switch authority: Orion decides, Pulsar executes, Prism transmits (summary; canonical text in Orion). |
-| [architecture/capture-paths.md](architecture/capture-paths.md) | Capture-path decision proposal: CEF + capture-effects supported, legacy `pulsar-scene-source` frozen. |
-| [adr/ADR-INDEX.md](adr/ADR-INDEX.md) | Index of the 7 ADRs. |
-| [contracts/README.md](contracts/README.md) | Contracts index: `pulsar.scene-switch.v1`, embedding contract, neighbouring contracts. |
-| [runbooks/README.md](runbooks/README.md) | Runbook index: failed Take, runtime won't start, Prism ↔ Pulsar version drift, capture paths. |
-| [WORK-ITEMS.md](WORK-ITEMS.md) | Open problems, severities, evidence, concrete actions toward 20/20. |
-
-One verification from this pass: `.secrets.baseline` (2,269,349 bytes) is a
-detect-secrets v1.5.0 baseline with 6,801 findings, all hashed (SHA-1), 0
-marked as real secrets — its size comes from SHA-256 digests in `evidence/`
-manifests. See `WORK-ITEMS.md` PUL-P0-2.
+Historical studies and decisions retain their original scope. Where an
+English digest replaces a long working record, consult the linked revision
+for the exact wording, tables and approval history. The source tag and
+workload determine which observations apply to a specific build.

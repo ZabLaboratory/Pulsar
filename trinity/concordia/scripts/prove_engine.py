@@ -243,7 +243,7 @@ def main():
         procs.append(receiver)
         # Concordia relay: ingest + store + egress.
         relay = subprocess.Popen(
-            [sys.executable, "-m", "concordia.cli", "--db", db,
+            [os.environ.get("PULSAR_CONCORDIA", "pulsar-concordia"), "--db", db,
              "relay-rtmp", "--name", "cam-engine", "--port",
              str(ingest_port), "--egress-port", str(egress_port),
              "--seconds", str(args.seconds + 30), "--audio"],

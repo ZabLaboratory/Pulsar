@@ -4,8 +4,12 @@
 #include <fstream>
 #include <iostream>
 #include <thread>
+#include <filesystem>
+#include <random>
+#ifndef _WIN32
 #include <sys/stat.h>
 #include <unistd.h>
+#endif
 using namespace continuum;
 static int failures = 0;
 #define CHECK(cond, name) do { bool ok = (cond); \
@@ -19,9 +23,13 @@ static EventInput ev(int64_t frame, EventType t, const std::string& src = "",
     return in;
 }
 int main() {
-    CHECK(sha256_hex("") == "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", "sha256 empty");
-    CHECK(sha256_hex("abc") == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", "sha256 abc");
-    const std::string path = "/tmp/continuum_test.journal";
+    namespace fs = std::filesystem;
+    const auto temp = fs::temp_directory_path() / ("continuum-" + std::to_string(std::random_device{}()));
+    if (!fs::create_directory(temp)) return 1;
+    const auto root = temp.generic_string();
+    CHECK(sha256_hex("") == "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", "sha256 empty"); // pragma: allowlist secret
+    CHECK(sha256_hex("abc") == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", "sha256 abc"); // pragma: allowlist secret
+    const std::string path = root + "/continuum_test.journal";
     std::remove(path.c_str());
     std::string seq_hash;
     {
@@ -66,7 +74,8 @@ int main() {
         std::ifstream in(path); std::string data((std::istreambuf_iterator<char>(in)),
                                                   std::istreambuf_iterator<char>());
         size_t pos = data.find("CAM07"); data[pos] = 'X';
-        std::ofstream out(path, std::ios::trunc); out << data; out.close();
+        in.close();
+        std::ofstream out(path, std::ios::trunc | std::ios::binary); out << data; out.close();
         bool threw = false;
         try { load_journal(path, false); } catch (...) { threw = true; }
         CHECK(threw, "middle corruption detected via hash chain");
@@ -74,11 +83,13 @@ int main() {
 
     // --- v2 hardening / retention (complete pass 2026-12-11) ---
     {
-        const std::string p2 = "/tmp/continuum_test2.journal";
+        const std::string p2 = root + "/continuum_test2.journal";
         std::remove(p2.c_str());
         Journal j = Journal::open(p2);
+#ifndef _WIN32
         struct stat st; ::stat(p2.c_str(), &st);
         CHECK((st.st_mode & 0777) == 0600, "journal created 0600");
+#endif
         bool threw = false;
         try { Journal j2 = Journal::open(p2); } catch (...) { threw = true; }
         CHECK(threw, "second concurrent writer refused (flock)");
@@ -111,9 +122,10 @@ int main() {
         CHECK(j.events().size() == 202 && j.events().back().seq == 201,
               "threaded appends gapless");
     }
+#ifndef _WIN32
     {   // symlink at journal path refused
-        const std::string target = "/tmp/continuum_symlink_target.journal";
-        const std::string link = "/tmp/continuum_symlink.journal";
+        const std::string target = root + "/continuum_symlink_target.journal";
+        const std::string link = root + "/continuum_symlink.journal";
         std::remove(target.c_str()); std::remove(link.c_str());
         { Journal j = Journal::open(target); j.append(ev(0, EventType::Marker)); }
         ::symlink(target.c_str(), link.c_str());
@@ -124,37 +136,39 @@ int main() {
         try { load_journal(link, false); } catch (...) { threw = true; }
         CHECK(threw, "symlink journal load refused");
     }
+#endif
     {   // v1 journal (MVP format) still loads and continues in v2
-        const std::string p1 = "/tmp/continuum_v1.journal";
+        const std::string p1 = root + "/continuum_v1.journal";
         std::remove(p1.c_str());
         std::string prev(64, '0');
         std::string pre = prev + "\x1f" "0" "\x1f" "0" "\x1f" "1765483200000000000"
                           "\x1f" "output_start" "\x1f" "\x1f" "PGM" "\x1f" "\x1f" "output=PGM";
         std::string h = sha256_hex(pre);
-        { std::ofstream f(p1);
+        { std::ofstream f(p1, std::ios::binary);
           f << "v1\t0\t0\t1765483200000000000\toutput_start\t\tPGM\t\toutput=PGM\t"
             << prev << "\t" << h << "\n"; }
         LoadResult lr = load_journal(p1, false);
         CHECK(lr.events.size() == 1 && lr.events[0].format_version == 1 &&
               canonical_line(lr.events[0]).rfind("v1\t", 0) == 0,
               "v1 journal loads, byte-replayable");
+        {
         Journal j = Journal::open(p1);
         j.append(ev(1, EventType::Take, "CAM07"));
         CHECK(j.events()[1].format_version == 2 &&
               j.events()[1].prev_hash == h, "v1 journal continues in v2, chain intact");
+        }
         // strict parsing: non-canonical number / bad escape rejected
         std::string data; { std::ifstream in(p1); data.assign(
             std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()); }
         std::string badnum = data; badnum.replace(badnum.find("\t0\t0\t"), 5, "\t00\t0\t");
-        { std::ofstream f(p1, std::ios::trunc); f << badnum; }
+        { std::ofstream f(p1, std::ios::trunc | std::ios::binary); f << badnum; }
         bool threw = false;
         try { load_journal(p1, false); } catch (...) { threw = true; }
         CHECK(threw, "non-canonical number rejected");
     }
     {   // compaction split + manifest + prune + anchored verify + tamper
-        const std::string dir = "/tmp/continuum_retention";
-        std::string cmd = "rm -rf " + dir + " && mkdir -p " + dir;
-        (void)std::system(cmd.c_str());
+        const std::string dir = root + "/continuum_retention";
+        fs::create_directory(dir);
         const std::string jp = dir + "/show.journal";
         {
             Journal j = Journal::open(jp, {false});
@@ -179,7 +193,7 @@ int main() {
         CHECK(threw, "wrong anchor rejected");
         Manifest pruned = prune_segments(dir, jp + ".manifest", 1);
         CHECK(pruned.segments[0].pruned &&
-              ::access((dir + "/segment-0-59.journal").c_str(), F_OK) != 0,
+              !fs::exists(dir + "/segment-0-59.journal"),
               "prune deletes oldest, keeps anchor");
         CHECK(verify_manifest(dir, read_manifest(jp + ".manifest")) == 40,
               "retained chain verifies after prune");
@@ -196,6 +210,7 @@ int main() {
         try { write_manifest(dir + "/evil.manifest", evil); } catch (...) { threw = true; }
         CHECK(threw, "manifest path traversal rejected");
     }
+    fs::remove_all(temp);
     std::printf(failures ? "FAILURES=%d\n" : "ALL PASS\n", failures);
     return failures ? 1 : 0;
 }

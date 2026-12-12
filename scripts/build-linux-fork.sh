@@ -63,7 +63,7 @@ fi
 if [ -z "$FORK_DIR" ]; then FORK_DIR="$WORK_DIR/obs-studio-build"; fi
 LOG_DIR="$WORK_DIR/logs"
 mkdir -p "$LOG_DIR"
-PIN="bd73b922891e56839b0bc86bdc519802802f9d68"
+PIN="bd73b922891e56839b0bc86bdc519802802f9d68" # pragma: allowlist secret
 
 # --- 1. Dependances apt (liste exacte du script officiel du fork,
 #     .github/scripts/utils.zsh/setup_ubuntu + .Aptfile) ---

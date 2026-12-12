@@ -89,10 +89,9 @@ same pending/commit states and event guard remain mandatory.
 ### 2.1 Controller hand-off to Prism (observed consumer boundary)
 
 The available Prism cockpit evidence gives the consumer a useful visual grammar:
-the central stage already distinguishes `Préparation` from `À l’antenne`, the
+the central stage already distinguishes Preview from On Air, the
 scene rail is on the left, the pilot rail is on the right, and the target chip
-uses explicit copy (`Cible : préparation, les gestes restent locaux` versus
-`Cible : ANTENNE, les gestes partent en direct`). This is observed Prism
+indicates whether actions stay local or affect the live output. This is observed Prism
 evidence outside this repository, not proof that Pulsar v1 is integrated.
 
 Prism’s current `pilotage-cockpit.tsx` is explicitly `PREVIEW ONLY` and its

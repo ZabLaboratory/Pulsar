@@ -27,6 +27,8 @@ set_target_properties(dir-hardening-probe-test PROPERTIES
 
 if(WIN32)
     target_link_libraries(dir-hardening-probe-test PRIVATE Advapi32)
+    add_test(NAME pulsar-read-only-owners COMMAND dir-hardening-probe-test --read-only-owners)
+    set_tests_properties(pulsar-read-only-owners PROPERTIES TIMEOUT 30 LABELS "security;unit")
 endif()
 
 add_test(NAME pulsar-dir-hardening-probe COMMAND dir-hardening-probe-test)

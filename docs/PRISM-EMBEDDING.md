@@ -1,12 +1,4 @@
-# Embedding Pulsar 3.0.2
-
-> **Statut du document — dernière vérification : 2026-12-08.**
-> Pulsar **3.0.2** (fichier `VERSION` vérifié). État du projet : **actif**,
-> dernier commit 2026-11-21 (#305), 0 issue ouverte. Ce document décrit
-> l'implémentation actuelle ; les ADR conservent leur historique et ne sont
-> pas réécrites pour faire paraître les anciens jalons actuels. Voir le
-> [README](../README.md) pour l'usage et le statut complet.
-
+# Embedding Pulsar on Windows
 
 This guide applies to Prism and any application that distributes or supervises
 Pulsar. It describes the implemented host boundary and lifecycle; it does not
@@ -33,8 +25,8 @@ Ordinary DirectShow video samples are a separate media boundary.
 
 | Distribution | Contents |
 |---|---|
-| `pulsar-windows-x64-v3.0.0.zip` | Headless runtime, capture, WASAPI, encoders, outputs and Pulsar control components. |
-| `pulsar-windows-x64-full-v3.0.0.zip` | Light features plus browser/CEF, native text/VLC modules and the gated nv-filters module. |
+| `pulsar-windows-x64-v3.0.3.zip` | Headless runtime, capture, WASAPI, encoders, outputs and Pulsar control components. |
+| `pulsar-windows-x64-full-v3.0.3.zip` | Light features plus browser/CEF, native text/VLC modules and the gated nv-filters module. |
 
 Game capture belongs to both variants. NDI is not a standard-bundle promise.
 VLC/effect-module presence does not prove the external runtime/SDK and host

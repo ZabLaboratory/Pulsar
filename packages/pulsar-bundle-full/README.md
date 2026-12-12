@@ -2,7 +2,7 @@
 
 [![npm](https://img.shields.io/npm/v/%40clodocapeo%2Fpulsar-bundle-full)](https://www.npmjs.com/package/@clodocapeo/pulsar-bundle-full)
 
-The **full Windows x64 Pulsar 3.0.0 runtime**, with CEF/browser, native text,
+The **full Windows x64 Pulsar 3.0.3 runtime**, with CEF/browser, native text,
 VLC module and gated NVIDIA effect module in addition to the light features.
 
 It exposes the same `spawn()` API and matching client as the
@@ -12,8 +12,11 @@ and packaging. This document covers the full variant's additional behavior.
 
 ## Install and first run
 
+These examples target the source version. Verify registry availability
+before installing. A GitHub release does not establish npm publication.
+
 ```powershell
-npm install @clodocapeo/pulsar-bundle-full@3.0.0
+npm install @clodocapeo/pulsar-bundle-full@3.0.3
 ```
 
 ```js
@@ -28,7 +31,7 @@ try {
 ```
 
 Node 18+, ESM and Windows x64 are required. Postinstall downloads
-`pulsar-windows-x64-full-v3.0.0.zip` into `binaries/`.
+`pulsar-windows-x64-full-v3.0.3.zip` into `binaries/`.
 A download warning can leave npm installation successful without a usable
 binary; check the artifact before deployment.
 
@@ -187,7 +190,7 @@ covers artifact verification and multi-instance ownership.
 
 ## Version and license
 
-The 3.0.0 package downloads the v3.0.0 full archive and pins client 3.0.0.
+The 3.0.3 package downloads the v3.0.3 full archive and pins client 3.0.3.
 npm may resolve multiple versions; explicit version matching remains the
 integrator's responsibility.
 

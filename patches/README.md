@@ -1,9 +1,9 @@
 # Pulsar OBS patch stack
 
-Pulsar 3.0.0 carries **61 patches** above the pinned
-`ZabLaboratory/obs-studio` revision
-`bd73b922891e56839b0bc86bdc519802802f9d68`.
-Five foundational changes are already in that fork revision.
+The Windows build reads the OBS gitlink from the Pulsar index. Run
+`git ls-files --stage upstream` to identify the exact revision.
+The [Linux stack](../patches-linux/README.md) selects portable changes
+and carries its own pin and platform-specific patches.
 
 The [complete libobs/OBS reference](../docs/LIBOBS-CHANGES.md) documents every
 patch, affected file, purpose, default/experimental status and the integrated
@@ -19,7 +19,7 @@ by the **complete filename**:
 - all other patches target `upstream/`;
 - each set applies in lexical filename order, root first, nested browser next.
 
-There are intentionally two `0022-` files. Do not select patches by numeric
+There are intentionally two `0022-` and two `0046-` files. Do not select patches by numeric
 prefix alone. The historical “apply every patch to upstream in a shell loop”
 instruction is wrong for the nested browser patch.
 

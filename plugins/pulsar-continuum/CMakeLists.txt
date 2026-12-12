@@ -1,9 +1,3 @@
-# pulsar-continuum -- libobs plugin (loaded as module by obs_load_all_modules)
-# forwarding engine facts to the continuum_writer. INERT unless
-# PULSAR_CONTINUUM_SOCKET is set. Same platform rules as pulsar-scene-source:
-# caller may override PULSAR_UPSTREAM_DIR / PULSAR_UPSTREAM_BUILD_DIR.
-# Not wired into the Pulsar root build yet (decision for Mathias); build
-# standalone against a built upstream, module lands in the rundir plugins dir.
 cmake_minimum_required(VERSION 3.28)
 project(pulsar-continuum LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 17)
@@ -50,13 +44,18 @@ if(NOT EXISTS "${PULSAR_FRONTEND_API_LIB}")
     message(FATAL_ERROR "obs-frontend-api import library not found at ${PULSAR_FRONTEND_API_LIB}.")
 endif()
 
+if(NOT TARGET continuum)
+    add_subdirectory(../../trinity/continuum continuum-core EXCLUDE_FROM_ALL)
+endif()
 add_library(pulsar-continuum MODULE src/plugin-main.cpp)
 target_include_directories(pulsar-continuum PRIVATE
     "${PULSAR_LIBOBS_HEADERS}" "${PULSAR_LIBOBS_BUILD}" "${PULSAR_LIBOBS_CONFIG}"
     "${PULSAR_FRONTEND_API_HEADERS}")
-target_link_libraries(pulsar-continuum PRIVATE
+target_link_libraries(pulsar-continuum PRIVATE continuum
     "${PULSAR_LIBOBS_LIB}" "${PULSAR_FRONTEND_API_LIB}")
 set_target_properties(pulsar-continuum PROPERTIES
     PREFIX "" OUTPUT_NAME "pulsar-continuum"
+    LIBRARY_OUTPUT_DIRECTORY_RELWITHDEBINFO "${PULSAR_OBS_PLUGINS_DIR}"
+    RUNTIME_OUTPUT_DIRECTORY_RELWITHDEBINFO "${PULSAR_OBS_PLUGINS_DIR}"
     LIBRARY_OUTPUT_DIRECTORY "${PULSAR_OBS_PLUGINS_DIR}"
     RUNTIME_OUTPUT_DIRECTORY "${PULSAR_OBS_PLUGINS_DIR}")

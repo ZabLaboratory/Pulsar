@@ -1,10 +1,10 @@
-# Pulsar 3.0.0 — changes to libobs and the OBS runtime
+# Changes to libobs and the OBS runtime
 
-This is the complete map of the OBS-side modifications shipped with Pulsar
-3.0.0. “libobs changes” includes the core library, Windows graphics backend,
-OBS encoders, DirectShow return transport and the nested browser patch; the
-table below identifies their actual boundaries rather than calling every
-plugin a libobs change.
+The inventory covers the OBS core, graphics backends, encoders, return
+transports and nested browser work. The original 3.0.0 reference below
+is followed by [0065](#0065--opt-in-program-swap-chain-queue) and the
+[local encoder and Linux changes](#platform-extensions). Use the exact
+source revision for a build. A local patch does not change a published ZIP.
 
 For changes in Pulsar-owned C++ components and the TypeScript packages, use
 the [architecture](ARCHITECTURE.md), [plugin inventory](../plugins/README.md)
@@ -12,7 +12,10 @@ and [release notes](releases/3.0.0.md).
 
 ## Source lineage and reproducibility
 
-The `upstream/` submodule points to
+The Windows build reads the `upstream/` gitlink from the index. At
+`ce1cbdb5` this is `25ed780b7f392a1690dfca929cd57679959cf3ad`.
+Check `git ls-files --stage upstream` before replay. The 3.0.0 baseline
+described here and the [Linux fork script](../scripts/build-linux-fork.sh) use
 [ZabLaboratory/obs-studio](https://github.com/ZabLaboratory/obs-studio) at
 [`bd73b922891e56839b0bc86bdc519802802f9d68`](https://github.com/ZabLaboratory/obs-studio/commit/bd73b922891e56839b0bc86bdc519802802f9d68).
 This fork is based on OBS 32.1.2; it is not an unmodified obsproject tag.
@@ -738,3 +741,40 @@ measure. The opt-in is not promoted to a default by this patch.
 
 Affected files: `libobs-d3d11/d3d11-subsystem.cpp/.hpp`,
 `d3d11-rebuild.cpp`, `pulsar-program-present.hpp`, and backend `CMakeLists.txt`.
+
+## Platform extensions
+
+The local Windows stack contains 64 files through 0067, including the nested
+browser patch. [Linux](../patches-linux/README.md) applies a separate subset
+and its own 0066–0071 series. Never apply both variants to one target.
+Rebuild libobs and modules together when the encoder structure changes.
+
+### 0066 — Request a keyframe
+
+[Windows port](../patches/0066-feat-libobs-encoder-request-keyframe.patch) ·
+[Linux implementation](../patches-linux/0066-feat-libobs-encoder-request-keyframe.patch)
+
+`obs_encoder_request_keyframe` delegates to the optional `request_keyframe`
+callback for x264 and NVENC. It returns false for invalid, unsupported or
+uninitialized encoders. No general capability bit is implied. A request
+arms a subsequent encode. Measure actual keyframes against committed frame
+IDs before claiming alignment. `PULSAR_TAKE_IDR_MODE=patch62` retains the
+historical selector. Default `off` leaves ordinary encoding unchanged.
+See the [dispatcher guide](encoder-bench/phase5/idr-unified/IDR-UNIFIED-2026-12-09.md).
+
+### 0067 — QSV v1 ROI
+
+[Windows port](../patches/0067-fix-obs-qsv11-roi-cap-v1.patch) ·
+[Linux implementation](../patches-linux/0067-fix-obs-qsv11-roi-cap-v1.patch)
+
+The legacy texture and copy entries in `obs-qsv11` now advertise
+`OBS_ENCODER_CAP_ROI` while retaining their previous flags. The existing
+encoder path consumes regions. Check registration separately from device
+availability and measured quality on Intel hardware.
+
+### 0068–0071 — Linux only
+
+- [0068](../patches-linux/0068-linux-opengl-program-present-diagnostics.patch) exposes EGL presentation counters and an optional swap interval.
+- [0069](../patches-linux/0069-linux-shared-memory-queue-posix.patch) implements POSIX returns and orphan recovery.
+- [0070](../patches-linux/0070-linux-ffmpeg-vaapi-roi.patch) supplies FFmpeg region side data for VAAPI H.264 and HEVC.
+- [0071](../patches-linux/0071-linux-audio-render-lock-decoupling.patch) separates audio enumeration from expensive rendering. The concurrency fix uses the same frame snapshot for texture reuse and view rendering. It retains mix and source references until the final consumer finishes. Exercise concurrent view changes, source removal, frame-boundary swaps and teardown before drawing conclusions from the original single-stream test.

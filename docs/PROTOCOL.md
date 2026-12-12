@@ -1,11 +1,15 @@
 # Pulsar — Protocol
 
-Pulsar implements the obs-websocket v5 baseline plus three vendor surfaces:
+Pulsar extends the obs-websocket v5 baseline with
 `pulsar` (outputs, capabilities, diagnostics and audio/video settings),
 `pulsar-scene` (legacy scene/capture helpers) and `pulsar-scene-switch`
 (transactional hot-lane Prepare/Take/Abort). Existing v5 tooling can use
 supported baseline requests after authentication; desktop-UI operations
 are not implied by the absence of a GUI.
+
+Optional modules also register their own vendors, including
+[`pulsar-capture-effects`](../plugins/pulsar-capture-effects/README.md).
+Discover loaded capabilities before invoking a module.
 
 The reference [TypeScript client](../packages/pulsar-client/README.md)
 provides typed baseline/`pulsar` wrappers. Its `callVendor()` uses the fixed
@@ -887,12 +891,12 @@ this event exists to end (ADR-005 R4).
 
 | `reason_class` | Sens |
 |---|---|
-| `auth_rejected` | L'ingest a refusé les identifiants — clé invalide ou révoquée. |
-| `ingest_unreachable` | Aucune connexion établie — DNS, routage, port, serveur injoignable. |
-| `ingest_dropped` | Connexion établie puis perdue (ou refusée juste après) avant/pendant la diffusion. |
-| `encoder_failed` | L'encodeur n'a pas démarré ou s'est arrêté en erreur. |
-| `config_rejected` | libobs a refusé la configuration avant toute tentative réseau. |
-| `disconnected_local` | Output sans surface réseau (virtualcam) : tout arrêt anormal est local. |
+| `auth_rejected` | The ingest rejected invalid or revoked credentials. |
+| `ingest_unreachable` | No connection was established. Check DNS, routing, port and server availability. |
+| `ingest_dropped` | The connection dropped after opening, before or during publication. |
+| `encoder_failed` | Encoder startup or operation failed. |
+| `config_rejected` | libobs rejected the configuration before connecting. |
+| `disconnected_local` | A local output such as the virtual camera stopped abnormally. |
 | `unknown` | Aucune classe ne s'applique. `last_error` brut joint tel quel. |
 
 #### Correspondence table — RC5
@@ -933,6 +937,41 @@ log text `broadcast-url.ts` looks for). That is not an orphan in the RC5
 sense (every *Prism* signature has a class); it means those four classes are
 reachable from Pulsar's structured event but were previously invisible to
 Prism's scraping entirely.
+
+### Program encoder scene hints
+
+In this source build, the `pulsar` vendor accepts `SetSceneHints` through
+`CallVendorRequest`. Send one Program map from a single producer. A hint
+cannot commit a Take or independently force an IDR.
+
+```json
+{
+  "vendorName": "pulsar",
+  "requestType": "SetSceneHints",
+  "requestData": {
+    "frame_id": 42,
+    "regions": [
+      {"left": 32, "top": 32, "right": 300, "bottom": 96, "priority": 0.1, "class": "text"}
+    ],
+    "cut": false,
+    "complexity": 0.1
+  }
+}
+```
+
+Use a nonnegative, nondecreasing frame ID and 1–16 regions. Each rectangle
+must have integer coordinates between 0 and 16384, fit the encoder and
+span at least 16 pixels per side. The [vendor](../plugins/pulsar-multi-stream/src/plugin-main.cpp)
+rejects priorities outside ±0.3. Optional classes are `text`, `background`
+and the empty string. Optional complexity ranges from zero to one.
+The [frontend validator](../plugins/pulsar-frontend-stub/include/pulsar-scene-hints.h)
+also checks ordering. Refresh static hints inside the 500 ms lifetime.
+
+Read `accepted`, `applied_regions` and `reason`. The response may also
+identify `encoder_family`. Acceptance alone cannot establish the number
+of applied regions or a change in decoded quality. Check the [sender
+contract](encoder-bench/phase3/roi-solar/SOLAR-EMITTER-INTERFACE.md) and
+[encoder validation](encoder-bench/SYNTHESE-OBJECTIF-2.md) for experiments.
 
 ## `pulsar-scene:*` vendor namespace
 

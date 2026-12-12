@@ -26,7 +26,7 @@ entreront dans patches/ de main. Ici, patches-linux/ est une série
 séparée, le nom est celui demandé pour l'itération 4.
 
 Objet : obs_encoder_request_keyframe() + callback optionnel
-request_keyframe. x264 répond pic.b_keyframe = 1, NVENC
+request_keyframe. x264 répond pic.i_type = X264_TYPE_IDR, NVENC
 NV_ENC_PIC_FLAG_FORCEIDR dans nvenc_encode_base (6 infos NVENC).
 NULL = non supporté, retour false (QSV/AMF/VAAPI en v1), aucun bit de
 capacité nouveau. Feature macro OBS_ENCODER_REQUEST_KEYFRAME dans obs.h.
@@ -172,8 +172,8 @@ index 62708e7a9..5b7c0ec7f 100644
 +	 * nvenc_update :110 lives only in the reconfigure path); the flag
 +	 * is consumed here, exactly once. No resetEncoder, no reconfigure,
 +	 * rate-control state preserved. */
-+	if (os_atomic_load_bool(&enc->request_keyframe)) {
-+		os_atomic_set_bool(&enc->request_keyframe, false);
++	if (os_atomic_exchange_bool(&enc->request_keyframe, false)) {
++		/* A concurrent request after the exchange belongs to the next frame. */
 +		params.encodePicFlags |= NV_ENC_PIC_FLAG_FORCEIDR;
 +	}
 +
@@ -273,12 +273,12 @@ index 3bd44c21f..2d7aee267 100644
  	if (frame)
  		init_pic_data(obsx264, &pic, frame);
  
-+	/* Pulsar patch 0066: forced IDR at the Take. pic.b_keyframe = 1 is
-+	 * the documented x264 API to force an IDR on this frame; the flag
++	/* Pulsar patch 0066: forced IDR at the Take. pic.i_type is
++	 * the input field. b_keyframe is output-only. The request
 +	 * is consumed here, exactly once. */
-+	if (frame && os_atomic_load_bool(&obsx264->request_keyframe)) {
-+		os_atomic_set_bool(&obsx264->request_keyframe, false);
-+		pic.b_keyframe = 1;
++	if (frame && os_atomic_exchange_bool(&obsx264->request_keyframe, false)) {
++		/* A concurrent request after the exchange belongs to the next frame. */
++		pic.i_type = X264_TYPE_IDR;
 +	}
 +
  	if (obs_encoder_has_roi(obsx264->encoder))

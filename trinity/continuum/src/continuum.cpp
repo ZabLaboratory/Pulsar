@@ -1,7 +1,4 @@
-// Continuum implementation. Platform layer: POSIX (Linux/macOS) and
-// Windows (CreateFile/WriteFile/FlushFileBuffers). Windows build is
-// compile-checked with mingw-w64 in CI-less local proof; MSVC is not
-// available in the VM and remains to be proven on Mathias's PC.
+// Continuum journal and platform I/O for POSIX and Windows.
 #include "continuum/continuum.h"
 
 #include <algorithm>
@@ -250,8 +247,15 @@ bool plat_read_all(const std::string& path, std::string& out) {
         fail(plat_error("open journal"));
     }
     char chunk[65536]; DWORD n = 0;
-    while (ReadFile(h, chunk, sizeof chunk, &n, nullptr) && n > 0)
+    for (;;) {
+        if (!ReadFile(h, chunk, sizeof chunk, &n, nullptr)) {
+            const auto error = plat_error("read journal");
+            CloseHandle(h);
+            fail(error);
+        }
+        if (!n) break;
         out.append(chunk, n);
+    }
     CloseHandle(h);
     return true;
 #else
@@ -581,8 +585,12 @@ Journal Journal::open_impl(const std::string& path, const Anchor& anchor,
         if (!SetFilePointerEx(j.impl_->file.h, zero, nullptr, FILE_BEGIN))
             fail(plat_error("seek journal"));
         char chunk[65536]; DWORD n = 0;
-        while (ReadFile(j.impl_->file.h, chunk, sizeof chunk, &n, nullptr) && n > 0)
+        for (;;) {
+            if (!ReadFile(j.impl_->file.h, chunk, sizeof chunk, &n, nullptr))
+                fail(plat_error("read journal"));
+            if (!n) break;
             data.append(chunk, n);
+        }
 #else
         if (::lseek(j.impl_->file.fd, 0, SEEK_SET) < 0) fail(plat_error("seek journal"));
         char chunk[65536]; ssize_t n;
@@ -666,8 +674,13 @@ uint64_t Journal::file_bytes() const {
 }
 std::vector<Event> Journal::replay(int64_t from_seq, int64_t to_seq,
                                    int64_t from_media_ns, int64_t to_media_ns) const {
+    return replay_range(events_, from_seq, to_seq, from_media_ns, to_media_ns);
+}
+
+std::vector<Event> replay_range(const std::vector<Event>& events, int64_t from_seq,
+                                int64_t to_seq, int64_t from_media_ns, int64_t to_media_ns) {
     std::vector<Event> out;
-    for (auto& e : events_) {
+    for (auto& e : events) {
         if (from_seq >= 0 && int64_t(e.seq) < from_seq) continue;
         if (to_seq >= 0 && int64_t(e.seq) > to_seq) continue;
         if (from_media_ns >= 0 && e.media_time_ns < from_media_ns) continue;

@@ -8,10 +8,12 @@ Sibling of scripts/check-qsv-preset-contract.py (#150), same class of bug one
 level down: a preset written under a key the encoder does not read.
 
 QSV was a per-FAMILY mismatch. NVENC is a per-ID one -- the name is not even
-uniform inside the family. resolveEncoderId's nvenc preference list holds three
+uniform inside the family. resolveEncoderId's nvenc preference list holds five
 ids spanning two spellings of the same knob:
 
     obs_nvenc_h264_tex   31.0+ encoder, knob "preset"   (nvenc-properties.c)
+    obs_nvenc_h264_soft  same encoder properties for the CPU input path
+    obs_nvenc_h264_cuda  legacy CUDA compatibility ID, knob "preset2"
     jim_nvenc            pre-31.0 compat shim, "preset2" (nvenc-compat.c)
     ffmpeg_nvenc         the same compat object re-registered under the old id
 
