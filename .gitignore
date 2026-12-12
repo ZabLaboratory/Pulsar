@@ -16,6 +16,7 @@ Makefile
 *.cmake
 !CMakeLists.txt
 !cmake/**/*.cmake
+!/trinity/continuum/tests/read_only.cmake
 
 # Compiler / linker artefacts
 *.o
