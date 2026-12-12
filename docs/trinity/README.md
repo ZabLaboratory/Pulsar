@@ -1,10 +1,11 @@
 # Pulsar Trinity
 
-The August 2026 production design separates three questions. The local
-implementation uses two Go executables and a C++ engine integration.
+The August 2026 production design separates three questions. Pulsar
+5.0 uses Go controllers, a native C++ mix engine and a Windows
+Program input.
 For build commands, actual flags, supported transports and tests, start
-with the [native implementation](../../trinity/). These changes
-are unpublished. Python is reserved for scripts and tests.
+with the [native implementation](../../trinity/). The Windows bundles include the native tools.
+Python is reserved for scripts and tests.
 
 | Question | Component | Design records |
 |---|---|---|
@@ -21,12 +22,18 @@ SQLite and serves independent loopback MPEG-TS readers. RTMP and SRT
 ingest use an external FFmpeg process. The [Theseus service](../../trinity/theseus/README.md)
 accepts local H.264/AAC contributions and reads distinct ingest and
 destination credentials over a private pipe or an operator-selected helper.
-Neither Go executable starts automatically with the renderer.
+These services start independently of the renderer.
+
+[Studio](../../trinity/studio/README.md) reads local gateways or files
+and sends frame-addressed commands to a [cell](../../trinity/cell/README.md)
+or a [mirrored pair](../../trinity/twin/README.md). Cells own the clock,
+media selection, M/E and per-frame journal. Encoders and the publisher
+remain downstream. The control client needs no identity SDK.
 
 ```sh
 go build -mod=readonly -o pulsar-concordia ./concordia
 go build -mod=readonly -o pulsar-theseus ./theseus
-go test -mod=readonly ./concordia ./theseus
+go test -mod=readonly ./...
 ```
 
 Use `.exe` output names on Windows. The C++ [Continuum component](../../trinity/continuum/)

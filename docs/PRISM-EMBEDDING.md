@@ -25,8 +25,8 @@ Ordinary DirectShow video samples are a separate media boundary.
 
 | Distribution | Contents |
 |---|---|
-| `pulsar-windows-x64-v3.0.3.zip` | Headless runtime, capture, WASAPI, encoders, outputs and Pulsar control components. |
-| `pulsar-windows-x64-full-v3.0.3.zip` | Light features plus browser/CEF, native text/VLC modules and the gated nv-filters module. |
+| `pulsar-windows-x64-v5.0.0.zip` | Headless runtime, capture, WASAPI, encoders, outputs and Pulsar control components. |
+| `pulsar-windows-x64-full-v5.0.0.zip` | Light features plus browser/CEF, native text/VLC modules and the gated nv-filters module. |
 
 Game capture belongs to both variants. NDI is not a standard-bundle promise.
 VLC/effect-module presence does not prove the external runtime/SDK and host

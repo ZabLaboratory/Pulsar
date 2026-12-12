@@ -279,9 +279,10 @@ func TestPrivateHandoff(t *testing.T) {
 
 func TestReorderedHandoffKeepsDTSIntervals(t *testing.T) {
 	h := setup(true)
-	a := h.start(1, 0)
+	a := &generation{id: 1}
 	b := &generation{id: 2}
 	for _, p := range [][]byte{avc, aac} {
+		h.feed(a, 0, p, 0)
 		h.feed(b, 0, p, 0)
 	}
 	picture := func(p []byte, offset byte) []byte {
@@ -289,20 +290,26 @@ func TestReorderedHandoffKeepsDTSIntervals(t *testing.T) {
 		v[4] = offset
 		return v
 	}
+	h.feed(a, 0, picture(idr, 66), 0)
 	h.feed(b, 0, picture(idr, 66), 1)
 	h.feed(b, 33, picture(predicted, 133), 34)
 	h.feed(b, 66, picture(predicted, 33), 67)
 	h.feed(a, 100, picture(predicted, 133), 100)
 	h.feed(a, 133, picture(predicted, 33), 133)
+	h.feed(a, 166, picture(predicted, 33), 166)
 	n := len(h.output)
-	h.disconnect(a, 134)
+	h.disconnect(a, 167)
+	if len(h.output) != n+1 || h.event["failover"]["queued_video_replay"] != 2 {
+		t.Fatal("incomplete standby reference group was published")
+	}
+	h.feed(b, 99, picture(predicted, 33), 168)
 	var dts []int64
 	for _, m := range h.output[n:] {
 		if m.kind == video && m.data[1] == 1 {
 			dts = append(dts, int64(m.ts))
 		}
 	}
-	if len(dts) != 3 || dts[0]+66 < 233+33 || dts[1]-dts[0] != 33 || dts[2]-dts[1] != 33 {
+	if len(dts) != 4 || dts[0]+66 < 233+33 || dts[1]-dts[0] != 33 || dts[2]-dts[1] != 33 || dts[3]-dts[2] != 33 {
 		t.Fatalf("presentation overlap or compressed replay: %v", dts)
 	}
 	if compositionOffset([]byte{0, 1, 255, 255, 254}) != -2 {

@@ -349,12 +349,19 @@ void worker_main()
 
 }  // namespace
 
+#ifdef _WIN32
+void register_studio_input();
+#endif
+
 bool obs_module_load(void)
 {
     const char *path = std::getenv("PULSAR_CONTINUUM_JOURNAL");
     const char *socket = std::getenv("PULSAR_CONTINUUM_SOCKET");
     const bool direct = path && *path;
     const bool remote = socket && *socket;
+#ifdef _WIN32
+    if (!remote) register_studio_input();
+#endif
     if (!direct && !remote) return true;
     if (direct && remote) {
         blog(LOG_ERROR, "[pulsar-continuum] select one journal transport");

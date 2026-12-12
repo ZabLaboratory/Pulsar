@@ -14,6 +14,122 @@ import (
 	"time"
 )
 
+var flvHeader = []byte{'F', 'L', 'V', 1, 5, 0, 0, 0, 9, 0, 0, 0, 0}
+
+func writeFLVPacket(buffer *bytes.Buffer, m message) {
+	buffer.Write(be.AppendUint32(nil, uint32(m.kind)<<24|uint32(len(m.data))))
+	buffer.Write(be.AppendUint32(nil, m.ts<<8|m.ts>>24))
+	buffer.Write([]byte{0, 0, 0})
+	buffer.Write(m.data)
+	buffer.Write(be.AppendUint32(nil, uint32(len(m.data)+11)))
+}
+
+func fixtureMedia(t *testing.T, p []byte) []message {
+	t.Helper()
+	if len(p) < len(flvHeader) || string(p[:3]) != "FLV" {
+		t.Fatal("invalid fixture header")
+	}
+	var messages []message
+	for p = p[len(flvHeader):]; len(p) > 0; {
+		if len(p) < 15 {
+			t.Fatal("truncated FLV tag")
+		}
+		size := int(read24(p[1:]))
+		if 15+size > len(p) {
+			t.Fatal("truncated FLV payload")
+		}
+		body := p[11 : 11+size]
+		if (p[0] == audio || p[0] == video) && len(body) >= 2 && body[1] < 2 {
+			messages = append(messages, message{kind: p[0], ts: read24(p[4:]) | uint32(p[7])<<24, data: body})
+		}
+		p = p[15+size:]
+	}
+	return messages
+}
+
+func TestFFmpegCadenceCuts(t *testing.T) {
+	if os.Getenv("THESEUS_FFMPEG_TEST") != "1" {
+		t.Skip("set THESEUS_FFMPEG_TEST=1 for the FFmpeg interoperability test")
+	}
+	t.Run("IPBB", func(t *testing.T) { checkCadenceCuts(t, "2", "30", 28, 16) })
+	t.Run("IP", func(t *testing.T) { checkCadenceCuts(t, "0", "30", 31, 0) })
+	t.Run("intra", func(t *testing.T) { checkCadenceCuts(t, "0", "1", 11, 0) })
+}
+
+func checkCadenceCuts(t *testing.T, bf, gop string, wantFrames, wantB int) {
+	ctx, stop := context.WithTimeout(context.Background(), 20*time.Second)
+	defer stop()
+	fixture, err := exec.CommandContext(ctx, "ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc2=s=160x90:r=30",
+		"-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000", "-ac", "2", "-t", "0.7", "-c:v", "libx264",
+		"-bf", bf, "-g", gop, "-x264-params", "b-adapt=0:scenecut=0", "-c:a", "aac", "-f", "flv", "pipe:1").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	media := fixtureMedia(t, fixture)
+	h := setup(true)
+	h.preserveCadence = bf == "0"
+	var prev *generation
+	for i, limit := range []int{8, 9, 7, 7} {
+		next := &generation{id: int64(i + 1)}
+		frames := 0
+		for _, m := range media {
+			h.media(next, m, int64(m.ts))
+			if m.kind == video && m.data[1] == 1 {
+				frames++
+				if frames == limit {
+					break
+				}
+			}
+		}
+		if prev != nil {
+			h.disconnect(prev, 300)
+			if h.event["failover"]["cadence_splice"] != true || (bf != "0" && h.event["failover"]["discarded_video_tail"] != i%3) {
+				t.Fatalf("unexpected cut %v", h.event["failover"])
+			}
+		}
+		prev = next
+	}
+	var output bytes.Buffer
+	output.Write(flvHeader)
+	for _, m := range h.output {
+		writeFLVPacket(&output, m)
+	}
+	decoder := exec.CommandContext(ctx, "ffmpeg", "-v", "error", "-xerror", "-i", "pipe:0", "-map", "0", "-f", "null", "-")
+	decoder.Stdin = bytes.NewReader(output.Bytes())
+	if log, err := decoder.CombinedOutput(); err != nil {
+		t.Fatalf("decoder: %v %s", err, log)
+	}
+	probe := exec.CommandContext(ctx, "ffprobe", "-v", "error", "-select_streams", "v", "-show_entries", "frame=pts,pict_type", "-of", "json", "pipe:0")
+	probe.Stdin = &output
+	result, err := probe.Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var decoded struct {
+		Frames []struct {
+			PTS  int64
+			Type string `json:"pict_type"`
+		}
+	}
+	if err := json.Unmarshal(result, &decoded); err != nil {
+		t.Fatal(err)
+	}
+	bFrames := 0
+	for i, f := range decoded.Frames {
+		if f.Type == "B" {
+			bFrames++
+		}
+		if i > 0 {
+			if gap := f.PTS - decoded.Frames[i-1].PTS; gap < 32 || gap > 35 {
+				t.Fatalf("decoded gap of %d ms at picture %d", gap, i)
+			}
+		}
+	}
+	if len(decoded.Frames) != wantFrames || bFrames != wantB {
+		t.Fatalf("unexpected decoded sequence: %d pictures, %d B", len(decoded.Frames), bFrames)
+	}
+}
+
 // Opt-in interoperability test with independent publishers, receiver,
 // demuxer and decoders. No media or credentials leave the loopback interface.
 func TestFFmpegHandoff(t *testing.T) {

@@ -191,16 +191,11 @@ func handoffPackets(t *testing.T) [][]byte {
 		t.Fatal(err)
 	}
 	out := make([][]byte, 4)
-	for p = p[13:]; len(p) > 11; {
-		size := int(read24(p[1:]))
-		body := p[11 : 11+size]
-		if (p[0] == audio || p[0] == video) && body[1] < 2 {
-			idx := int(video - p[0] + body[1]*2)
-			if out[idx] == nil {
-				out[idx] = body
-			}
+	for _, m := range fixtureMedia(t, p) {
+		idx := int(video - m.kind + m.data[1]*2)
+		if out[idx] == nil {
+			out[idx] = m.data
 		}
-		p = p[15+size:]
 	}
 	for _, v := range out {
 		if len(v) < 3 {
@@ -305,7 +300,7 @@ func runHandoffs(t *testing.T, handoffs int) {
 	producer("invalid")
 	var last [2]int64
 	var buffer bytes.Buffer
-	buffer.Write([]byte{'F', 'L', 'V', 1, 5, 0, 0, 0, 9, 0, 0, 0, 0})
+	buffer.Write(flvHeader)
 	capture := func(kind byte, data []byte) {
 		t.Helper()
 		select {
@@ -318,11 +313,7 @@ func runHandoffs(t *testing.T, handoffs int) {
 				t.Fatalf("DTS discontinuity %d to %d", last[i], m.ts)
 			}
 			last[i] = int64(m.ts)
-			buffer.Write(be.AppendUint32(nil, uint32(kind)<<24|uint32(len(data))))
-			buffer.Write(be.AppendUint32(nil, m.ts<<8|m.ts>>24))
-			buffer.Write([]byte{0, 0, 0})
-			buffer.Write(data)
-			buffer.Write(be.AppendUint32(nil, uint32(len(data)+11)))
+			writeFLVPacket(&buffer, m)
 		case <-ctx.Done():
 			t.Fatal("timed out receiving media")
 		}

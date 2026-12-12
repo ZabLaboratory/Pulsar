@@ -210,6 +210,28 @@ int main() {
         try { write_manifest(dir + "/evil.manifest", evil); } catch (...) { threw = true; }
         CHECK(threw, "manifest path traversal rejected");
     }
+    {
+        const auto file = root + "/bounded.journal";
+        JournalOptions options;
+        options.create_new = true;
+        {
+            auto j = Journal::open(file, options);
+            auto first = j.append(ev(4, EventType::Marker));
+            j.forget_prefix();
+            j.forget_prefix();
+            CHECK(j.events().empty() && j.next_seq() == 1 && j.head_hash() == first.hash,
+                  "eviction keeps the current anchor");
+            bool rejected = false;
+            try { j.append(ev(1, EventType::Marker)); } catch (...) { rejected = true; }
+            CHECK(rejected, "eviction cannot hide time regression");
+            auto next = j.append(ev(5, EventType::Marker));
+            CHECK(next.seq == 1 && next.prev_hash == first.hash, "chain after eviction");
+        }
+        bool rejected = false;
+        try { auto j = Journal::open(file, options); } catch (...) { rejected = true; }
+        CHECK(rejected && load_journal(file, false).events.size() == 2,
+              "create_new cannot truncate or reopen a production journal");
+    }
     fs::remove_all(temp);
     std::printf(failures ? "FAILURES=%d\n" : "ALL PASS\n", failures);
     return failures ? 1 : 0;

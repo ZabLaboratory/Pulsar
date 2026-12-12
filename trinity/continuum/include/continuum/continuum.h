@@ -83,6 +83,10 @@ struct LoadResult {
 LoadResult load_journal(const std::string& path, bool recover_truncate,
                         const Anchor& anchor = {});
 
+// Verify exactly one LF-terminated record against the next expected link.
+// On success advance next. A default anchor starts at genesis.
+Event verify_record(const std::string& record, Anchor& next);
+
 // Shared by the read-only CLI and the active journal. Bounds are inclusive.
 std::vector<Event> replay_range(const std::vector<Event>& events, int64_t from_seq,
                                 int64_t to_seq, int64_t from_media_ns, int64_t to_media_ns);
@@ -93,6 +97,8 @@ struct JournalOptions {
     // A second concurrent writer is refused (exclusive flock on POSIX,
     // share-mode denial on Windows).
     bool exclusive_writer = true;
+    // Refuse existing paths before recovery. Use a unique journal per cell.
+    bool create_new = false;
 };
 
 class Journal {
@@ -104,7 +110,13 @@ class Journal {
     // `anchor`.
     static Journal open_anchored(const std::string& path, const Anchor& anchor,
                                  JournalOptions opts = {});
-    Event append(const EventInput& in);  // single write + optional fsync; thread-safe
+    Event append(const EventInput& in);
+    // Durability barrier for an explicitly batched writer. Errors poison the writer.
+    void flush();
+    // Drop the resident prefix after durable append. File and chain stay
+    // intact. events(), first_seq(), replay() and sequence_hash() then
+    // describe only the remaining in-memory window.
+    void forget_prefix();
     const std::vector<Event>& events() const { return events_; }
     uint64_t first_seq() const { return base_seq_; }
     uint64_t next_seq() const { return base_seq_ + events_.size(); }

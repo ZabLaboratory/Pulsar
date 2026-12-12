@@ -2,34 +2,11 @@
 #
 # pulsar.exe is built ONCE in the `build` job and uploaded as the
 # `pulsar-rundir` artefact. Every downstream job downloads that
-# artefact instead of rebuilding. Jobs are isolated so a failure in
-# `offline-probes` doesn't take down `live-broadcast`, `package`,
-# `npm-publish` etc -- you see exactly which gate broke and which
-# ones still passed in the GitHub Actions UI.
-#
-# Job graph :
-#
-#   lint  ──► build ──┬─► binary-gate
-#                     ├─► offline-probes
-#                     ├─► live-broadcast (tag / dispatch ONLY, #132)
-#                     │        ├─► publish-gh-pages
-#                     │        └─► release-attach
-#                     └─► package ──────────► release-attach
-#                ────► npm-publish
-#
-# Trigger / behaviour matrix (each job carries its own `if:`) :
-#   push to feature branch              : lint, build, gates (NO broadcast)
-#   push to main (post-PR merge)        : same (NO broadcast, NO gh-pages)
-#   push tag v*.*.*                     : + broadcast + gh-pages + package
-#                                         + release attach + npm publish
-#   pull_request to main                : lint, build, gates (NO broadcast)
-#   workflow_dispatch                   : full pipeline + operator-chosen
-#                                         broadcast duration / fps + opt-in
-#                                         release-grade stages via inputs
-#
-# The Twitch broadcast left the per-commit path in #132 (CI wall-clock,
-# porteur decision) -- rationale and the coverage it costs are written
-# out above the `live-broadcast` job itself.
+# artefact instead of rebuilding. On pull requests and main, test the
+# packages and native runtime. Tags also produce Windows distributions.
+# Release attachment waits for both sets of gates. Publish the exact
+# attached npm archives only once the runtime is available to consumers.
+# Live broadcast and Pages publication are disabled.
 #
 # docs-only diffs : the workflow ALWAYS triggers (no more paths-ignore
 # at the trigger level, #205) so branch protection always gets a
@@ -960,10 +937,78 @@ jobs:
           retention-days: 30
           if-no-files-found: error
 
+  npm-packages:
+    name: Test and pack npm workspaces
+    needs: lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          registry-url: 'https://registry.npmjs.org/'
+
+      - name: Setup ffmpeg
+        uses: FedericoCarboni/setup-ffmpeg@v3
+        with:
+          ffmpeg-version: release
+
+      - name: Install npm workspaces
+        # PULSAR_BUNDLE_SKIP_POSTINSTALL skips the binary download in
+        # pulsar-bundle's postinstall -- tsc-publish doesn't need pulsar.exe.
+        # --force bypasses npm's os/cpu check : pulsar-bundle declares
+        # os:["win32"] cpu:["x64"] but this runner is ubuntu-latest, and
+        # we only need tsc to compile the TS sources. The published tarball
+        # carries the os/cpu constraints unchanged for end users.
+        env:
+          PULSAR_BUNDLE_SKIP_POSTINSTALL: '1'
+        run: npm ci --no-audit --no-fund --force
+
+      - name: Build npm packages in dependency order
+        run: npm run build
+
+      # pgm-correlator's tests shell out to a real ffmpeg/ffprobe (a
+      # synthetic-but-real fixture, not a live PGM claim -- see its
+      # README). Install ffmpeg explicitly because the runner image does not
+      # guarantee that ffmpeg/ffprobe are present.
+      - name: Test npm packages
+        run: |
+          npm run test -w @clodocapeo/pulsar-client
+          npm run test -w @clodocapeo/pgm-correlator
+          npm run test -w @clodocapeo/pulsar-bundle
+          npm run test -w @clodocapeo/pulsar-bundle-full
+
+      - name: Pack exact release inputs
+        run: |
+          set -euo pipefail
+          v=$(tr -d '[:space:]' < VERSION)
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            [[ "$GITHUB_REF_NAME" == "v$v" ]]
+          fi
+          mkdir -p npm-artifacts
+          for pkg in pulsar-client pulsar-bundle pulsar-bundle-full; do
+            [[ "$(node -p "require('./packages/$pkg/package.json').version")" == "$v" ]]
+            npm pack --workspace "@clodocapeo/$pkg" --pack-destination npm-artifacts
+            test -s "npm-artifacts/clodocapeo-$pkg-$v.tgz"
+          done
+
+      - name: Upload tested npm packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: pulsar-npm
+          path: npm-artifacts/*.tgz
+          if-no-files-found: error
+
   # ── Stage 6 : attach distros + proof to GitHub Release (tag only) ─
   release-attach:
     name: GitHub Release attach
-    needs: package
+    needs: [package, npm-packages, contract-tests, binary-gate, offline-probes, capture-pgm-compat]
     if: startsWith(github.ref, 'refs/tags/v') && (github.event_name != 'workflow_dispatch' || github.event.inputs.enable_release_attach == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -974,6 +1019,12 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: pulsar-distros
+          path: artefacts
+
+      - name: Download npm packages
+        uses: actions/download-artifact@v4
+        with:
+          name: pulsar-npm
           path: artefacts
 
       - name: Create Prism runtime release manifest
@@ -999,8 +1050,10 @@ jobs:
       - name: Attach to release
         uses: softprops/action-gh-release@v2
         with:
+          generate_release_notes: true
           files: |
             artefacts/*.zip
+            artefacts/*.tgz
             artefacts/prism-pulsar-runtime-manifest.json
           fail_on_unmatched_files: true
 
@@ -1032,26 +1085,19 @@ jobs:
           --repo "$GITHUB_REPOSITORY" --tag "$RELEASE_TAG"
           --assets-dir "$RUNNER_TEMP/existing-release-assets" --publish
 
-  # ── Stage 7 : npm packages publish (tag only, parallel to build) ─
-  # Independent of pulsar.exe build : different toolchain (Node, not
-  # MSVC), different runner (ubuntu-latest, faster). Only `needs: lint`
-  # so it doesn't sit waiting for the C++ build. Publishes pulsar-client
-  # first, then bundle + bundle-full which depend on it.
-  #
-  # #206 : the OR form this used to be (`startsWith(tag) ||
-  # (dispatch && flag)`) let workflow_dispatch publish from ANY ref --
-  # the tag check and the dispatch check were alternatives, not both
-  # required, so `enable_npm_publish=true` dispatched from an arbitrary
-  # branch bypassed the v*.*.* tag protection entirely. `github.ref` is
-  # AND-ed in now : whatever the event, the ref actually being run
-  # against must be a tag. workflow_dispatch still works exactly as
-  # before -- but only when the operator explicitly picks a `v*.*.*`
-  # tag as "Use workflow from" and flips the input on ; a push of a
-  # matching tag keeps publishing unconditionally, same as always.
+  # Both npm launchers download assets from the corresponding GitHub
+  # release. Wait for attachment on tag pushes. An explicit npm-only
+  # dispatch can resume against an already published release on that tag.
   npm-publish:
     name: publish @clodocapeo/pulsar-* to npm
-    needs: lint
-    if: startsWith(github.ref, 'refs/tags/v') && (github.event_name != 'workflow_dispatch' || github.event.inputs.enable_npm_publish == 'true')
+    needs: [lint, release-attach]
+    if: >-
+      !cancelled() && needs.lint.result == 'success' &&
+      startsWith(github.ref, 'refs/tags/v') &&
+      ((github.event_name == 'push' && needs.release-attach.result == 'success') ||
+       (github.event_name == 'workflow_dispatch' && inputs.enable_npm_publish &&
+        (needs.release-attach.result == 'success' ||
+         (!inputs.enable_release_attach && needs.release-attach.result == 'skipped'))))
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -1067,63 +1113,42 @@ jobs:
           node-version: '20'
           registry-url: 'https://registry.npmjs.org/'
 
-      - name: Setup ffmpeg
-        uses: FedericoCarboni/setup-ffmpeg@v3
-        with:
-          ffmpeg-version: release
-
-      - name: Verify tag matches VERSION
-        if: startsWith(github.ref, 'refs/tags/v')
-        run: |
-          set -e
-          v=$(cat VERSION | tr -d '[:space:]')
-          tag='${{ github.ref_name }}'
-          base="$(printf '%s' "$tag" | sed -E 's/^v([0-9]+\.[0-9]+\.[0-9]+).*/\1/')"
-          [ "$base" = "$v" ] || { echo "::error::tag $tag does not match VERSION (v$v)"; exit 1; }
-
-      - name: Install npm workspaces
-        # PULSAR_BUNDLE_SKIP_POSTINSTALL skips the binary download in
-        # pulsar-bundle's postinstall -- tsc-publish doesn't need pulsar.exe.
-        # --force bypasses npm's os/cpu check : pulsar-bundle declares
-        # os:["win32"] cpu:["x64"] but this runner is ubuntu-latest, and
-        # we only need tsc to compile the TS sources. The published tarball
-        # carries the os/cpu constraints unchanged for end users.
+      - name: Check release and all public versions before the first publish
         env:
-          PULSAR_BUNDLE_SKIP_POSTINSTALL: '1'
-        run: npm install --no-audit --no-fund --force
-
-      - name: Build npm packages (topo order)
+          GH_TOKEN: ${{ github.token }}
         run: |
-          npm run build -w @clodocapeo/pulsar-client
-          npm run build -w @clodocapeo/pgm-correlator
-          npm run build -w @clodocapeo/pulsar-bundle
-          npm run build -w @clodocapeo/pulsar-bundle-full
+          set -euo pipefail
+          v=$(tr -d '[:space:]' < VERSION)
+          [[ "$GITHUB_REF_NAME" == "v$v" ]]
+          for pkg in pulsar-client pulsar-bundle pulsar-bundle-full; do
+            [[ "$(node -p "require('./packages/$pkg/package.json').version")" == "$v" ]]
+          done
+          gh release view "$GITHUB_REF_NAME" --json isDraft,assets |
+            jq -e --arg light "pulsar-windows-x64-v$v.zip" \
+                  --arg full "pulsar-windows-x64-full-v$v.zip" '
+              .isDraft == false and
+              ([.assets[] | select(.size > 0) | .name] |
+              contains([$light, $full, "prism-pulsar-runtime-manifest.json"]))'
+          gh release download "$GITHUB_REF_NAME" --pattern 'clodocapeo-pulsar-*.tgz' --dir npm-artifacts
+          for pkg in pulsar-client pulsar-bundle pulsar-bundle-full; do
+            archive="npm-artifacts/clodocapeo-$pkg-$v.tgz"
+            tar -xOf "$archive" package/package.json |
+              jq -e --arg name "@clodocapeo/$pkg" --arg v "$v" '.name == $name and .version == $v'
+          done
 
-      # pgm-correlator's tests shell out to a real ffmpeg/ffprobe (a
-      # synthetic-but-real fixture, not a live PGM claim -- see its
-      # README). Install ffmpeg explicitly because the runner image does not
-      # guarantee that ffmpeg/ffprobe are present.
-      - name: Test npm packages
-        run: |
-          npm run test -w @clodocapeo/pulsar-client
-          npm run test -w @clodocapeo/pgm-correlator
-          npm run test -w @clodocapeo/pulsar-bundle
-          npm run test -w @clodocapeo/pulsar-bundle-full
-
-      - name: Publish to npm
+      - name: Publish the exact GitHub release archives to npm
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
-          publish_if_missing() {
-            package_name="$1"
-            package_dir="${package_name##*/}"
-            package_version="$(node -p "require('./packages/${package_dir}/package.json').version")"
-            if npm view "${package_name}@${package_version}" version >/dev/null 2>&1; then
-              echo "${package_name}@${package_version} already exists; keeping the immutable npm release"
-              return 0
+          set -euo pipefail
+          v=$(tr -d '[:space:]' < VERSION)
+          for pkg in pulsar-client pulsar-bundle pulsar-bundle-full; do
+            archive="./npm-artifacts/clodocapeo-$pkg-$v.tgz"
+            expected="sha512-$(openssl dgst -sha512 -binary "$archive" | openssl base64 -A)"
+            if actual=$(npm view "@clodocapeo/$pkg@$v" dist.integrity); then
+              [[ "$actual" == "$expected" ]] || { echo "::error::Existing $pkg@$v differs from the release"; exit 1; }
+              echo "Verified existing $pkg@$v"
+            else
+              npm publish "$archive" --access public
             fi
-            npm publish -w "$package_name" --access public
-          }
-          publish_if_missing @clodocapeo/pulsar-client
-          publish_if_missing @clodocapeo/pulsar-bundle
-          publish_if_missing @clodocapeo/pulsar-bundle-full
+          done

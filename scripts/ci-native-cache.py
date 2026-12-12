@@ -27,6 +27,9 @@ PAYLOAD = (
 REQUIRED = (
     "upstream/build_x64/rundir/RelWithDebInfo/bin/64bit/pulsar-theseus.exe",
     "upstream/build_x64/rundir/RelWithDebInfo/bin/64bit/pulsar-concordia.exe",
+    "upstream/build_x64/rundir/RelWithDebInfo/bin/64bit/pulsar-cell.exe",
+    "upstream/build_x64/rundir/RelWithDebInfo/bin/64bit/pulsar-studio.exe",
+    "upstream/build_x64/rundir/RelWithDebInfo/bin/64bit/pulsar-twin.exe",
     "upstream/build_x64/rundir/RelWithDebInfo/bin/64bit/continuum_tool.exe",
     "upstream/build_x64/rundir/RelWithDebInfo/obs-plugins/64bit/pulsar-continuum.dll",
     "upstream/build_x64/rundir/RelWithDebInfo/bin/64bit/pulsar.exe",
@@ -143,7 +146,12 @@ def main():
         environment = {name: os.environ.get(name, "") for name in names}
         if os.environ.get("GITHUB_ACTIONS") and not all(environment.values()):
             raise ValueError("Missing runner/toolchain identity; refusing ambiguous cache key")
-        environment.update(workspace=str(root), profile="Full-RelWithDebInfo-x64")
+        environment.update(
+            workspace=str(root), profile="Full-RelWithDebInfo-x64",
+            go_version=subprocess.check_output(
+                ["go", "env", "GOVERSION"], cwd=root / "trinity", text=True
+            ).strip(),
+        )
         key = "pulsar-native-v1-" + fingerprint(tree_entries(root), environment)
         print(key)
         if os.environ.get("GITHUB_OUTPUT"):

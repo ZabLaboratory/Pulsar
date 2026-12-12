@@ -21,7 +21,10 @@
 //
 //   PULSAR_BUNDLE_FULL_BINARIES_PATH=D:/path/to/pulsar-bundle-full/binaries
 
-import { describe, expect, it } from "vitest";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, expect, it, onTestFinished } from "vitest";
 import { extractVisualEvents } from "@clodocapeo/pgm-correlator";
 
 import { runLiveCaptureSession, type Scenario } from "../src/live-capture-session.js";
@@ -35,7 +38,10 @@ describe.skipIf(!ENABLED)("real Pulsar/CEF capture <-> PGM compatibility (opt-in
     "records healthy/black/frozen for real, measures them, and cross-checks pgm-extractor's visual-presence verdict",
     async () => {
       const binariesPath = process.env.PULSAR_BUNDLE_FULL_BINARIES_PATH;
+      const recordingDirectory = await mkdtemp(join(tmpdir(), "pulsar-cef-proof-"));
+      onTestFinished(() => rm(recordingDirectory, { recursive: true, force: true, maxRetries: 3 }));
       const sessionOpts = {
+        recordingDirectory,
         recordDurationMs: 3000,
         settleMs: 1500,
         onLog: (stream: "stdout" | "stderr", line: string) => {

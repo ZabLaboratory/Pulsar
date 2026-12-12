@@ -2,7 +2,8 @@
 
 Theseus is an optional standalone Go service. Authenticated local H.264/AAC
 producers can come and go while one downstream RTMP or RTMPS publication
-remains open. The service has no built-in identity provider and uses the Go
+remains open by default. An optional second destination receives the same
+media over its own connection. The service has no built-in identity provider and uses the Go
 standard library. It does not start with the renderer.
 
 ## Start a circuit
@@ -48,8 +49,53 @@ gets a numeric `epoch` in `engine_publish`. Observe `generation_committed`,
 `standby_ready`, `failover`, `generation_rejected`, `filler_started` and
 the final `theseus_stats`. Keep draining stdout. Exit status 2 indicates
 a configuration failure, 1 indicates an unavailable circuit or lost
-publication, and 0 indicates orderly shutdown. Interrupt or SIGTERM stops
+final publication, and 0 indicates orderly shutdown. Interrupt or SIGTERM stops
 the circuit. Theseus never retries an ambiguous downstream publish.
+
+## Publish to two independent receivers
+
+To mirror Program, start two receivers and add the second application URL.
+
+```sh
+./pulsar-theseus --listen 127.0.0.1:1935 --target rtmp://127.0.0.1:1936/live --secondary-target rtmp://127.0.0.1:1937/live --config-stdin --strict-contract
+```
+
+Use the same private input channel or credential helper with three distinct
+values. These placeholders illustrate the input format.
+
+```json
+{"stream_key":"primary-placeholder","secondary_stream_key":"secondary-placeholder","ingest_token":"local-placeholder"}
+```
+
+Both URLs follow the same transport policy. The second destination uses its
+own trust settings, `--secondary-platform-ca` and
+`--secondary-platform-server-name`. Both endpoints are validated before
+dialing. Theseus rejects a repeated host and port even with different
+application paths. Operators must provision independent ingest sessions
+and check DNS aliases, provider routing and shared infrastructure. Different
+URLs and keys alone cannot prove independence.
+
+In dual mode, `egress.go` opens both connections concurrently, once each.
+The first confirmed publication enables ingest. For full redundancy wait
+for both `egress_published` events, with `destination` equal to `primary`
+and `secondary` in either order. The second event can follow
+`ingest_listening`. Each connection has its own stream ID, acknowledgments,
+write deadline and FIFO. A pending session queues the same sequence from
+the beginning, including codec headers. A slow start can therefore produce
+a delayed burst. Each queue holds up to 8,208 packets with a 64 MiB payload
+budget including the current write. On overflow Theseus retires that
+destination so the other writer can continue without dropping references.
+
+Monitor `egress_failed` for `destination`, `reason` and the number of
+confirmed connections still active in `egress_connections`. Reasons are
+`connect`, `publish`, `connection`, `write` and `backpressure`. Zero
+confirmed connections can be temporary while the other handshake is still
+pending. Losing both destinations ends the circuit with exit status 1.
+The relay never redials or resends a publish after an uncertain response.
+Reconcile remote state before restarting. Neither destination repairs the
+other and both rely on this process, host and local ingest. The relay's
+last timestamp measures media submitted for delivery. Verify decoded media
+at each receiver separately.
 
 ## Wire and handoff rules
 
@@ -79,9 +125,91 @@ the circuit. Theseus never retries an ambiguous downstream publish.
   relay estimates offsets from median arrival times separately for audio
   and video, suppresses duplicate audio and replays the reference chain.
   `frame-accurate` and `frame-accurate-clamped` name correlation modes,
-  not proof of identical source frames. `legacy-replay` starts the GOP
-  one observed video interval after the last video DTS (33 ms initially),
-  past the audio watermark. It can add a GOP of latency.
+  which cannot prove identical source frames. For streams without
+  reordering, aligned replay can compress overlapping video packets to
+  1 ms intervals. `legacy-replay` uses the last video DTS plus one observed
+  interval (33 ms initially), past the audio watermark.
+
+### Choosing cadence and latency
+
+Reordered AVC uses a cadence-preserving splice automatically. Pass
+`--preserve-cadence` to apply the same policy to compatible streams
+without B pictures. With predictive frames, the entire buffered GOP
+must decode from its IDR. Replaying a second of overlapping pictures
+at source spacing can add a second of content delay on each cut.
+For operators prioritizing both spacing and freshness, use the flag
+with an all-IDR encoder. Allow for the encoder's bitrate cost, buffering,
+network latency and standby age.
+
+For automatic all-IDR standby, `intra.go` keeps 250 ms of independent
+pictures and audio for arrival estimates. For Studio stamps it keeps the
+watchdog interval plus 250 ms, capped at 10 seconds. With the default
+400 ms watchdog this gives 650 ms. The combined 32 MiB and 8,192 packet
+limits can shorten either window. On promotion Theseus can send retained
+packets in a burst. Continuous media timestamps do not guarantee uniform
+network arrival intervals. On both dedicated Studio outputs set `PULSAR_STUDIO_INTRA=1`
+and the same `PULSAR_STUDIO_CLOCK`, a fresh 16-character lowercase
+hexadecimal show ID. Keep the two pipe names distinct. The encoders
+prefix AVC keyframes with a local SEI containing the ID and selected
+tick. With `--preserve-cadence` Theseus removes that prefix and seeks
+the exact successor across a cut. A lagging standby can discard up to
+12 ticks of overlap. An active repeated tag cannot suppress output
+indefinitely. The ID is correlation data and confers no authority.
+
+The first missing, repeated or unexpected tick after a stamped picture
+emits `studio_discontinuity`. The shutdown counter
+`studio_discontinuities` covers the circuit. Forwarding continues so
+operators can diagnose the fault without terminating publication.
+
+Check `alignment=studio-tick`, `intra_rewind_ms` and
+`standby_lag_frames` in the handoff event. An absent, unrelated or
+out-of-window stamp falls back to estimated timing. Decode the output
+to verify picture continuity. The clock applies to a dedicated Studio
+Program, not arbitrary composited scenes.
+
+### Reordered AVC at a cut
+
+`reorder.go` holds a future reference picture until the intervening
+B pictures arrive. It uses the IDR's signed composition offset as the
+expected presentation lead, allowing 2 ms of timestamp quantization.
+For IPBB at 30 Hz this can hold two pictures for about 67 ms. The queue
+has independent limits of 16 pictures, 32 MiB and 250 ms of media time.
+On an implausible lead, a limit or a normal IDR boundary, it releases
+the buffered pictures in decode order. Unusual ordering or variable
+cadence can still produce gaps.
+
+When a producer disappears or a planned cut commits, Theseus discards
+its incomplete group. With a compatible standby it places the new IDR
+one observed interval beyond the last published presentation time,
+subject to increasing DTS. For steady video the relay carries fractional
+milliseconds across cuts. It preserves AVC bytes and composition offsets.
+Replaying the standby's full reference chain can repeat content and add
+up to one GOP of delay per cut. A short GOP reduces this cost.
+
+The relay correlates the original packet arrivals, suppresses overlapping
+AAC and ignores relative arrival jitter below one AAC packet. It rounds
+the first fresh AAC timestamp to the nearest access-unit boundary and
+applies that phase to the rest of the track. The phase stays within
+half a packet, up to 12 ms after rounding, and is excluded from the next
+source-clock estimate. For a stamped Studio successor, the relay also
+checks the retained preceding IDR for a genuine AAC packet in the next
+unoccupied output slot. If the standby still holds the picture already
+on air, the relay suppresses that picture and checks both its audio
+and the preceding group. It only uses audio from the same show within
+two ticks that rounds to the next access unit. The preceding packet
+may trail the IDR timestamp by at most four audio units. The relay can
+recover two consecutive units before the selected IDR. It reports the
+count in `recovered_audio_units` and sets
+`audio_from_previous_idr=true` when it uses this packet. It never
+fabricates a sample for this repair. Missing source packets can still leave an interval
+of two AAC frames. The existing silence policy applies to larger gaps.
+
+Inspect `cadence_splice`, `discarded_video_tail`, `queued_video_replay`
+and `audio_phase_ms` on `failover`. They report the selected policy,
+pictures abandoned at the cut, standby pictures awaiting completion
+and the AAC adjustment available at event time.
+An adjustment made after replay is absent from that snapshot. Check
+decoded PTS separately from packet DTS and wall-clock delivery.
 
 ### Optional planned change
 
@@ -105,20 +233,22 @@ THESEUS_FFMPEG_TEST=1 go test -count=1 -v ./theseus
 ```
 
 PowerShell uses `$env:THESEUS_FFMPEG_TEST='1'` before the last command.
-`relay_test.go` covers the deterministic state machine. `wire_test.go`
+`relay_test.go` covers the deterministic state machine. `reorder_test.go`
+checks 90 IPBB cuts, presentation drift, timestamp wrap, queue limits,
+watchdog recovery and AAC phase at both sample rates. `wire_test.go`
 includes credential helpers, rejection cases and 100 handoffs across
-one loopback RTMPS session. By default these packets are structural test
+one loopback RTMPS session. `egress_test.go` pairs loopback RTMPS and RTMP,
+delays a handshake, cuts the primary, discards a publish acknowledgment
+and stalls a reader. Separate checks exercise both queue limits.
+By default these packets are structural test
 data. The optional suite generates a tiny encoded fixture for the 100
 handoffs and decodes the captured sequence. `ffmpeg_test.go` also runs
 two independent FFmpeg encoders, stops them in turn, probes timestamps
-and checks decoded colors at a third FFmpeg process. It requires FFmpeg
-with libx264 and ffprobe on PATH.
-
-With reordered H.264, the relay translates the incoming GOP and its audio
-together. It preserves signed composition offsets and reserves the last
-observed frame interval beyond the previous presentation timestamp.
-Inspect the failover event and decoded timestamps for gaps. This operation
-can add delay and does not guarantee a frame-perfect splice.
+and checks decoded colors at a third FFmpeg process. A separate encoded
+IPBB fixture cuts after a P picture, after one B picture and after the
+completed group. It verifies decoded picture count, B pictures and PTS
+intervals. Predictive and all-IDR fixtures also exercise the optional
+cadence policy. The suite requires FFmpeg with libx264 and ffprobe on PATH.
 
 Set THESEUS_ENDURANCE_TEST=1 to add 500 authenticated producer
 handoffs on a single local RTMPS publication. The test decodes the
@@ -128,4 +258,4 @@ producers send encoded samples in bursts, without real-time pacing.
 These tests do not qualify long shows, VOD, public ingest or provider
 transcoding. The relay does not decode SPS timing, verify a promised
 frame rate, retime B-frame composition offsets, synchronize separate
-hosts, or survive loss of its own process or downstream connection.
+hosts, or survive loss of its own process or all downstream connections.

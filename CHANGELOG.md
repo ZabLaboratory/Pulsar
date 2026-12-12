@@ -5,6 +5,19 @@ All notable changes to Pulsar are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [5.0.0] - 2026-12-12
+
+- Add Studio, dual production cells, eight clocked inputs, two key layers,
+  Program audio, multiview and tally. Studio is opt-in on Windows.
+- Integrate Concordia frame selection and Continuum journals, including
+  offline recovery of verified input and receipt prefixes.
+- Add Theseus dual publication, clock-aligned handoffs and recovery of
+  retained AAC units. External identity providers remain optional.
+- Ship the 5.0.0 TypeScript client and matching Windows bundle launchers.
+  The scene-switch v1 wire contract remains in place.
+- See [qualification, migration and rollback](docs/releases/5.0.0.md)
+  for the tested profiles, known limits and operational checks.
+
 ## [3.0.3] - 2026-12-10
 
 - Present GPU-ready Vision textures on Program output (#307).

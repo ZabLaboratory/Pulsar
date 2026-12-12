@@ -33,16 +33,12 @@ From the repository root:
 ```powershell
 $env:PULSAR_BUNDLE_SKIP_POSTINSTALL = "1"
 npm ci
-npm run build -w @clodocapeo/pulsar-client
-npm run build -w @clodocapeo/pgm-correlator
-npm run build -w @clodocapeo/pulsar-bundle
-npm run build -w @clodocapeo/pulsar-bundle-full
-npm run build -w @clodocapeo/capture-pgm-compat
+npm run build
 npm run lint
 ```
 
-Skipping postinstall avoids downloading an old/missing released binary while
-building this source candidate. It does not make `spawn()` usable without
+The root build orders the client, correlator and bundles before the capture suite.
+Skipping postinstall avoids downloading a release while compiling the packages. It does not make `spawn()` usable without
 a native runtime; supply its `binariesPath` explicitly for local work.
 
 ## Native build
@@ -86,8 +82,8 @@ The exact CI native cache also requires this module when sealing or restoring
 an artifact, so a build-only job cannot admit an incomplete runtime before packaging.
 
 ```powershell
-python scripts/check-source-telemetry-bundle.py --bundle dist/pulsar-windows-x64-full-v3.0.3 --out .cache/telemetry-cohort.json
-python scripts/probe-source-telemetry.py --exe dist/pulsar-windows-x64-full-v3.0.3/bin/64bit/pulsar.exe --work-dir .cache/telemetry-probe --report .cache/telemetry-probe/result.json
+python scripts/check-source-telemetry-bundle.py --bundle dist/pulsar-windows-x64-full-v5.0.0 --out .cache/telemetry-cohort.json
+python scripts/probe-source-telemetry.py --exe dist/pulsar-windows-x64-full-v5.0.0/bin/64bit/pulsar.exe --work-dir .cache/telemetry-probe --report .cache/telemetry-probe/result.json
 ```
 
 The protocol probe reuses the existing isolated process/shutdown controller.

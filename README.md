@@ -12,10 +12,18 @@ scene authoring and automation. Pulsar runs in its own process.
 
 | Target | Where to start | Qualification boundary |
 |---|---|---|
-| Windows x64 | [Install the 3.0.3 release](#install) or [build from source](docs/DEVELOPMENT.md) | The full bundle includes CEF. Check actual device and encoder availability at startup. |
+| Windows x64 | [Install the 5.0.0 release](#install) or [build from source](docs/DEVELOPMENT.md) | The full bundle includes CEF. Check actual device and encoder availability at startup. |
 | Linux x86_64 | [Build and install the headless runtime](docs/linux-port/INSTALL.md) | The original Ubuntu proof used software rendering, x264 and local RTMP. The tarball has no release signature. |
 | Host integration | [TypeScript client](packages/pulsar-client/README.md) and [embedding guide](docs/PRISM-EMBEDDING.md) | Verify the extracted executable and manifest for each installation. |
-| Local development | [Trinity](docs/trinity/README.md) and [encoder validation](docs/encoder-bench/SYNTHESE-OBJECTIF-2.md) | The Go tools, native Continuum integration and Windows encoder ports described here are local work. Downloading 3.0.3 does not install these changes. |
+| Local development | [Trinity](docs/trinity/README.md) and [encoder validation](docs/encoder-bench/SYNTHESE-OBJECTIF-2.md) | The Windows archives include Trinity. Enable the Studio input explicitly and rehearse the planned workload before a show. |
+
+## Pulsar 5.0
+
+The [Studio rehearsal](trinity/studio/README.md) drives one or two native
+production cells. Eight clocked inputs feed a mix/effects bank, two
+straight-alpha keys, stereo audio, multiview and tally. Continuum can
+check a reconstructed show against retained input. The opt-in Windows
+Program input connects the mix to Pulsar encoders and Theseus. See the [Windows qualification and limits](docs/releases/5.0.0.md) before deployment.
 
 ## Switch a scene
 
@@ -41,23 +49,23 @@ its availability in a Pulsar distribution.
 
 ## Install
 
-Download `pulsar-windows-x64-full-v3.0.3.zip` and
-`prism-pulsar-runtime-manifest.json` from the [Windows 3.0.3 release](https://github.com/ZabLaboratory/Pulsar/releases/tag/v3.0.3).
+Download `pulsar-windows-x64-full-v5.0.0.zip` and
+`prism-pulsar-runtime-manifest.json` from the [Windows 5.0.0 release](https://github.com/ZabLaboratory/Pulsar/releases/tag/v5.0.0).
 Use the light archive only for hosts that do not need browser sources.
 Run this example from the directory containing the two downloaded files.
 
 ```powershell
 $manifest = Get-Content -Raw -LiteralPath 'prism-pulsar-runtime-manifest.json' | ConvertFrom-Json
-$archive = 'pulsar-windows-x64-full-v3.0.3.zip'
+$archive = 'pulsar-windows-x64-full-v5.0.0.zip'
 $hash = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash
-if ($manifest.version -ne '3.0.3' -or $manifest.artifact_name -ne $archive -or "sha256:$hash" -ne $manifest.artifact_sha256) {
+if ($manifest.version -ne '5.0.0' -or $manifest.artifact_name -ne $archive -or "sha256:$hash" -ne $manifest.artifact_sha256) {
     throw 'Archive does not match the release manifest'
 }
-Expand-Archive -LiteralPath $archive -DestinationPath '.\pulsar-3.0.3'
-& '.\pulsar-3.0.3\bin\64bit\pulsar.exe' --version | Out-String
+Expand-Archive -LiteralPath $archive -DestinationPath '.\pulsar-5.0.0'
+& '.\pulsar-5.0.0\bin\64bit\pulsar.exe' --version | Out-String
 ```
 
-Expect `3.0.3`. Keep the directory layout intact. Give each running child a
+Expect `5.0.0`. Keep the directory layout intact. Give each running child a
 private runtime directory, authenticate over loopback and inspect capabilities.
 A ready listener alone cannot establish that the scene renders or the stream
 reaches its destination.

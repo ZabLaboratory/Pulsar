@@ -2,6 +2,7 @@
 //   append-many <journal> <count> [--no-fsync] [--ack] [--payload-bytes N]
 //   resume-append <journal> <count>          (markers continuing seq/chain)
 //   verify <journal>                         (read-only, reports torn tail)
+//   salvage <inputs.pcf> <journal> <new_directory> [--frames N]
 //   replay <journal> [--from-seq N] [--to-seq N] [--from-media-ns N] [--to-media-ns N]
 //   export-edl <journal> <out.edl> [--fps 25]
 //   parse-edl <in.edl> [--fps 25]
@@ -19,6 +20,8 @@
 #include <iostream>
 #include <sstream>
 using namespace continuum;
+
+void salvage(const char* inputs, const char* journal, const char* destination, const char* cap);
 
 static EventInput scenario_event(int64_t i, int64_t count, size_t payload_bytes) {
     EventInput in;
@@ -87,7 +90,13 @@ int main(int argc, char** argv) {
             if (value <= 0 || value > 99) throw std::runtime_error("EDL fps must be in 1..99");
             return int(value);
         };
-        if (cmd == "append-many" || cmd == "resume-append") {
+        if (cmd == "salvage") {
+            if (argc != 5 && !(argc == 7 && std::string(argv[5]) == "--frames")) {
+                std::fprintf(stderr, "usage: salvage INPUTS JOURNAL NEW_DIR [--frames N]\n");
+                return 2;
+            }
+            salvage(argv[2], argv[3], argv[4], argc == 7 ? argv[6] : nullptr);
+        } else if (cmd == "append-many" || cmd == "resume-append") {
             int64_t count = std::stoll(argv[3]);
             JournalOptions opts; opts.fsync_each_append = !has(argc, argv, "--no-fsync");
             Journal j = Journal::open(path, opts);

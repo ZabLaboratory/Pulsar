@@ -15,6 +15,7 @@ type generation struct {
 	retired bool
 	contract
 	meta                 []byte
+	intra                intraWindow
 	gop                  []message
 	size                 int
 	arrivals             [2]history
@@ -24,11 +25,15 @@ type generation struct {
 	haveAudioDTS         bool
 	origin               uint32
 	target               [2]int64
+	snapAudio            bool
+	skipStale, resumeAt  int64
+	audioPhase           int64
 	commitID             string
 	parent               int64
 }
 
 func (g *generation) reset() {
+	g.intra = intraWindow{}
 	g.gop = nil
 	g.size = 0
 }
@@ -45,15 +50,19 @@ func (g *generation) retire() {
 
 type counters struct {
 	handoffs, failovers, freeze, silent, holes, holeFrames int64
+	studioGaps                                             int64
 }
 
 // The service loop is the sole owner of a relay, including ticks, media,
 // disconnects and explicit handoffs. The only other egress writer sends
 // protocol control packets under the wire's write lock.
 type relay struct {
+	lastStudio                                              studioStamp
+	tail                                                    reorderTail
+	cutRemainder                                            int64
 	maxPTS, frameStep                                       int64
 	reordered                                               bool
-	strict                                                  bool
+	strict, preserveCadence                                 bool
 	watchdog, freezeInterval                                int64
 	send                                                    func(message) error
 	events                                                  func(string, fields)
@@ -71,7 +80,11 @@ type relay struct {
 }
 
 func newRelay(o options, send func(message) error, events func(string, fields)) *relay {
-	return &relay{strict: o.strict, watchdog: o.watchdog, freezeInterval: o.freeze, send: send, events: events, last: [2]int64{-1, -1}}
+	return &relay{
+		strict: o.strict, preserveCadence: o.preserveCadence,
+		watchdog: o.watchdog, freezeInterval: o.freeze,
+		send: send, events: events, last: [2]int64{-1, -1},
+	}
 }
 
 func (r *relay) latest() int64 { return max(r.last[0], r.last[1]) }
@@ -97,6 +110,23 @@ func (r *relay) emit(kind byte, ts int64, p []byte) int64 {
 			cts := compositionOffset(p)
 			r.reordered = r.reordered || cts != 0
 			r.maxPTS = max(r.maxPTS, ts+cts)
+		}
+	}
+	if kind == video && r.preserveCadence && len(p) > 5 && p[1] == 1 {
+		previous := r.lastStudio
+		r.lastStudio = r.current.readStamp(p)
+		if previous.show != "" && (previous.show != r.lastStudio.show || previous.tick+1 != r.lastStudio.tick) {
+			r.counts.studioGaps++
+			// Report once even for a permanently frozen input. The final
+			// counter covers the full circuit and contains no show ID.
+			if r.counts.studioGaps == 1 {
+				r.events("studio_discontinuity", fields{"expected_tick": previous.tick + 1, "observed_tick": r.lastStudio.tick, "same_show": previous.show == r.lastStudio.show})
+			}
+		}
+		if r.lastStudio.show != "" {
+			// Remove the local SEI from the public contribution.
+			clean := make([]byte, 0, len(p)-56)
+			p = append(append(clean, p[:5]...), p[61:]...)
 		}
 	}
 	r.err = r.send(message{kind: kind, ts: uint32(ts), data: p})
@@ -222,8 +252,12 @@ func (r *relay) media(g *generation, m message, now int64) {
 		return
 	}
 	if idr {
-		g.reset()
-		g.origin = m.ts
+		remember := r.preserveCadence && g.commitID == "" && compositionOffset(p) == 0
+		horizon := int64(250)
+		if remember && g.readStamp(p).show != "" {
+			horizon = min(int64(maxGOPMillis), r.watchdog+250)
+		}
+		g.nextIDR(m.ts, remember, horizon)
 	} else if len(g.gop) == 0 {
 		return
 	}
@@ -231,6 +265,7 @@ func (r *relay) media(g *generation, m message, now int64) {
 	if m.kind == audio && (d < -maxGOPMillis || d > maxGOPMillis) {
 		return
 	}
+	g.intra.trim(g.origin, maxGOPMillis, g.size+len(p), len(g.gop)+1)
 	if d > maxGOPMillis || g.size+len(p) > maxGOPBytes || len(g.gop) >= maxGOPPackets {
 		g.reset()
 		if r.standby == g {
@@ -320,6 +355,8 @@ func (r *relay) lost(reason string, now int64) {
 		r.standby = nil
 	}
 	r.active = nil
+	discarded := len(r.tail.pictures)
+	r.tail = reorderTail{}
 	if !prev.retired {
 		// The stalled producer can recover at its next IDR until another
 		// producer takes over. Never resume on a predicted frame after freeze.
@@ -330,7 +367,7 @@ func (r *relay) lost(reason string, now int64) {
 	r.filling = true
 	r.fillWall, r.fillBase = now, r.latest()
 	r.nextFreeze = r.last[1] + r.freezeInterval
-	r.events("filler_started", fields{"reason": reason, "epoch": prev.id})
+	r.events("filler_started", fields{"reason": reason, "epoch": prev.id, "discarded_video_tail": discarded})
 }
 
 func (r *relay) promote(g, prev *generation, reason string, now int64) {
@@ -340,29 +377,58 @@ func (r *relay) promote(g, prev *generation, reason string, now int64) {
 	}
 	first := r.current.avc == nil
 	changed := !first && !g.contract.equal(r.current)
+	discarded := len(r.tail.pictures)
+	r.tail = reorderTail{}
 	target := int64(0)
+	step := r.frameStep
+	if step < 5 {
+		step = 33
+	}
+	cts := compositionOffset(g.gop[0].data)
+	reordered := r.reordered || cts != 0
+	splice := (reordered || r.preserveCadence) && prev != nil && !changed
+	g.snapAudio = splice
+	g.audioPhase = 0
+	if splice {
+		step = r.cutStep(prev.arrivals[1], discarded, step)
+	} else {
+		r.cutRemainder = 0
+	}
 	if !first {
 		// Anchor the replacement IDR to the video cadence. Anchoring to
 		// the last audio packet adds its lead on every reconnect.
-		step := r.frameStep
-		if step < 5 {
-			step = 33
-		}
 		target = max(r.last[1]+step, r.last[0]+1)
+	}
+	var matched bool
+	var lag int64
+	rewind := 0
+	if splice && !reordered && r.preserveCadence {
+		matched, rewind, lag = g.successor(r.lastStudio)
+		if !matched {
+			rewind = g.bridgeIntra(prev, r.last[1]+step)
+		}
 	}
 	old := r.last
 	mode := "legacy-replay"
 	g.target = [2]int64{target, target}
 	if prev != nil && !changed {
-		if t, ok := aligned(r.refs[1], g.arrivals[1], g.origin, 1000); ok && t >= r.latest()-maxGOPMillis && t <= target+2000 {
+		refs := r.refs
+		if splice {
+			refs = prev.translatedArrivals()
+		}
+		if t, ok := aligned(refs[1], g.arrivals[1], g.origin, 1000); ok && t >= r.latest()-maxGOPMillis && t <= target+2000 {
 			mode = "frame-accurate"
+			anchor := t
 			if t > target {
 				t = target
+				if !splice {
+					anchor = t
+				}
 				mode = "frame-accurate-clamped"
 			}
 			g.target = [2]int64{t, t}
-			if a, ok := aligned(r.refs[0], g.arrivals[0], g.origin, 2000); ok && a >= t-maxGOPMillis && a <= t+maxGOPMillis {
-				g.target[0] = a
+			if a, ok := aligned(refs[0], g.arrivals[0], g.origin, 2000); ok && a >= anchor-maxGOPMillis && a <= anchor+maxGOPMillis {
+				g.target[0] = t + (a - anchor)
 			}
 		}
 	}
@@ -370,9 +436,19 @@ func (r *relay) promote(g, prev *generation, reason string, now int64) {
 	// when B frames carry offsets. Translate both tracks as a unit and
 	// keep the new IDR strictly beyond the previous presentation horizon.
 	shift := int64(0)
-	if !first && (r.reordered || compositionOffset(g.gop[0].data) != 0) {
-		firstDTS := max(r.last[1]+1, r.maxPTS+max(1, r.frameStep)-compositionOffset(g.gop[0].data))
+	if !first && (reordered || splice) {
+		firstDTS := max(r.last[1]+1, r.maxPTS+step-cts)
 		shift = max(0, firstDTS-g.target[1])
+		if splice {
+			// AAC may already cover the discarded tail. Splice on the
+			// video horizon and suppress overlapping audio in forward.
+			shift = firstDTS - g.target[1]
+			// Millisecond-scale arrival jitter must not accumulate as a
+			// new A/V offset every time we replay a compatible GOP.
+			if skew := g.target[0] - g.target[1]; skew > -1024000/r.rate && skew < 1024000/r.rate {
+				g.target[0] = g.target[1]
+			}
+		}
 		g.target[0] += shift
 		g.target[1] += shift
 	}
@@ -400,10 +476,70 @@ func (r *relay) promote(g, prev *generation, reason string, now int64) {
 		r.emit(video, target, g.avc)
 		r.emit(audio, target, g.aac)
 		r.audioAnchor, r.audioCount = r.last[0], 0
+		if first && (reordered || r.preserveCadence) {
+			// Headers occupy timestamp zero. Move both tracks together
+			// instead of shortening the first interval by clamping only the IDR.
+			g.target = [2]int64{target + 1, target + 1}
+		}
+	}
+	g.skipStale, g.resumeAt = 0, 0
+	if matched {
+		// Video and PCM belong to the same Studio show. Do not introduce
+		// a new skew based on the OS notification time of a dead peer.
+		g.target[1] = r.last[1] + step - lag*step
+		g.target[0] = g.target[1]
+		mode = "studio-tick"
+		if lag > 0 {
+			g.skipStale = lag - 1
+			g.resumeAt = r.last[1] + step
+		}
 	}
 	event := fields{"epoch": g.id, "contract": g.hash(), "contract_change": changed, "after_filler": r.filling, "egress_target_ts": g.target[1]}
 	r.filling = false
 	var dropped, clamped, replayed int
+	if matched && lag <= 1 {
+		// Recheck the next slot after the first packet fixes the phase.
+		// Never fill the overlap with unrelated or synthesized samples.
+		for recovered := 0; recovered < 2; recovered++ {
+			m, ok := r.precedingAAC(g)
+			if !ok {
+				break
+			}
+			r.forward(g, m, now, false, true)
+			if recovered == 0 {
+				event["audio_gap_ms"] = r.last[0] - old[0]
+			}
+			event["audio_from_previous_idr"] = true
+			replayed++
+		}
+	}
+	if matched && lag > 0 {
+		// With one tick of overlap the held IDR is already on air,
+		// but it can carry the next unplayed audio unit. Do not lose
+		// that packet when suppressing the duplicate video.
+		if lag == 1 {
+			for _, m := range g.gop[1:] {
+				if m.kind != audio {
+					continue
+				}
+				gap := g.target[0] + delta(m.ts, g.origin) - r.last[0]
+				if gap*r.rate < 512000 || gap*r.rate >= 1536000 {
+					continue
+				}
+				r.forward(g, m, now, false, true)
+				if _, reported := event["audio_gap_ms"]; !reported {
+					event["audio_gap_ms"] = r.last[0] - old[0]
+				}
+				event["audio_from_previous_idr"] = true
+				replayed++
+				break
+			}
+		}
+		g.gop = nil
+	}
+	if replayed > 0 {
+		event["recovered_audio_units"] = replayed
+	}
 	for i, m := range g.gop {
 		before := r.last[m.kind-audio]
 		if m.kind == video && g.target[1]+delta(m.ts, g.origin) <= before {
@@ -411,7 +547,7 @@ func (r *relay) promote(g, prev *generation, reason string, now int64) {
 		}
 		r.forward(g, m, now, i == 0, true)
 		after := r.last[m.kind-audio]
-		if before == after {
+		if before == after && m.kind == audio {
 			dropped++
 			continue
 		}
@@ -430,12 +566,18 @@ func (r *relay) promote(g, prev *generation, reason string, now int64) {
 		event["previous_epoch"] = prev.id
 		event["reason"] = reason
 		event["alignment"] = mode
+		event["cadence_splice"] = splice
+		event["intra_rewind_ms"] = rewind
+		event["standby_lag_frames"] = lag
 		event["audio_shift_ms"] = g.target[0] - g.target[1]
+		event["audio_phase_ms"] = g.audioPhase
 		event["presentation_shift_ms"] = shift
 		event["timeline_shift_ms"] = g.target[1] - target
-		event["replayed_packets"] = replayed
 		event["dropped_audio_replay"] = dropped
 		event["clamped_video_replay"] = clamped
+		event["discarded_video_tail"] = discarded
+		event["queued_video_replay"] = len(r.tail.pictures)
+		event["replayed_packets"] = replayed - len(r.tail.pictures)
 		r.events("failover", event)
 	} else {
 		r.events("generation_committed", event)
@@ -445,29 +587,49 @@ func (r *relay) promote(g, prev *generation, reason string, now int64) {
 func (r *relay) forward(g *generation, m message, now int64, idr, replay bool) {
 	i := m.kind - audio
 	out := g.target[i] + delta(m.ts, g.origin)
-	if m.kind == audio {
-		if !replay && (out < r.last[0]-2000 || out > r.last[0]+maxGOPMillis) {
-			g.target[0] += r.last[0] + 21 - out
-			out = r.last[0] + 21
+	if m.kind == video {
+		// Skip only the known overlap on promotion. A bad or frozen tag
+		// on an active contribution must never silence the output.
+		if g.skipStale > 0 {
+			g.skipStale--
+			if current := g.readStamp(m.data); idr && current.show == r.lastStudio.show && current.tick <= r.lastStudio.tick {
+				return
+			}
+			g.skipStale = 0
 		}
+		if g.resumeAt != 0 {
+			// Several quantized 16/17 ms intervals need not add up to
+			// lag times the last rounded step. Anchor the first successor once.
+			if current := g.readStamp(m.data); idr && current.show == r.lastStudio.show && current.tick == r.lastStudio.tick+1 {
+				g.target[1] += g.resumeAt - out
+				out = g.resumeAt
+			}
+			g.resumeAt = 0
+		}
+		r.picture(pendingPicture{m.data, out, now, replay}, idr)
+		return
+	}
+	if !replay && (out < r.last[0]-2000 || out > r.last[0]+maxGOPMillis) {
+		g.target[0] += r.last[0] + 21 - out
+		out = r.last[0] + 21
+	}
+	if out <= r.last[0] {
+		return
+	}
+	gap := out - r.last[0]
+	if g.snapAudio && gap <= maxGOPMillis {
+		out += r.spliceAAC(g, gap)
 		if out <= r.last[0] {
 			return
 		}
-		if out-r.last[0] > 45 && out-r.last[0] <= maxGOPMillis {
-			r.counts.holes++
-			r.fillAudio(out-11, false)
-		}
 	}
-	sent := r.emit(m.kind, out, m.data)
-	if idr {
-		r.key = m.data
+	if gap > 45 && gap <= maxGOPMillis {
+		r.counts.holes++
+		r.fillAudio(out-11, false)
 	}
-	if m.kind == audio {
-		r.audioAnchor, r.audioCount = sent, 0
-	}
-	if !replay || out == sent || len(r.refs[i]) == 0 {
-		r.refs[i].push(sent, now)
-	}
+	sent := r.emit(audio, out, m.data)
+	r.audioAnchor, r.audioCount = sent, 0
+	r.refs[0].push(sent, now)
 }
 
 // Compute each timestamp from an anchor to avoid accumulating rounded

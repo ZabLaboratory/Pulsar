@@ -48,6 +48,10 @@ if(NOT TARGET continuum)
     add_subdirectory(../../trinity/continuum continuum-core EXCLUDE_FROM_ALL)
 endif()
 add_library(pulsar-continuum MODULE src/plugin-main.cpp)
+if(WIN32)
+    target_sources(pulsar-continuum PRIVATE src/studio-input.cpp)
+    target_link_libraries(pulsar-continuum PRIVATE avrt)
+endif()
 target_include_directories(pulsar-continuum PRIVATE
     "${PULSAR_LIBOBS_HEADERS}" "${PULSAR_LIBOBS_BUILD}" "${PULSAR_LIBOBS_CONFIG}"
     "${PULSAR_FRONTEND_API_HEADERS}")

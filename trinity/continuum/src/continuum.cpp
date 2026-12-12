@@ -309,19 +309,19 @@ void plat_fsync_dir_of(const std::string& path) {
 #endif
 }
 // Open for append (create 0600), exclusive writer lock, no symlink follow.
-PlatFile plat_open_append(const std::string& path, bool exclusive, bool& created) {
+PlatFile plat_open_append(const std::string& path, bool exclusive, bool& created, bool create_new) {
     created = !plat_exists(path);
     PlatFile f;
 #ifdef _WIN32
     // Share mode 0 = no second opener at all while we hold it (writer lock).
     f.h = CreateFileA(path.c_str(), FILE_APPEND_DATA | GENERIC_READ | GENERIC_WRITE,
                       exclusive ? 0 : (FILE_SHARE_READ | FILE_SHARE_WRITE),
-                      nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+                      nullptr, create_new ? CREATE_NEW : OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
     if (f.h == INVALID_HANDLE_VALUE)
         fail(plat_error(exclusive ? "open journal for append (second writer?)"
                                   : "open journal for append"));
 #else
-    f.fd = ::open(path.c_str(), O_RDWR | O_CREAT | O_APPEND | O_NOFOLLOW, 0600);
+    f.fd = ::open(path.c_str(), O_RDWR | O_CREAT | O_APPEND | O_NOFOLLOW | (create_new ? O_EXCL : 0), 0600);
     if (f.fd < 0) {
         if (errno == ELOOP) fail("journal path is a symlink, refused: " + path);
         fail(plat_error("open journal for append"));
@@ -538,6 +538,17 @@ LoadResult load_journal_data(const std::string& data, const Anchor& anchor,
 }
 }  // namespace
 
+Event verify_record(const std::string& record, Anchor& next) {
+    if (record.empty() || record.size() > kMaxLineBytes + 1 ||
+        record.find('\n') != record.size() - 1)
+        fail("expected one complete journal record");
+    uint64_t valid_len = 0;
+    auto parsed = load_journal_data(record, next, valid_len);
+    auto& e = parsed.events.front();
+    next = Anchor{true, e.seq + 1, e.hash, e.media_time_ns};
+    return std::move(e);
+}
+
 LoadResult load_journal(const std::string& path, bool recover_truncate,
                         const Anchor& anchor) {
     std::string data;
@@ -574,7 +585,7 @@ Journal Journal::open_impl(const std::string& path, const Anchor& anchor,
     // take the lock first when the file exists, then load under it. For a
     // fresh file there is nothing to load.
     bool created = false;
-    j.impl_->file = plat_open_append(path, opts.exclusive_writer, created);
+    j.impl_->file = plat_open_append(path, opts.exclusive_writer, created, opts.create_new);
     try {
         // Read and recover through the held handle: on Windows the exclusive
         // share mode would refuse a second open, and on POSIX this keeps
@@ -660,6 +671,24 @@ Event Journal::append(const EventInput& in) {
     }
     events_.push_back(e);
     return e;
+}
+void Journal::flush() {
+    std::lock_guard<std::mutex> lk(impl_->mutex);
+    if (broken_) fail("journal broken by earlier write failure, reopen required");
+    try {
+        plat_fsync(impl_->file, "fsync journal group");
+    } catch (...) {
+        broken_ = true;
+        throw;
+    }
+}
+void Journal::forget_prefix() {
+    std::lock_guard<std::mutex> lk(impl_->mutex);
+    if (events_.empty()) return;
+    base_prev_hash_ = events_.back().hash;
+    base_min_media_ns_ = events_.back().media_time_ns;
+    base_seq_ += events_.size();
+    events_.clear();
 }
 std::string Journal::head_hash() const {
     return events_.empty() ? base_prev_hash_ : events_.back().hash;

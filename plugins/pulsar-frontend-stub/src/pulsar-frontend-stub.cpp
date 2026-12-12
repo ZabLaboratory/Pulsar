@@ -3302,6 +3302,53 @@ static void pulsar_runtime_raw_video_callback(void *, struct video_data *frame)
     g_runtimeTelemetry.rawFrame(frame);
 }
 
+// Opt-in local Studio clock for a dedicated all-IDR Program feed.
+// Put the session and tick in an AVC user_data_unregistered SEI. ASCII
+// hexadecimal avoids start-code emulation in the RBSP. Follow the fork's
+// refcounted packet replacement convention used for in-band captions.
+static bool studioClockEnabled()
+{
+    const char *clock = std::getenv("PULSAR_STUDIO_CLOCK");
+    return clock && std::strlen(clock) == 16 &&
+           std::strspn(clock, "0123456789abcdef") == 16 &&
+           std::getenv("PULSAR_STUDIO_PIPE") &&
+           parse_env_bool(std::getenv("PULSAR_STUDIO_INTRA")) == EnvBool::Enabled;
+}
+
+static void stampStudioPacket(obs_output_t *, struct encoder_packet *packet,
+                              struct encoder_packet_time *timing, void *)
+{
+    if (!packet || packet->type != OBS_ENCODER_VIDEO || !packet->keyframe ||
+        !timing || !timing->content_pts_ns || !packet->data || packet->size < 4 ||
+        packet->size > (32u << 20) || !packet->encoder ||
+        std::strcmp(obs_encoder_get_codec(packet->encoder), "h264") != 0)
+        return;
+    uint8_t stack[256];
+    calldata_t cd;
+    calldata_init_fixed(&cd, stack, sizeof(stack));
+    calldata_set_int(&cd, "pts", static_cast<long long>(timing->content_pts_ns));
+    if (!proc_handler_call(obs_get_proc_handler(), "pulsar_studio_tick", &cd) ||
+        !calldata_bool(&cd, "found"))
+        return;
+    const auto tick = static_cast<unsigned long long>(calldata_int(&cd, "tick"));
+    const char *clock = std::getenv("PULSAR_STUDIO_CLOCK");
+    if (!clock || std::strlen(clock) != 16) return;
+    uint8_t sei[56] = {0, 0, 0, 1, 6, 5, 48};
+    std::memcpy(sei + 7, "PulsarStudioTick", 16);
+    std::memcpy(sei + 23, clock, 16);
+    std::snprintf(reinterpret_cast<char *>(sei + 39), 17, "%016llx", tick);
+    sei[55] = 0x80;
+    auto replacement = *packet;
+    auto *refs = static_cast<long *>(bmalloc(sizeof(long) + sizeof(sei) + packet->size));
+    *refs = 1;
+    replacement.data = reinterpret_cast<uint8_t *>(refs + 1);
+    std::memcpy(replacement.data, sei, sizeof(sei));
+    std::memcpy(replacement.data + sizeof(sei), packet->data, packet->size);
+    replacement.size += sizeof(sei);
+    obs_encoder_packet_release(packet);
+    *packet = replacement;
+}
+
 static void pulsar_runtime_packet_callback(obs_output_t *output, struct encoder_packet *packet,
                                            struct encoder_packet_time *packetTime, void *)
 {
@@ -6878,6 +6925,33 @@ bool PulsarFrontendAPI::setup()
     // is snapshotted for the Take-IDR unification (phase 5) after the
     // fallback decision below. In the fallback path it stays "CBR"
     // (applyX264Defaults).
+    // A mirrored Studio link can explicitly trade compression efficiency
+    // for a fresh decoder entry point at every handoff. Keep the normal
+    // Program encoder defaults outside this opt-in path.
+    const auto intra = parse_env_bool(std::getenv("PULSAR_STUDIO_INTRA"));
+    const auto *studioPipe = std::getenv("PULSAR_STUDIO_PIPE");
+    const auto setStudioProfile = [&](const char *id) {
+        if (intra != EnvBool::Enabled || !studioPipe || !*studioPipe) return;
+        if (std::strcmp(id, "obs_x264") == 0) {
+            obs_data_set_string(vEncSettings, "x264opts", "keyint=1 bframes=0");
+        } else if (std::strcmp(id, "jim_nvenc") == 0 ||
+                   std::strcmp(id, "obs_nvenc_h264_tex") == 0 ||
+                   std::strcmp(id, "obs_nvenc_h264_soft") == 0) {
+            obs_data_set_int(vEncSettings, "bf", 0);
+            obs_data_set_bool(vEncSettings, "lookahead", false);
+            // All-IDR mirrored links share the hardware encoder. Avoid
+            // quarter-resolution analysis and AQ on this opt-in path only.
+            obs_data_set_string(vEncSettings, "multipass", "disabled");
+            obs_data_set_bool(vEncSettings, "psycho_aq", false);
+            obs_data_set_bool(vEncSettings, "adaptive_quantization", false);
+            obs_data_set_string(vEncSettings, "opts", "keyint=1");
+            blog(LOG_INFO, "[pulsar-frontend-stub] Studio NVENC single pass, AQ off");
+        } else {
+            blog(LOG_WARNING, "[pulsar-frontend-stub] Studio intra unsupported on %s", id);
+            return;
+        }
+        blog(LOG_INFO, "[pulsar-frontend-stub] Studio intra requested for %s", id);
+    };
     std::string rateControl = "CBR";
     if (!encoderFallback) {
         // Validate/normalise every knob before create (ADR §3.2) so a bad env
@@ -6941,6 +7015,7 @@ bool PulsarFrontendAPI::setup()
             obs_data_set_string(vEncSettings, "tune", "zerolatency"); // x264-only knob
         }
 
+        setStudioProfile(encoderId);
         videoEncoder = obs_video_encoder_create(encoderId, "PulsarVideoEnc", vEncSettings, nullptr);
         if (!videoEncoder && std::strcmp(encoderId, "obs_x264") != 0) {
             // §3.2(2): create() returned null for the GPU encoder -> typed fallback.
@@ -6959,6 +7034,7 @@ bool PulsarFrontendAPI::setup()
         blog(LOG_INFO, "[pulsar-frontend-stub] x264 fallback: keyint_sec=%d",
              keyintSec);
         encoderId = "obs_x264";
+        setStudioProfile(encoderId);
         videoEncoder = obs_video_encoder_create("obs_x264", "PulsarVideoEnc", vEncSettings, nullptr);
     }
 
@@ -7449,6 +7525,8 @@ bool PulsarFrontendAPI::setup()
                                       previewReturnOutput,
                                       programVideo ? programVideo : obs_get_video(),
                                       previewVideo, currentScene, previewScene);
+        if (streamOutput && studioClockEnabled())
+            obs_output_add_packet_callback(streamOutput, stampStudioPacket, nullptr);
         if (g_runtimeTelemetry.enabled()) {
             const bool rawCallbackRequired = g_runtimeTelemetry.rawCallbackRequired();
             const bool packetCallbackRequired = g_runtimeTelemetry.packetCallbackRequired();
@@ -7613,6 +7691,8 @@ void PulsarFrontendAPI::teardown()
     // Stop callbacks before releasing their output/video owners.  The global
     // telemetry proc remains installed but is disabled, so a late module call
     // is harmless and does not retain this frontend object.
+    if (streamOutput && studioClockEnabled())
+        obs_output_remove_packet_callback(streamOutput, stampStudioPacket, nullptr);
     if (g_runtimeTelemetry.enabled()) {
         if (runtimeTelemetryRawConnected && runtimeTelemetryVideo)
             obs_video_remove_borrowed_callback(runtimeTelemetryVideo,
