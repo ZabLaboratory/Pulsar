@@ -44,7 +44,7 @@ branches restantes et invalide leurs docs/scripts.
 | Numéro | Patch | État | Emplacement actuel |
 |---|---|---|---|
 | 0066 | IDR `obs_encoder_request_keyframe()` | appliqué série Linux, compilé | `patches-linux/0066-feat-libobs-encoder-request-keyframe.patch` |
-| 0067 | ROI QSV v1 (cap sur infos dépréciées) | vérifié branche roi-qsv, non appliqué ici | branche `Anaïs-Recherche-pulsar-roi-qsv` — **à renommer 0066 → 0067 sur cette branche** (hors périmètre socle Linux, noté pour son entrée) |
+| 0067 | ROI QSV v1 (cap sur infos dépréciées) | appliqué série Linux 2026-12-11 (rebase encodeur), hunks octet-identiques branche roi-qsv | `patches-linux/0067-fix-obs-qsv11-roi-cap-v1.patch` (renommé 0066 → 0067 à l'entrée) |
 | 0068 | Présentation Program OpenGL/EGL Linux | appliqué série Linux, compilé, probe PASS | `patches-linux/0068-linux-opengl-program-present-diagnostics.patch` (ex-0067) |
 | 0069 | shared-memory-queue POSIX + nettoyage orphelins | appliqué série Linux, CTest PASS | `patches-linux/0069-linux-shared-memory-queue-posix.patch` (ex-0068) |
 | 0070 | ROI VAAPI (cap + side-data FFmpeg) | chantier 4 continuation | `patches-linux/0070-linux-ffmpeg-vaapi-roi.patch` |

@@ -117,6 +117,7 @@
 #include "pulsar-dual-lane-control.h"
 #include "pulsar-runtime-telemetry.h"
 #include "pulsar-runtime-telemetry-signals.h"
+#include "pulsar-scene-hints.h" // Pulsar objectif 2, phase 2 (ROI) : logique pure des hints
 #include "pulsar-program-audio.h"
 #include "pulsar-stream-egress.h"
 #include "obs-websocket-api.h"
@@ -150,6 +151,56 @@ EnvBool parse_env_bool(const char *value)
     if (lower == "0" || lower == "false" || lower == "off" || lower == "no")
         return EnvBool::Disabled;
     return EnvBool::Invalid;
+}
+
+// Phase 5, chantier 1 - unification IDR : PULSAR_TAKE_IDR_MODE choisit le
+// mecanisme d'IDR forcee au Take, boot-fixed, un seul par Take.
+//   off         : aucune IDR forcee (GOP long + scenecut, voie 0) - DEFAUT.
+//   reconfigure : detour NVENC (obs_encoder_update vide -> forceIDR au
+//                 prochain encode), sans patch libobs - tactique.
+//   patch62     : API obs_encoder_request_keyframe() du fork (patch 0066, patches-linux/),
+//                 x264 + NVENC, solution de fond.
+// Defaut off, justifie : les deux mecanismes etaient opt-in dans leurs
+// branches sources (reconfigure : defaut off explicite ; patch62 : le hook
+// ne compile que contre le fork reconstruit, il ne peut pas etre actif par
+// defaut sans casser le build stock). Sans la variable, le comportement est
+// donc identique a main. Alias historique : PULSAR_TAKE_IDR_RECONFIGURE=1
+// avec MODE absente selectionne reconfigure (compatibilite branche phase 4 /
+// pack PC) ; si MODE est definie, elle gagne et l'alias est ignore (logge).
+enum class TakeIdrMode : uint8_t { Off = 0, Reconfigure = 1, Patch62 = 2 };
+
+TakeIdrMode parse_take_idr_mode(const char *value, bool legacyReconfigure)
+{
+    if (!value) {
+        if (legacyReconfigure) {
+            blog(LOG_INFO, "[pulsar-take-idr] PULSAR_TAKE_IDR_MODE absente, alias "
+                 "historique PULSAR_TAKE_IDR_RECONFIGURE=1 -> mode=reconfigure");
+            return TakeIdrMode::Reconfigure;
+        }
+        return TakeIdrMode::Off;
+    }
+    std::string lower;
+    for (const char *p = value; *p; ++p)
+        lower.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(*p))));
+    if (lower == "off" || lower == "0" || lower == "false" || lower == "no")
+        return TakeIdrMode::Off;
+    if (lower == "reconfigure")
+        return TakeIdrMode::Reconfigure;
+    if (lower == "patch62")
+        return TakeIdrMode::Patch62;
+    blog(LOG_WARNING, "[pulsar-take-idr] PULSAR_TAKE_IDR_MODE='%s' inconnue "
+         "(attendu patch62|reconfigure|off) -> off (GOP long + scenecut)", value);
+    return TakeIdrMode::Off;
+}
+
+const char *take_idr_mode_name(TakeIdrMode mode)
+{
+    switch (mode) {
+    case TakeIdrMode::Reconfigure: return "reconfigure";
+    case TakeIdrMode::Patch62: return "patch62";
+    case TakeIdrMode::Off:
+    default: return "off";
+    }
 }
 
 struct DualLaneActivation {
@@ -715,6 +766,20 @@ public:
                          "out int role_map_revision, out string runtime_instance_id, out string command_id, "
                          "out string intent_id, out string take_command_id)",
                          &SnapshotFrame, this);
+
+        // Pulsar objectif 2, phase 2 (ROI) : le pont proc par lequel
+        // pulsar-multi-stream transmet un hint validé (JSON). La réponse
+        // synchrone (accepted / applied_regions / reason) remonte dans la
+        // réponse vendor pulsar:SetSceneHints. Le snapshot expose les
+        // compteurs de décisions ROI (appliquée / rejetée / périmée).
+        proc_handler_add(global,
+                         "void pulsar_scene_hints_set(in string hints_json, out bool accepted, "
+                         "out int applied_regions, out string reason)",
+                         &SceneHintsSet, this);
+        proc_handler_add(global,
+                         "void pulsar_scene_hints_snapshot_frame(out bool valid, out int applied_regions, "
+                         "out int rejected, out int expired, out int last_frame_id, out string last_decision)",
+                         &SceneHintsSnapshotFrame, this);
     }
 
     void initialize(const char *encoderFamily, const obs_video_info &video, bool wgcWorkload,
@@ -816,6 +881,11 @@ public:
              (std::strcmp(producerTopology, "dual_lane_ab") == 0 && parsedProducerCount != 2))) {
             blog(LOG_WARNING,
                  "[pulsar-runtime-telemetry] trace disabled: exact build, host/GPU, and producer topology metadata are required");
+            // ROI (objectif 2, phase 2) : l'encodeur est retenu même quand
+            // le traçage est désactivé — la ROI ne doit pas dépendre de
+            // PULSAR_TRACE_*. Le sampler reste gardé par enabled_ /
+            // resourceMode_ (voir la boucle resourceLoop).
+            videoEncoder_ = videoEncoder;
             return;
         }
 
@@ -973,6 +1043,32 @@ public:
     {
         std::lock_guard<std::mutex> lock(stateMutex_);
         return runtimeInstanceId_.empty() ? std::string("pulsar-runtime") : runtimeInstanceId_;
+    }
+
+    // Pulsar objectif 2, phase 2 (ROI) : ré-applique la carte ROI au Take.
+    // Appelé depuis PulsarFrontendAPI::OnDualLaneCutCommitted après commit(),
+    // jamais sous un autre verrou : ne bloque jamais le Take (fail-open).
+    //   - hint frais (reçu il y a <= 500 ms, frame_id monotone) : clear_roi
+    //     puis re-pose des régions validées (fond d'abord, texte ensuite).
+    //   - hint absent/périmé : clear_roi seul, sauf carte par défaut opt-in
+    //     (PULSAR_SCENE_HINTS_DEFAULT_MAP=1).
+    //   - encodeur absent (pas encore créé) : no-op, le hint reste stocké.
+    void refreshEncoderRoiOnTake(uint64_t frameId)
+    {
+        std::lock_guard<std::mutex> lock(stateMutex_);
+        refreshEncoderRoiOnTakeLocked(frameId);
+    }
+
+    // Compteurs de décisions ROI, lus par le proc snapshot (télémétrie).
+    void sceneHintsSnapshot(int &appliedRegions, int &rejected, int &expired, long long &lastFrameId,
+                            std::string &lastDecision)
+    {
+        std::lock_guard<std::mutex> lock(stateMutex_);
+        appliedRegions = sceneHints_.lastAppliedRegions;
+        rejected = sceneHints_.rejectedTotal;
+        expired = sceneHints_.expiredTotal;
+        lastFrameId = static_cast<long long>(sceneHints_.lastAcceptedFrameId);
+        lastDecision = sceneHints_.lastDecision;
     }
 
     // A post-swap telemetry integrity fault is fail-stop: the physical role
@@ -2721,6 +2817,244 @@ private:
             self->cancelPending();
     }
 
+    // Pulsar objectif 2, phase 2 (ROI) : la carte par défaut n'est
+    // appliquée qu'avec l'opt-in explicite PULSAR_SCENE_HINTS_DEFAULT_MAP=1
+    // (la bande texte 1160x180 est celle du banc phase 1, pas une vérité
+    // universelle : sur une vraie scène live elle doit être re-mesurée).
+    // Lue une seule fois (static local), jamais par une requête.
+    static bool defaultSceneHintsMapEnabled()
+    {
+        static const bool enabled = [] {
+            const char *e = std::getenv("PULSAR_SCENE_HINTS_DEFAULT_MAP");
+            if (!e || !*e)
+                return false;
+            return std::strcmp(e, "1") == 0 || std::strcmp(e, "true") == 0 ||
+                   std::strcmp(e, "on") == 0 || std::strcmp(e, "yes") == 0;
+        }();
+        return enabled;
+    }
+
+    // Ajoute les régions (déjà clearées) à l'encodeur, en ignorant
+    // silencieusement celles qui dépassent du cadre réel (les autres
+    // s'appliquent). Met à jour compteurs et dernière décision.
+    // Appelant : stateMutex_ déjà tenu, clear_roi déjà fait.
+    void applyRegionsLocked(const std::vector<pulsar_scene_hints::Region> &regions, uint32_t width,
+                            uint32_t height)
+    {
+        int applied = 0;
+        for (const pulsar_scene_hints::Region &r : regions) {
+            if (r.right > width || r.bottom > height)
+                continue; // hors cadre encodeur : ignorée, les autres s'appliquent
+            struct obs_encoder_roi roi;
+            roi.top = r.top;
+            roi.bottom = r.bottom;
+            roi.left = r.left;
+            roi.right = r.right;
+            roi.priority = r.priority;
+            if (obs_encoder_add_roi(videoEncoder_, &roi))
+                ++applied;
+        }
+        sceneHints_.lastAppliedRegions = applied;
+        if (!regions.empty()) {
+            sceneHints_.lastDecision = applied == static_cast<int>(regions.size())
+                                           ? "roi applied"
+                                           : "roi partially applied (encoder refused some regions)";
+            blog(LOG_INFO, "[pulsar-scene-hints] applied=%d/%zu frame_id=%llu encoder=%s",
+                 applied, regions.size(),
+                 static_cast<unsigned long long>(sceneHints_.lastAcceptedFrameId),
+                 encoderFamily_.empty() ? "unknown" : encoderFamily_.c_str());
+        }
+    }
+
+    // Applique le hint stocké s'il est frais, sinon efface la carte.
+    // Appelant : stateMutex_ déjà tenu. Ne fait rien sans encodeur.
+    void applyStoredHintLocked()
+    {
+        sceneHints_.lastAppliedRegions = 0;
+        if (!videoEncoder_)
+            return; // encodeur pas encore créé : le hint reste stocké
+        obs_encoder_clear_roi(videoEncoder_);
+        const uint32_t width = obs_encoder_get_width(videoEncoder_);
+        const uint32_t height = obs_encoder_get_height(videoEncoder_);
+        if (width == 0 || height == 0) {
+            sceneHints_.lastDecision = "encoder size unknown";
+            return;
+        }
+        if (!sceneHints_.hasHint) {
+            sceneHints_.lastDecision = "no hint stored";
+            return;
+        }
+        if (!pulsar_scene_hints::isFresh(sceneHints_.receivedMonoNs, nowNs())) {
+            ++sceneHints_.expiredTotal;
+            sceneHints_.lastDecision = "hint expired (TTL 500 ms)";
+            blog(LOG_WARNING, "[pulsar-scene-hints] hint frame_id=%llu expired (TTL 500 ms), ROI cleared",
+                 static_cast<unsigned long long>(sceneHints_.hint.frameId));
+            return;
+        }
+        applyRegionsLocked(sceneHints_.hint.regions, width, height);
+    }
+
+    // Chemin Take : la carte de l'ancienne scène ne doit jamais survivre
+    // au Take. clear_roi inconditionnel, puis re-pose du hint frais si
+    // son frame_id ne dépasse pas la frame commise (un hint futur est
+    // ignoré pour ce Take ; l'émetteur le renverra après le Take).
+    // Appelant : stateMutex_ déjà tenu. Ne fait rien sans encodeur.
+    void refreshEncoderRoiOnTakeLocked(uint64_t frameId)
+    {
+        sceneHints_.lastAppliedRegions = 0;
+        if (!videoEncoder_)
+            return;
+        obs_encoder_clear_roi(videoEncoder_);
+        const uint32_t width = obs_encoder_get_width(videoEncoder_);
+        const uint32_t height = obs_encoder_get_height(videoEncoder_);
+        if (width == 0 || height == 0) {
+            sceneHints_.lastDecision = "encoder size unknown";
+            return;
+        }
+        if (sceneHints_.hasHint && pulsar_scene_hints::isFresh(sceneHints_.receivedMonoNs, nowNs()) &&
+            sceneHints_.hint.frameId <= frameId) {
+            applyRegionsLocked(sceneHints_.hint.regions, width, height);
+            return;
+        }
+        if (sceneHints_.hasHint &&
+            !pulsar_scene_hints::isFresh(sceneHints_.receivedMonoNs, nowNs())) {
+            ++sceneHints_.expiredTotal;
+            sceneHints_.lastDecision = "hint expired (TTL 500 ms)";
+        } else if (sceneHints_.hasHint) {
+            sceneHints_.lastDecision = "hint frame_id after Take frame (ignored for this Take)";
+        } else {
+            sceneHints_.lastDecision = "no hint stored";
+        }
+        if (defaultSceneHintsMapEnabled()) {
+            std::vector<pulsar_scene_hints::Region> fallback =
+                pulsar_scene_hints::defaultMap(width, height);
+            if (!fallback.empty())
+                applyRegionsLocked(fallback, width, height);
+        }
+    }
+
+    // Reçoit le JSON canonique du proc pulsar_scene_hints_set (transmis
+    // par pulsar-multi-stream après validation vendor). Re-valide ici
+    // (défense en profondeur : le proc ne fait pas confiance à l'appelant),
+    // stocke, applique immédiatement. Toute erreur : rejet, encodeur
+    // inchangé, compteurs mis à jour. Appelant : stateMutex_ déjà tenu.
+    bool setSceneHintsFromJsonLocked(const std::string &hintsJson, int &appliedRegions,
+                                    std::string &reason)
+    {
+        appliedRegions = 0;
+        json v;
+        try {
+            v = json::parse(hintsJson);
+        } catch (const std::exception &) {
+            ++sceneHints_.rejectedTotal;
+            sceneHints_.lastDecision = "roi rejected: hints_json not valid JSON";
+            reason = "hints_json not valid JSON";
+            return false;
+        }
+        auto fail = [&](const char *why) {
+            ++sceneHints_.rejectedTotal;
+            sceneHints_.lastDecision = std::string("roi rejected: ") + why;
+            reason = why;
+            return false;
+        };
+        if (!v.is_object())
+            return fail("hints_json is not an object");
+        if (!v.contains("frame_id") || !v["frame_id"].is_number_unsigned())
+            return fail("frame_id (uint) required");
+        const uint64_t frameId = v["frame_id"].get<uint64_t>();
+        if (!v.contains("regions") || !v["regions"].is_array())
+            return fail("regions (array, 1..16) required");
+        bool cut = false;
+        if (v.contains("cut")) {
+            if (!v["cut"].is_boolean())
+                return fail("cut must be a bool");
+            cut = v["cut"].get<bool>();
+        }
+        double complexity = 0.0;
+        bool hasComplexity = false;
+        if (v.contains("complexity")) {
+            if (!v["complexity"].is_number())
+                return fail("complexity must be a number");
+            complexity = v["complexity"].get<double>();
+            hasComplexity = true;
+        }
+        std::vector<pulsar_scene_hints::RawRegion> raw;
+        for (const json &item : v["regions"]) {
+            if (!item.is_object())
+                return fail("region is not an object");
+            for (const char *key : {"top", "bottom", "left", "right", "priority"}) {
+                if (!item.contains(key) || !item[key].is_number())
+                    return fail("region field missing or not a number");
+            }
+            pulsar_scene_hints::RawRegion r;
+            if (!item["top"].is_number_integer() || !item["bottom"].is_number_integer() ||
+                !item["left"].is_number_integer() || !item["right"].is_number_integer())
+                return fail("region coords must be integers");
+            r.top = item["top"].get<int64_t>();
+            r.bottom = item["bottom"].get<int64_t>();
+            r.left = item["left"].get<int64_t>();
+            r.right = item["right"].get<int64_t>();
+            r.priority = item["priority"].get<double>();
+            if (item.contains("class")) {
+                if (!item["class"].is_string())
+                    return fail("region class must be a string");
+                r.cls = item["class"].get<std::string>();
+            }
+            raw.push_back(r);
+        }
+        pulsar_scene_hints::ValidationResult checked = pulsar_scene_hints::validate(
+            frameId, raw, cut, complexity, hasComplexity, sceneHints_.lastAcceptedFrameId);
+        if (!checked.ok)
+            return fail(pulsar_scene_hints::rejectionReason(checked.reason));
+        sceneHints_.hasHint = true;
+        sceneHints_.hint = checked.hint;
+        sceneHints_.receivedMonoNs = nowNs();
+        sceneHints_.lastAcceptedFrameId = frameId;
+        applyStoredHintLocked();
+        appliedRegions = sceneHints_.lastAppliedRegions;
+        reason = checked.clamped > 0 ? "ok, priorities clamped to +-0.3" : "ok";
+        return true;
+    }
+
+    static void SceneHintsSet(void *param, calldata_t *cd)
+    {
+        auto *self = static_cast<PulsarRuntimeTelemetry *>(param);
+        const char *hintsJson = calldata_string(cd, "hints_json");
+        int appliedRegions = 0;
+        std::string reason;
+        bool accepted = false;
+        if (self && hintsJson) {
+            std::lock_guard<std::mutex> lock(self->stateMutex_);
+            accepted = self->setSceneHintsFromJsonLocked(hintsJson, appliedRegions, reason);
+        } else {
+            reason = "hints_json missing";
+        }
+        calldata_set_bool(cd, "accepted", accepted);
+        calldata_set_int(cd, "applied_regions", appliedRegions);
+        calldata_set_string(cd, "reason", reason.c_str());
+    }
+
+    static void SceneHintsSnapshotFrame(void *param, calldata_t *cd)
+    {
+        auto *self = static_cast<PulsarRuntimeTelemetry *>(param);
+        if (!self) {
+            calldata_set_bool(cd, "valid", false);
+            return;
+        }
+        int appliedRegions = 0;
+        int rejected = 0;
+        int expired = 0;
+        long long lastFrameId = 0;
+        std::string lastDecision;
+        self->sceneHintsSnapshot(appliedRegions, rejected, expired, lastFrameId, lastDecision);
+        calldata_set_bool(cd, "valid", true);
+        calldata_set_int(cd, "applied_regions", appliedRegions);
+        calldata_set_int(cd, "rejected", rejected);
+        calldata_set_int(cd, "expired", expired);
+        calldata_set_int(cd, "last_frame_id", lastFrameId);
+        calldata_set_string(cd, "last_decision", lastDecision.c_str());
+    }
+
     void begin(calldata_t *cd)
     {
         const char *command = calldata_string(cd, "command_id");
@@ -2801,6 +3135,22 @@ private:
     // Non-owning: setup owns the encoder; teardown stops and joins the
     // resource sampler before releasing it.
     obs_encoder_t *videoEncoder_ = nullptr;
+
+    // Pulsar objectif 2, phase 2 (ROI) : dernier hint validé + compteurs
+    // de décisions. Protégé par stateMutex_ (comme videoEncoder_).
+    // Le hint est une optimisation : toute erreur laisse l'encodeur
+    // inchangé (fail-open).
+    struct SceneHintsState {
+        bool hasHint = false;
+        pulsar_scene_hints::ValidatedHint hint;
+        int64_t receivedMonoNs = 0; // nowNs() à la réception (TTL 500 ms)
+        uint64_t lastAcceptedFrameId = 0;
+        int lastAppliedRegions = 0;
+        int rejectedTotal = 0;
+        int expiredTotal = 0;
+        std::string lastDecision = "none";
+    };
+    SceneHintsState sceneHints_;
     // Non-owning; resourceLoop is joined before setup releases streamOutput.
     obs_output_t *streamOutput_ = nullptr;
     // Non-owning stable raw return outputs; sampled before teardown joins the
@@ -3399,6 +3749,14 @@ private:
     bool replaceLaneCompositionLocked(int lane, obs_source_t *scene);
     bool dualLaneInvariantLocked(const char *where) const;
     static void OnDualLaneCutCommitted(void *param, uint64_t frameId, uint64_t ptsNs);
+    // Phase 5, chantier 1 - unification IDR : un seul dispatcher par Take.
+    // requestTakeIdrOnTake() est la voie 3 (reconfigure NVENC) ;
+    // requestTakeIdrViaPatch62() est la voie 1 (API fork 0066) ; requestTakeIdr()
+    // choisit selon le mode boot-fixed et garantit une seule IDR par Take.
+    // Aucune ne bloque jamais le Take ; refus = log, GOP long + scenecut.
+    void requestTakeIdrOnTake(const std::string &takeId, uint64_t frameId);
+    void requestTakeIdr(const std::string &takeId, uint64_t frameId);
+    bool requestTakeIdrViaPatch62(const std::string &takeId, uint64_t frameId);
 
     // ADR-005 §3.4 / #182: pulsar:OutputFailed. This binary is a static lib
     // linked into pulsar-headless.exe -- it owns no obs-websocket vendor of
@@ -3887,6 +4245,24 @@ private:
     obs_service_t *streamService = nullptr;
 
     obs_encoder_t *videoEncoder = nullptr;
+    // Phase 5, chantier 1 - unification IDR (docs/encoder-bench/phase5/idr-unified/).
+    // Le mode (PULSAR_TAKE_IDR_MODE, boot-fixed) choisit UN mecanisme par Take :
+    // patch62 (API fork 0066) ou reconfigure (detour NVENC, voie 3) ; off = voie 0.
+    // videoEncoderIsNvenc / videoEncoderIsCqp / takeIdrReconfigureEnabled sont le
+    // snapshot boot de la voie 3 (setup, post-fallback) ; takeIdrReconfigureEnabled
+    // vaut (mode == Reconfigure), le helper garde donc sa propre garde. Atomiques :
+    // le callback graphics ne doit jamais observer un snapshot dechire pendant
+    // que setup/teardown tourne sur le main thread ; videoEncoder garde la regle
+    // de cycle de vie du fichier (lie au setup avant le premier Take, libere au
+    // teardown apres l'arret des sorties). takeIdrServedFrameId est le garde-fou
+    // d'unicite : une seule IDR par Take, meme si le dispatcher est invoque deux
+    // fois pour le meme frameId ; sentinelle max() (un frameId reel ne l'atteint
+    // jamais, le compteur part de 0).
+    std::atomic<bool> videoEncoderIsNvenc{false};
+    std::atomic<bool> videoEncoderIsCqp{false};
+    std::atomic<bool> takeIdrReconfigureEnabled{false};
+    std::atomic<TakeIdrMode> takeIdrMode{TakeIdrMode::Off};
+    std::atomic<uint64_t> takeIdrServedFrameId{(std::numeric_limits<uint64_t>::max)()};
     // One audio encoder per libobs mixer slot in use (issue #168, ADR Prism 028
     // §3.5). audioEncoders[i] encodes mix i -- track i+1 as a client numbers
     // them -- and stays null when that track carries no encoder. The boot
@@ -5101,11 +5477,13 @@ const char *canonicalInSet(const char *const *set, const char *v)
 }
 
 // Today's exact x264 parameter set (ADR RC2 / §3.2(3) byte-for-byte fallback).
-void applyX264Defaults(obs_data_t *s, int bitrate)
+// keyintSec is caller-supplied (PULSAR_VIDEO_KEYINT_SEC, default 2): the
+// fallback must not silently reset a GOP length the operator requested.
+void applyX264Defaults(obs_data_t *s, int bitrate, int keyintSec)
 {
     obs_data_set_int(s, "bitrate", bitrate);
     obs_data_set_string(s, "rate_control", "CBR");
-    obs_data_set_int(s, "keyint_sec", 2);
+    obs_data_set_int(s, "keyint_sec", keyintSec);
     obs_data_set_string(s, "preset", "veryfast");
     obs_data_set_string(s, "profile", "high");
     obs_data_set_string(s, "tune", "zerolatency");
@@ -5966,6 +6344,107 @@ bool PulsarFrontendAPI::queueDualLaneCut(obs_source_t *scene)
     return true;
 }
 
+// Voie 3 - detour reconfigure NVENC (docs/encoder-bench/phase3/reconfigure/).
+// Au Take : obs_encoder_update() avec des settings vides. libobs fusionne
+// (obs_data_apply, rien ne change) puis, l'encodeur etant actif, pose
+// reconfigure_requested ; do_encode() le consomme au prochain encode et
+// appelle nvenc_update(), qui reconfigure avec resetEncoder=1 + forceIDR=1
+// (fork obs-studio, plugins/obs-nvenc/nvenc.c:109-110). L'IDR atterrit donc
+// sur la prochaine frame encodee : 0 a 1 frame apres le Take, sans patch
+// libobs, sans arreter les sorties, sans toucher a l'encode-once / fan-out.
+// Limites (a mesurer sur le PC, pas a supposer) : NVENC seulement - sur
+// x264/QSV/AMF, update() ne force aucune IDR, le hook ne fait rien (log) ;
+// mort en CQP (can_change_bitrate=false, nvenc.c:366) ; resetEncoder=1 jette
+// les references et probablement les frames en vol (tune=ull / bf=0 : file
+// ~0-1 frame) ; etat de rate-control reinitialise (reservoir VBV ?) ;
+// echec silencieux si le driver refuse le reconfigure (le bool est perdu
+// dans le defere - valider par ffprobe, pas par le code de retour).
+// Ne bloque jamais le Take : l'appel ne fait que poser un drapeau.
+void PulsarFrontendAPI::requestTakeIdrOnTake(const std::string &takeId, uint64_t frameId)
+{
+    if (!takeIdrReconfigureEnabled.load(std::memory_order_acquire) || !videoEncoder)
+        return;
+    if (!videoEncoderIsNvenc.load(std::memory_order_acquire)) {
+        blog(LOG_INFO,
+             "[pulsar-take-idr] Take %s frame %llu: reconfigure detour skipped "
+             "(encoder is not NVENC) - GOP long + scenecut applies",
+             takeId.c_str(), static_cast<unsigned long long>(frameId));
+        return;
+    }
+    if (videoEncoderIsCqp.load(std::memory_order_acquire)) {
+        blog(LOG_INFO,
+             "[pulsar-take-idr] Take %s frame %llu: reconfigure detour skipped "
+             "(CQP: can_change_bitrate=false) - GOP long + scenecut applies",
+             takeId.c_str(), static_cast<unsigned long long>(frameId));
+        return;
+    }
+    OBSDataAutoRelease settings = obs_data_create();
+    obs_encoder_update(videoEncoder, settings);
+    blog(LOG_INFO,
+         "[pulsar-take-idr] Take %s frame %llu: NVENC reconfigure requested "
+         "(forceIDR on next encode)",
+         takeId.c_str(), static_cast<unsigned long long>(frameId));
+}
+
+// Phase 5, chantier 1 - voie 1 (patch libobs 0066) : obs_encoder_request_keyframe().
+// Le symbole n'existe que dans le fork reconstruit avec le patch 0066 (ex-0065 v2, patches-linux/), qui
+// definit OBS_ENCODER_REQUEST_KEYFRAME dans libobs/obs.h ; contre libobs stock
+// la macro est absente et ce chemin compile en no-op (le stub reste compilable
+// contre libobs stock dans tous les modes - c'est la levee du blocage "hook
+// incompilable" de la phase 4). Un refus (encodeur sans callback : QSV/AMF en
+// v1) est logge, pas une erreur : le Take continue, GOP long + scenecut
+// s'applique. Consommation unique cote encodeur (drapeau efface a l'emission
+// de l'IDR, x264 pic.b_keyframe / NVENC FORCEIDR).
+bool PulsarFrontendAPI::requestTakeIdrViaPatch62(const std::string &takeId, uint64_t frameId)
+{
+#ifdef OBS_ENCODER_REQUEST_KEYFRAME
+    if (!videoEncoder)
+        return false;
+    if (!obs_encoder_request_keyframe(videoEncoder)) {
+        blog(LOG_INFO, "[pulsar-take-idr] Take %s frame %llu: IDR request refused "
+               "(encoder without keyframe support) - GOP long + scenecut applies",
+               takeId.c_str(), static_cast<unsigned long long>(frameId));
+        return false;
+    }
+    blog(LOG_INFO, "[pulsar-take-idr] Take %s frame %llu: IDR requested via patch62 "
+           "(obs_encoder_request_keyframe)",
+           takeId.c_str(), static_cast<unsigned long long>(frameId));
+    return true;
+#else
+    // Stock libobs : le fork n'a pas ete reconstruit avec le patch 0066.
+    // L'avertissement est emis une fois au boot (setup) ; ici, silence -
+    // un log par Take spammerait. Aucune IDR forcee, GOP long + scenecut.
+    (void)takeId;
+    (void)frameId;
+    return false;
+#endif
+}
+
+// Phase 5, chantier 1 - dispatcher unique de l'IDR au Take. Resout le conflit
+// d'ancre patch62 x reconfigure (phase 4) : un seul site d'appel dans
+// OnDualLaneCutCommitted, un seul mecanisme par Take, jamais les deux.
+// Le mode est boot-fixed ; la garde takeIdrServedFrameId rend le dispatcher
+// idempotent par Take (double commit du meme frameId = un seul appel au
+// mecanisme). Une tentative refusee (patch62 sur QSV, reconfigure hors
+// NVENC/CBR/VBR) ne declenche PAS l'autre mecanisme : une seule IDR par Take,
+// par construction - la redondance IDR de la phase 4 est supprimee, pas
+// deplacee. Mode off : retour immediat, comportement main.
+void PulsarFrontendAPI::requestTakeIdr(const std::string &takeId, uint64_t frameId)
+{
+    const TakeIdrMode mode = takeIdrMode.load(std::memory_order_acquire);
+    if (mode == TakeIdrMode::Off)
+        return;
+    if (takeIdrServedFrameId.exchange(frameId, std::memory_order_acq_rel) == frameId)
+        return; // deja servi pour ce Take : pas de seconde IDR
+    if (!videoEncoder)
+        return;
+    if (mode == TakeIdrMode::Patch62) {
+        requestTakeIdrViaPatch62(takeId, frameId);
+        return;
+    }
+    requestTakeIdrOnTake(takeId, frameId);
+}
+
 void PulsarFrontendAPI::OnDualLaneCutCommitted(void *param, uint64_t frameId, uint64_t ptsNs)
 {
     auto *self = static_cast<PulsarFrontendAPI *>(param);
@@ -6059,6 +6538,12 @@ void PulsarFrontendAPI::OnDualLaneCutCommitted(void *param, uint64_t frameId, ui
 
     g_runtimeTelemetry.updateMixRoots(self->currentScene, self->previewScene);
     g_runtimeTelemetry.commit(frameId, ptsNs, committedOnAirLane, committedPreviewLane);
+    // Pulsar objectif 2, phase 2 (ROI) : le Take invalide la carte ROI de
+    // l'ancienne scène (clear_roi) puis ré-applique le hint frais, sinon
+    // la carte par défaut si PULSAR_SCENE_HINTS_DEFAULT_MAP=1. No-op sans
+    // encodeur ; ne bloque jamais le Take (fail-open, voir
+    // refreshEncoderRoiOnTake).
+    g_runtimeTelemetry.refreshEncoderRoiOnTake(frameId);
     if (rollbackNow) {
         self->writeDualLaneRollbackStatus(frameId, ptsNs, committedOnAirLane, committedPreviewLane,
                                            rollbackObservation);
@@ -6084,6 +6569,15 @@ void PulsarFrontendAPI::OnDualLaneCutCommitted(void *param, uint64_t frameId, ui
         if (rollbackNow)
             vendor->freezeAfterFrontendRollback();
     }
+
+    // Phase 5, chantier 1 - unification IDR : UN SEUL site d'appel pour les
+    // deux mecanismes (resout le conflit d'ancre patch62 @@ -6030 x reconfigure
+    // :6403-6407 de la phase 4). Le Take vient de committer (rollback ou non,
+    // la scene visible a change a cette frontiere) ; le dispatcher choisit
+    // selon PULSAR_TAKE_IDR_MODE et garantit une seule IDR par Take. No-op
+    // quand le mode est off ou que le Take n'a pas d'id.
+    if (!sceneSwitchTakeId.empty())
+        self->requestTakeIdr(sceneSwitchTakeId, frameId);
 
     blog(LOG_INFO, "[pulsar-dual-lane] TakeCommitted count=%llu frame_id=%llu pts_ns=%llu "
          "onair_lane=%d preview_lane=%d lane_root_binding_valid=%d "
@@ -6352,12 +6846,29 @@ bool PulsarFrontendAPI::setup()
     }
 
     OBSDataAutoRelease vEncSettings = obs_data_create();
+    // PULSAR_VIDEO_KEYINT_SEC is parsed here, outside the !encoderFallback
+    // branch: the GOP length is family-independent, so the x264 fallback
+    // (§3.2(3)) must honour it too. Previously the fallback rebuilt x264
+    // with keyint_sec hard-coded to 2, silently dropping a GOP 10 s request
+    // whenever the GPU encoder failed to create. Default stays 2, so the
+    // fallback remains byte-identical when the env var is unset.
+    int keyintSec = 2;
+    if (const char *e = std::getenv("PULSAR_VIDEO_KEYINT_SEC"); e && *e) {
+        int v = std::atoi(e);
+        if (v >= 0 && v <= 20) keyintSec = v;
+        else blog(LOG_WARNING, "[pulsar-frontend-stub] PULSAR_VIDEO_KEYINT_SEC=%s "
+                  "rejected (0..20); using 2", e);
+    }
+    // Hoisted out of the !encoderFallback block: the effective rate control
+    // is snapshotted for the Take-IDR unification (phase 5) after the
+    // fallback decision below. In the fallback path it stays "CBR"
+    // (applyX264Defaults).
+    std::string rateControl = "CBR";
     if (!encoderFallback) {
         // Validate/normalise every knob before create (ADR §3.2) so a bad env
         // value never reaches obs_video_encoder_create as a hard error.
         const char *reportFamily = encoderFamilyForId(encoderId);
 
-        std::string rateControl = "CBR";
         if (const char *e = std::getenv("PULSAR_VIDEO_RATE_CONTROL"); e && *e) {
             std::string rc = toUpper(e);
             if (rc == "CBR" || rc == "VBR" || rc == "CQP") rateControl = rc;
@@ -6373,13 +6884,6 @@ bool PulsarFrontendAPI::setup()
                       "not in {baseline,main,high}; using high", e);
         }
 
-        int keyintSec = 2;
-        if (const char *e = std::getenv("PULSAR_VIDEO_KEYINT_SEC"); e && *e) {
-            int v = std::atoi(e);
-            if (v >= 0 && v <= 20) keyintSec = v;
-            else blog(LOG_WARNING, "[pulsar-frontend-stub] PULSAR_VIDEO_KEYINT_SEC=%s "
-                      "rejected (0..20); using 2", e);
-        }
 
         PresetSet presets = presetsForFamily(reportFamily);
         std::string preset = presets.dflt;
@@ -6433,14 +6937,42 @@ bool PulsarFrontendAPI::setup()
 
     if (encoderFallback) {
         // §3.2(3): the x264 fallback path is byte-for-byte today's behaviour,
-        // regardless of any GPU-oriented env knobs.
+        // except keyint_sec, which follows PULSAR_VIDEO_KEYINT_SEC (default 2).
+        // GPU-oriented env knobs are still ignored here by design.
         obs_data_clear(vEncSettings);
-        applyX264Defaults(vEncSettings, videoBitrate);
+        applyX264Defaults(vEncSettings, videoBitrate, keyintSec);
+        blog(LOG_INFO, "[pulsar-frontend-stub] x264 fallback: keyint_sec=%d",
+             keyintSec);
         encoderId = "obs_x264";
         videoEncoder = obs_video_encoder_create("obs_x264", "PulsarVideoEnc", vEncSettings, nullptr);
     }
 
     encoderFamily = encoderFamilyForId(encoderId); // reflect what actually bound
+    // Phase 5, chantier 1 - snapshot Take-IDR unifie (post-fallback). Le repli
+    // est x264/CBR par construction, donc une valeur CQP ne fuit jamais dans
+    // le snapshot. Le mode est boot-fixed : PULSAR_TAKE_IDR_MODE=patch62 |
+    // reconfigure | off (defaut off) ; l'alias historique
+    // PULSAR_TAKE_IDR_RECONFIGURE=1 ne s'applique que si MODE est absente.
+    const std::string effectiveRateControl = encoderFallback ? "CBR" : rateControl;
+    videoEncoderIsNvenc.store(videoEncoder && std::strcmp(encoderFamily.c_str(), "nvenc") == 0,
+                              std::memory_order_release);
+    videoEncoderIsCqp.store(videoEncoder && effectiveRateControl == "CQP",
+                            std::memory_order_release);
+    takeIdrMode.store(parse_take_idr_mode(std::getenv("PULSAR_TAKE_IDR_MODE"),
+                                          parse_env_bool(std::getenv("PULSAR_TAKE_IDR_RECONFIGURE")) == EnvBool::Enabled),
+                      std::memory_order_release);
+    takeIdrReconfigureEnabled.store(takeIdrMode.load(std::memory_order_acquire) == TakeIdrMode::Reconfigure,
+                                    std::memory_order_release);
+    blog(LOG_INFO, "[pulsar-take-idr] mode=%s (family=%s rate_control=%s encoder=%s)",
+         take_idr_mode_name(takeIdrMode.load(std::memory_order_acquire)),
+         encoderFamily.c_str(), effectiveRateControl.c_str(), videoEncoder ? encoderId : "none");
+#ifndef OBS_ENCODER_REQUEST_KEYFRAME
+    if (takeIdrMode.load(std::memory_order_acquire) == TakeIdrMode::Patch62)
+        blog(LOG_WARNING, "[pulsar-take-idr] mode=patch62 demande mais ce build lie "
+             "libobs stock (patch 0066 non applique, OBS_ENCODER_REQUEST_KEYFRAME "
+             "indefini) : aucune IDR ne sera forcee - reconstruire le fork ou "
+             "utiliser PULSAR_TAKE_IDR_MODE=reconfigure");
+#endif
     if (!videoEncoder) {
         blog(LOG_WARNING, "[pulsar-frontend-stub] video encoder '%s' unavailable", encoderId);
     } else {
@@ -7219,6 +7751,14 @@ void PulsarFrontendAPI::teardown()
 
     // Encoders + capture source. Encoders carry refs from outputs which
     // were already released above, so this just drops the setup-time ref.
+    // Phase 5, chantier 1 : effacer le snapshot Take-IDR avant la liberation
+    // de l'encodeur, pour qu'un callback de commit en course observe
+    // "desactive" plutot qu'un couple famille/rate-control perime.
+    videoEncoderIsNvenc.store(false, std::memory_order_release);
+    videoEncoderIsCqp.store(false, std::memory_order_release);
+    takeIdrReconfigureEnabled.store(false, std::memory_order_release);
+    takeIdrMode.store(TakeIdrMode::Off, std::memory_order_release);
+    takeIdrServedFrameId.store((std::numeric_limits<uint64_t>::max)(), std::memory_order_release);
     if (videoEncoder) {
         obs_encoder_release(videoEncoder);
         videoEncoder = nullptr;

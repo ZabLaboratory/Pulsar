@@ -22,6 +22,9 @@
 //   StopDestination(id)
 //   StartAllDestinations
 //   StopAllDestinations
+//   SetSceneHints(frame_id, regions[], cut?, complexity?)
+//       -> { accepted, applied_regions, reason, clamped } ; fail-open :
+//          hint rejeté => encodeur inchangé (voir on_set_scene_hints).
 //
 // Kinds in PR1: "rtmp_custom" and "vod_local". For vod_local the "url"
 // field is reused as the output file path. The "twitch" kind ships in
@@ -2430,6 +2433,155 @@ void on_set_adaptive_enabled(obs_data_t *req, obs_data_t *res, void *)
     obs_data_set_bool(res, "enabled", e);
 }
 
+// Pulsar objectif 2, phase 2 (ROI) — pulsar:SetSceneHints.
+// Le vendor "pulsar" vit ici (pas dans le stub) ; l'encodeur vit dans le
+// stub (PulsarRuntimeTelemetry::videoEncoder_). Le pont est le proc global
+// libobs `pulsar_scene_hints_set` (même mécanisme que
+// pulsar_multi_stream_emit_output_failed, sens inverse) : ce handler
+// VALIDE (fail-open) puis transmet le hint canonique en JSON ; le stub
+// re-valide, stocke, applique (obs_encoder_add_roi) et répond de façon
+// synchrone (accepted / applied_regions / reason).
+//
+// Contrat (rapport recherche §3.2, fail-open) :
+//   frame_id : int, monotone (un frame_id inférieur au dernier accepté
+//              est rejeté côté stub comme périmé) ; regions : 1..16 objets
+//              {top,bottom,left,right (int, >= 16 px de côté), class
+//              ("text"|"background"), priority (double, |p| <= 0,3)} ;
+//              cut : bool optionnel ; complexity : double optionnel [0,1].
+//   Tout dépassement rejette le hint EN ENTIER (pas de demi-application) ;
+//   un hint rejeté ou absent laisse l'encodeur strictement inchangé.
+//   Priorités : signe libobs (priorité > 0 = meilleure qualité, qp_offset
+//   = -51 * priorité) — l'inverse du qoffset ffmpeg. La carte par défaut
+//   (texte -0,1 / fond +0,1 en qoffset) vaut texte +0,1 / fond -0,1 ici.
+//
+// Limites : la géométrie cadre (right <= width, bottom <= height) est
+// contrôlée côté stub contre la taille réelle de l'encodeur, pas ici
+// (la sortie streaming peut ne pas exister au moment de l'appel).
+// complexity est stockée, pas encore utilisée par l'encodeur (M4/M5).
+// cut est validé, stocké et journalisé, mais ne déclenche aucune action
+// encodeur à lui seul : le Take réel (takeCommitted) reste la seule
+// source de vérité des coupes.
+static void on_set_scene_hints(obs_data_t *req, obs_data_t *res, void *)
+{
+    auto reject = [&](const char *reason) {
+        obs_data_set_bool(res, "accepted", false);
+        obs_data_set_string(res, "reason", reason);
+        obs_data_set_int(res, "applied_regions", 0);
+    };
+
+    if (!req) {
+        reject("empty request");
+        return;
+    }
+    if (!obs_data_has_user_value(req, "frame_id")) {
+        reject("frame_id (int) required");
+        return;
+    }
+    const long long frameId = obs_data_get_int(req, "frame_id");
+    if (frameId < 0) {
+        reject("frame_id must be >= 0");
+        return;
+    }
+    // obs_data_get_array rend un pointeur EMPRUNTÉ (propriété de req) :
+    // ne pas le libérer. Les items, eux, sont addrefés et libérés par
+    // OBSDataAutoRelease (voir obs-data.c : obs_data_array_item).
+    obs_data_array_t *regionsArr = obs_data_get_array(req, "regions");
+    if (!regionsArr) {
+        reject("regions (array, 1..16) required");
+        return;
+    }
+    const size_t n = obs_data_array_count(regionsArr);
+    if (n == 0 || n > 16) {
+        reject("regions must contain 1..16 entries");
+        return;
+    }
+
+    bool cut = false;
+    if (obs_data_has_user_value(req, "cut"))
+        cut = obs_data_get_bool(req, "cut");
+    double complexity = 0.0;
+    bool hasComplexity = false;
+    if (obs_data_has_user_value(req, "complexity")) {
+        complexity = obs_data_get_double(req, "complexity");
+        if (complexity < 0.0 || complexity > 1.0) {
+            reject("complexity must be in [0,1]");
+            return;
+        }
+        hasComplexity = true;
+    }
+
+    // Validation + sérialisation JSON canonique (nombres validés, classes
+    // d'un ensemble fermé : aucun échappement nécessaire). Tout échec
+    // rejette le hint EN ENTIER, sans appel proc.
+    std::ostringstream js;
+    js << "{\"frame_id\":" << frameId << ",\"cut\":" << (cut ? "true" : "false");
+    if (hasComplexity)
+        js << ",\"complexity\":" << complexity;
+    js << ",\"regions\":[";
+    for (size_t i = 0; i < n; ++i) {
+        OBSDataAutoRelease item = obs_data_array_item(regionsArr, i);
+        if (!item) {
+            reject("regions entry unreadable");
+            return;
+        }
+        for (const char *key : {"top", "bottom", "left", "right", "priority"}) {
+            if (!obs_data_has_user_value(item, key)) {
+                reject("region field missing (top/bottom/left/right/priority required)");
+                return;
+            }
+        }
+        const long long top = obs_data_get_int(item, "top");
+        const long long bottom = obs_data_get_int(item, "bottom");
+        const long long left = obs_data_get_int(item, "left");
+        const long long right = obs_data_get_int(item, "right");
+        const double priority = obs_data_get_double(item, "priority");
+        const char *clsRaw = obs_data_get_string(item, "class");
+        const std::string cls = clsRaw ? clsRaw : "";
+        if (top < 0 || left < 0 || bottom <= top || right <= left || bottom - top < 16 ||
+            right - left < 16 || bottom > 16384 || right > 16384) {
+            reject("region coords invalid (<16px, inverted, negative, or >16K)");
+            return;
+        }
+        if (priority != priority || priority > 0.3 || priority < -0.3) {
+            reject("region priority |p| > 0.3 (contract)");
+            return;
+        }
+        if (!cls.empty() && cls != "text" && cls != "background") {
+            reject("region class not in {text, background}");
+            return;
+        }
+        if (i > 0)
+            js << ",";
+        js << "{\"top\":" << top << ",\"bottom\":" << bottom << ",\"left\":" << left
+           << ",\"right\":" << right << ",\"priority\":" << priority << ",\"class\":\"" << cls << "\"}";
+    }
+    js << "]}";
+
+    proc_handler_t *ph = obs_get_proc_handler();
+    if (!ph) {
+        reject("scene-hints proc unavailable (no global proc handler)");
+        return;
+    }
+    calldata_t cd = {};
+    calldata_set_string(&cd, "hints_json", js.str().c_str());
+    if (!proc_handler_call(ph, "pulsar_scene_hints_set", &cd)) {
+        calldata_free(&cd);
+        reject("scene-hints proc unavailable (frontend-stub not installed?)");
+        return;
+    }
+    const bool accepted = calldata_bool(&cd, "accepted");
+    const long long applied = calldata_int(&cd, "applied_regions");
+    const char *reason = calldata_string(&cd, "reason");
+    calldata_free(&cd);
+    obs_data_set_bool(res, "accepted", accepted);
+    obs_data_set_int(res, "applied_regions", applied);
+    obs_data_set_string(res, "reason", reason ? reason : "");
+    obs_encoder_t *vEnc = nullptr, *aEnc = nullptr;
+    get_current_encoders(vEnc, aEnc);
+    if (vEnc)
+        obs_data_set_string(res, "encoder_family", active_encoder_family(vEnc));
+}
+
 void on_set_video_settings(obs_data_t *req, obs_data_t *res, void *)
 {
     // fps / width / height are pinned at obs_reset_video time. Surface a
@@ -3295,6 +3447,7 @@ void obs_module_post_load(void)
     obs_websocket_vendor_register_request(g_vendor, "StopAllDestinations",  on_stop_all,            nullptr);
     obs_websocket_vendor_register_request(g_vendor, "GetVideoSettings",     on_get_video_settings,  nullptr);
     obs_websocket_vendor_register_request(g_vendor, "SetVideoSettings",     on_set_video_settings,  nullptr);
+    obs_websocket_vendor_register_request(g_vendor, "SetSceneHints",        on_set_scene_hints,     nullptr);
     obs_websocket_vendor_register_request(g_vendor, "GetCapabilities",      on_get_capabilities,    nullptr);
     obs_websocket_vendor_register_request(g_vendor, "GetNvidiaGpuUsage",     on_get_nvidia_gpu_usage, nullptr);
     obs_websocket_vendor_register_request(g_vendor, "GetNativeEffectMetrics", on_get_native_effect_metrics, nullptr);
@@ -3308,7 +3461,7 @@ void obs_module_post_load(void)
     obs_websocket_vendor_register_request(g_vendor, "GetDiagnostics",      on_get_diagnostics,     nullptr);
     obs_websocket_vendor_register_request(g_vendor, "StopLogFileWrite",    on_stop_log_file_write, nullptr);
 
-    blog(LOG_INFO, "[pulsar-multi-stream] vendor 'pulsar' registered with 19 requests "
+    blog(LOG_INFO, "[pulsar-multi-stream] vendor 'pulsar' registered with 20 requests "
          "(GetProgramAudioRoute exposes common ProgramAudio identity/PTS)");
 
     // Phase 12b: spin up the adaptive bitrate worker AFTER vendor registration
