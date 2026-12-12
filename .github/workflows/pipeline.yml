@@ -151,7 +151,11 @@ jobs:
           # grep -q closes its input on the first match. With pipefail, a
           # large changed-path list can then make echo fail with SIGPIPE and
           # incorrectly classify a code PR as docs-only.
-          if [[ -n "${changed}" ]] && grep -vE '(^|/)[^/]+\.md$|^docs/|^CHANGELOG\.md$|^\.gitignore$|^LICENSE$' <<< "${changed}" > /dev/null; then
+          # PowerShell probes in the encoder pack are executable tests.
+          if [[ -n "${changed}" ]] && {
+            grep -E '^docs/encoder-bench/phase4-validation/pc-pack/.*[.]ps1$' <<< "${changed}" > /dev/null ||
+            grep -vE '(^|/)[^/]+\.md$|^docs/|^CHANGELOG\.md$|^\.gitignore$|^LICENSE$' <<< "${changed}" > /dev/null
+          }; then
             echo "::notice::non-docs changes detected"
             echo "code=true" >> "$GITHUB_OUTPUT"
           else
@@ -374,6 +378,11 @@ jobs:
           submodules: recursive
           fetch-depth: 0
 
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: trinity/go.mod
+          cache-dependency-path: trinity/go.sum
+
       - name: Configure git identity
         shell: pwsh
         run: |
@@ -512,6 +521,11 @@ jobs:
         with:
           python-version: '3.11'
 
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: trinity/go.mod
+          cache-dependency-path: trinity/go.sum
+
       - name: Install probe deps
         shell: bash
         run: |
@@ -626,6 +640,14 @@ jobs:
       - name: Install pinned FFmpeg for Windows
         shell: pwsh
         run: ./scripts/setup-ffmpeg-windows.ps1
+
+      - name: Check encoder pack with PowerShell 7
+        shell: pwsh
+        run: ./scripts/test-pc-pack.ps1
+
+      - name: Check encoder pack with Windows PowerShell
+        shell: powershell
+        run: ./scripts/test-pc-pack.ps1
 
       - name: Install npm workspaces
         # The real pulsar.exe + CEF runtime is already on disk from the

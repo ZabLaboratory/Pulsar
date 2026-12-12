@@ -25,6 +25,10 @@ PAYLOAD = (
     "build/tests/data/libobs/**/*",
 )
 REQUIRED = (
+    "upstream/build_x64/rundir/RelWithDebInfo/bin/64bit/pulsar-theseus.exe",
+    "upstream/build_x64/rundir/RelWithDebInfo/bin/64bit/pulsar-concordia.exe",
+    "upstream/build_x64/rundir/RelWithDebInfo/bin/64bit/continuum_tool.exe",
+    "upstream/build_x64/rundir/RelWithDebInfo/obs-plugins/64bit/pulsar-continuum.dll",
     "upstream/build_x64/rundir/RelWithDebInfo/bin/64bit/pulsar.exe",
     "upstream/build_x64/rundir/RelWithDebInfo/bin/64bit/obs.dll",
     "build/CTestTestfile.cmake",

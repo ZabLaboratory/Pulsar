@@ -69,7 +69,10 @@ STAGE="$OUT_DIR/$NAME"
 rm -rf "$STAGE"
 mkdir -p "$STAGE/bin" "$STAGE/lib/x86_64-linux-gnu/obs-plugins" "$STAGE/share/obs"
 
-cp "$RUNDIR/bin/pulsar" "$STAGE/bin/"
+for tool in pulsar pulsar-concordia pulsar-theseus continuum_tool continuum_writer; do
+  cp "$RUNDIR/bin/$tool" "$STAGE/bin/"
+done
+test -f "$LIBDIR/obs-plugins/pulsar-continuum.so" || { echo "Missing Continuum module" >&2; exit 1; }
 [ -e "$RUNDIR/bin/obs-ffmpeg-mux" ] && cp "$RUNDIR/bin/obs-ffmpeg-mux" "$STAGE/bin/"
 cp -a --no-preserve=ownership "$LIBDIR"/libobs.so* "$LIBDIR"/libobs-opengl.so* \
       "$LIBDIR"/libobs-frontend-api.so* "$STAGE/lib/x86_64-linux-gnu/"
@@ -92,6 +95,12 @@ if [ -e "$LIBDIR/obs-plugins/pulsar-browser.so" ]; then
   echo "payload CEF inclus (pulsar-browser + runtime)"
 fi
 cp -a --no-preserve=ownership "$RUNDIR/share/obs/libobs" "$RUNDIR/share/obs/obs-plugins" "$STAGE/share/obs/"
+mkdir -p "$STAGE/trinity"
+cp "$REPO_ROOT/trinity/README.md" "$STAGE/trinity/"
+for component in concordia continuum theseus; do
+  mkdir -p "$STAGE/trinity/$component"
+  cp "$REPO_ROOT/trinity/$component/README.md" "$STAGE/trinity/$component/"
+done
 cp "$REPO_ROOT/docs/linux-port/INSTALL.md" "$STAGE/INSTALL.md"
 
 if [ "$STRIP" = 1 ]; then

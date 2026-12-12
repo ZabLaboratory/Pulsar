@@ -31,7 +31,7 @@ def main():
     ingest_port, egress_port = args.port, args.port + 1
 
     relay = subprocess.Popen(
-        [sys.executable, "-m", "concordia.cli", "--db", db, "relay-rtmp",
+        [os.environ.get("PULSAR_CONCORDIA", "pulsar-concordia"), "--db", db, "relay-rtmp",
          "--name", "cam-relay", "--port", str(ingest_port),
          "--egress-port", str(egress_port), "--seconds",
          str(args.seconds + 20), "--audio"],

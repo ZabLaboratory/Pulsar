@@ -1,5 +1,7 @@
 # ADR 001 — ATL build-gate & CI compliance gates
 
+> Historical decision. For exact quotations and original wording, see the [source revision](https://github.com/ZabLaboratory/Pulsar/blob/ce1cbdb574fc7bb90f69f56f854375f590873554/docs/adr/001-build-atl-gate-and-ci-compliance.md).
+
 - **Status**: accepted
 - **Date**: 2026-06-08
 - **Decided**: 2026-06-08
@@ -15,8 +17,8 @@
 Pulsar is a hard fork / patched build of OBS Studio that produces `pulsar.exe`
 (see `scripts/build-win.ps1`, `patches/0001-*`, `patches/0002-*`). PR #43
 (`forge/pulsar-twitch-scene-switch`) brought the Windows build green on the
-`windows-2022` CI runner, wired the org-wide étage-0 merge gate
-(`docs/rules/git.md §1`, `docs/rules/security.md §Détection`) into the repo, and
+`windows-2022` CI runner, wired the org-wide level-zero merge gate
+(`docs/rules/git.md §1`, `docs/rules/security.md §Detection`) into the repo, and
 shipped a 30-second live broadcast smoke test for Twitch scene switching.
 
 Three structural build/CI decisions were taken during that work and need to be
@@ -36,7 +38,7 @@ ledger that Bastion cleared.
 - **A build on a machine without the VS2022 "C++ ATL" workload must not silently
   produce a different binary.** Either it degrades explicitly, or it fails loud —
   never an undetected partial build.
-- **The étage-0 merge gate is non-negotiable.** `docs/rules/git.md §1` requires
+- **The level-zero merge gate is non-negotiable.** `docs/rules/git.md §1` requires
   secret scanning, dependency audit, lockfile check and CODEOWNERS check as
   blocking CI, with no `continue-on-error`.
 - **Single responsibility per failure surface.** Governance checks must not be
@@ -70,12 +72,12 @@ diagnosis and recovery for the local (non-CI) failure is documented in
 
 A workflow **separate** from `pipeline.yml` (governance vs build — different
 concern, cheaper ubuntu runners, independent failure surface) carries the
-étage-0 merge gate as four blocking jobs, plus the ownership file:
+level-zero merge gate as four blocking jobs, plus the ownership file:
 
 | Job | Check | Source rule |
 |---|---|---|
-| `secret-scan` | trufflehog (fs + git history) + detect-secrets against `.secrets.baseline` | `security.md §Détection` |
-| `deps-audit` | `npm audit --omit=dev --audit-level=high` | `git.md §1`, `security.md §Détection` |
+| `secret-scan` | trufflehog (fs + git history) + detect-secrets against `.secrets.baseline` | `security.md §Detection` |
+| `deps-audit` | `npm audit --omit=dev --audit-level=high` | `git.md §1`, `security.md §Detection` |
 | `lockfile-check` | `package-lock.json` in sync | `git.md §1` |
 | `codeowners-check` | `.github/CODEOWNERS` valid | `git.md §1` |
 
@@ -187,5 +189,5 @@ architecture item** — see §5 / Deferred, not resolved here.
 - `patches/0002-build-gate-ATL-dependent-plugins-behind-PULSAR_HAVE_ATL.patch`.
 - `.github/workflows/compliance.yml`, `.github/CODEOWNERS`, `.secrets.baseline`.
 - `docs/runbooks/atl-missing-build-failure.md` — local ATL-missing recovery.
-- `docs/rules/git.md §1` (merge gate), `docs/rules/security.md §Détection`
+- `docs/rules/git.md §1` (merge gate), `docs/rules/security.md §Detection`
   (secret scanning / deps audit).

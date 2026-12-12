@@ -29,7 +29,7 @@ CEF_VERSION="127.3.5+g114ea2a+chromium-127.0.6533.120"
 CEF_ARCHIVE="cef_binary_${CEF_VERSION}_linux64_minimal.tar.bz2"
 CEF_URL="https://cef-builds.spotifycdn.com/cef_binary_127.3.5%2Bg114ea2a%2Bchromium-127.0.6533.120_linux64_minimal.tar.bz2"
 # SHA1 publie par l'index officiel cef-builds.spotifycdn.com/index.json
-CEF_SHA1="5116dec271b16baf3940bdb51a900fb5138c7f76"
+CEF_SHA1="5116dec271b16baf3940bdb51a900fb5138c7f76" # pragma: allowlist secret
 CEF_SIZE=354893823
 
 DEST="$REPO_ROOT/.deps/cef_binary_6533_linux_x64"

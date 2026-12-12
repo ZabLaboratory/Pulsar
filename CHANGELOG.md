@@ -266,7 +266,7 @@ The following 70 entries enumerate every reachable commit in `v2.0.0b..3ba9ab8`,
   `PulsarCapabilities.recordContainer` / `.recordContainers` / `.recordMarkers`.
 - **The monitoring device is now choosable, not just bound** (#173). v1.7.0
   made monitoring *work* by binding `"Default"`/`"default"` at boot; it left
-  the operator on whatever Windows calls default, which in a régie is rarely
+  the operator on whatever Windows calls default, which in a control room is rarely
   the right pair of headphones. Two vendor requests answer that:
   `pulsar:GetMonitoringDeviceList` (playback devices enumerated from the
   machine at call time, `default` at the head) and

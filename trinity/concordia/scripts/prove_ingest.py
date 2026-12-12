@@ -10,13 +10,7 @@ survives process + port change (new epoch, same source_id).
 
 Usage: python3 scripts/prove_ingest.py [--seconds 6] [--port 11935]
 
-SRT note: the gateway also implements an SRT listener, but SRT is UDP
-and this VM sandbox forbids UDP sockets (measured: PermissionError
-[Errno 1] Operation not permitted on UDP bind, ffmpeg SRT caller:
-"Connection ... failed: Input/output error"). The proof therefore uses
-RTMP/TCP, the fallback named in the task; SRT must be re-proved on a
-machine where UDP is allowed.
-Prints one JSON object with the measured figures.
+See prove_srt.py for SRT. Prints one JSON object with the measured figures.
 """
 import argparse
 import hashlib
@@ -30,13 +24,11 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.join(HERE, "..")
 sys.path.insert(0, ROOT)
-from concordia.model import FrameCursor          # noqa: E402
-from concordia.store import ConcordiaStore       # noqa: E402
 
 
 def run_gateway(db, name, port, seconds):
     return subprocess.Popen(
-        [sys.executable, "-m", "concordia.cli", "--db", db, "ingest-rtmp",
+        [os.environ.get("PULSAR_CONCORDIA", "pulsar-concordia"), "--db", db, "ingest-rtmp",
          "--name", name, "--port", str(port), "--seconds", str(seconds + 15)],
         cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
 
@@ -81,16 +73,21 @@ def main():
     first = session(db, "cam-proof", args.port, args.seconds)
 
     # Another worker/process reopens the durable store and rereads frames.
-    store = ConcordiaStore(db)
-    ref = store.get_by_name("cam-proof")
-    samples = store.read_range(ref.source_id, first["epoch"], 0, 1 << 62)
-    hash_ok = all(hashlib.sha256(p).hexdigest() == s.payload_sha256
-                  for s, p in samples)
-    cursors_ok = all(store.get_sample(FrameCursor(s.source_id, s.epoch,
-                                                  s.media_time_us))[1] == p
-                     for s, p in samples)
-    seqs = [s.sequence for s, _ in samples]
-    store.close()
+    import sqlite3
+    with sqlite3.connect(db) as reader:
+        samples = reader.execute(
+            "SELECT sequence, media_time_us, payload, payload_sha256 FROM samples "
+            "WHERE source_id=? AND epoch=? AND essence='video' ORDER BY sequence",
+            (first["source_id"], first["epoch"])).fetchall()
+    reader.close()
+    hash_ok = bool(samples) and all(hashlib.sha256(p).hexdigest() == h
+                                    for _, _, p, h in samples)
+    cursors_ok = bool(samples) and all(json.loads(subprocess.check_output([
+        os.environ.get("PULSAR_CONCORDIA", "pulsar-concordia"), "--db", db,
+        "frame", "--name", "cam-proof", "--epoch", str(first["epoch"]),
+        "--media-time-us", str(ts)]))["payload_sha256"] == h
+        for _, ts, _, h in samples)
+    seqs = [x[0] for x in samples]
 
     # Same logical source, other port, new gateway process: identity must
     # be identical, epoch must have moved (transport loss / resync).
@@ -103,7 +100,7 @@ def main():
         "reread_hash_ok": hash_ok,
         "reread_by_cursor_ok": cursors_ok,
         "sequences_contiguous": seqs == list(range(len(seqs))),
-        "payload_bytes_total": sum(len(p) for _, p in samples),
+        "payload_bytes_total": sum(len(p) for _, _, p, _ in samples),
         "second_session": second,
         "identity_stable_across_process_and_port":
             first["source_id"] == second["source_id"],

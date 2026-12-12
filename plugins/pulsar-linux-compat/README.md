@@ -1,48 +1,31 @@
-# pulsar-linux-compat — remplacements Linux B5 (nv-filters) + B4 (win-dshow)
+# Linux media compatibility
 
-Plugin **Linux uniquement** (le CMake retourne immédiatement sur
-Windows). Il câble les équivalents des deux familles abandonnées en
-v1 du socle Linux, sans toucher au chemin Windows du live.
+The Linux build uses this module alongside stock OBS filters and V4L2.
+Windows continues to use its own capture and device modules.
 
-## Carte de remplacement B5 — nv-filters (patches 0060–0064)
-
-| Fonction Windows (NVIDIA Broadcast) | Équivalent Linux câblé | Écart qualité / fonction |
+| Windows feature | Linux path | Qualification boundary |
 |---|---|---|
-| `nvidia_audiofx_filter` — denoise voix (AudioFX) | **Stock** `noise_suppress_filter` (obs-filters, méthode RNNoise, build interne du fork) — cible `obs-filters` ajoutée à `build-linux-fork.sh` | RNNoise est le remplaçant de référence, qualité proche sur voix ; pas de réglage d'intensité Maxine, latence ~10 ms (480 échantillons). Même moteur câblé sous id Pulsar : `pulsar_linux_denoise_filter` (RNNoise, sources vendored du fork) |
-| `nv_greenscreen_filter` — fond virtuel IA sans fond vert | **Stock** `chroma_key_filter` (obs-filters, GPU) + repli CPU `pulsar_linux_greenscreen_filter` (FFmpeg chromakey) | **Écart réel** : chromakey exige un vrai fond vert uni ; la segmentation IA sans fond n'a pas d'équivalent câblé ici |
-| `nv_blur_filter` / `nv_background_blur_filter` — flou d'arrière-plan IA | `pulsar_linux_background_blur_filter` (FFmpeg gblur, CPU async, BGRA) | Flou **plein cadre**, pas de segmentation sujet/fond : à combiner avec chromakey + fond flouté en composition, ou accepter le flou global. CPU, pas GPU |
-| Video denoise (0063) | Non câblé comme filtre ; FFmpeg `hqdn3d`/`nlmeans` disponibles dans libavfilter du système | À câbler sur le même modèle que gblur si le besoin est confirmé |
-| Autoframe / eye-contact (0064, AR SDK) | **Aucun équivalent** | Perte de fonction actée sur Linux tant qu'un modèle AR libre n'est pas intégré |
-| `pulsar-nv-secure-load` (chargement DLL NVIDIA) | Sans objet sur Linux (stub no-op v1, C9) | — |
+| Voice denoising | Stock `noise_suppress_filter` or `pulsar_linux_denoise_filter` using RNNoise | Check real speech, latency and noise floors. No Maxine intensity control. |
+| Virtual background | Stock `chroma_key_filter` or CPU `pulsar_linux_greenscreen_filter` | Requires a uniform physical backdrop. |
+| Background blur | `pulsar_linux_background_blur_filter` using FFmpeg gblur on BGRA | Full-frame CPU blur. Subject segmentation requires separate composition. |
+| Video denoise, automatic framing, eye contact | No equivalent in this module | Do not infer availability from installed FFmpeg filters. |
+| Virtual camera | `virtualcam_output` through V4L2 | Requires a working v4l2loopback device. Test with an actual receiving application. |
+| Program and Preview returns | `program_return_output` and `preview_return_output` | Named POSIX queues carry NV12 and extended metadata, including frame ID and timestamps. |
 
-## Carte B4 — win-dshow (caméra virtuelle + retour)
+Read `OBSPulsarProgramReturnVideo` and `OBSPulsarPreviewReturnVideo`
+through `video_queue_open_named`. Unix permissions protect access. See
+[0069](../../patches-linux/README.md) for writer exclusion and recovery.
 
-| Fonction Windows | Équivalent Linux câblé | Écart / limite |
-|---|---|---|
-| `virtualcam_output` (DirectShow, file `OBSVirtualCamVideo`) | **Stock** `virtualcam_output` de `linux-v4l2` (même id, celui que le stub crée déjà) → périphérique `v4l2loopback`, format YUYV | Exige le **module noyau v4l2loopback** chargé sur la machine (`modprobe v4l2loopback exclusive_caps=1 card_label='OBS Virtual Camera'`, le plugin tente `pkexec modprobe` au start). Pas de module = pas de caméra, échec propre. Consommateurs : toute appli V4L2, pas DirectShow |
-| `program_return_output` (file `OBSPulsarProgramReturnVideo`) | `program_return_output` de ce plugin → file POSIX B3 (patch 0069), NV12 + metadata `write_ex` (frame_id, timestamps) | Même nom de file et même format que Windows ; lecteur = `video_queue_open_named` POSIX. Orphelins shm après kill brutal : récupérés au prochain create (flock + pid estampillé, patch 0069) |
-| Retour Preview (`OBSPulsarPreviewReturnVideo`) | `preview_return_output` de ce plugin, même transport | Idem |
-| Helper D3D11 authentifié du retour | Sans objet : la file POSIX est 0600, propriétaire = utilisateur du processus | Modèle d'auth différent (permissions Unix vs token D3D11) |
+## Test
 
-## Preuves (VM, sans GPU ni module noyau)
-
-`tests/linux-compat-probe` (CTest) : denoise RNNoise mesuré sur bruit
-blanc + survie d'un ton 1 kHz, variance avant/après gblur, alpha
-chromakey, packing YUY2 BT.601, transport retour **inter-processus**
-(writer → file B3 → lecteur fork), enregistrement réel des modules
-`obs-filters` / `linux-v4l2` / `pulsar-linux-compat` dans libobs,
-état v4l2loopback rapporté.
-
-**Exige une machine Linux réelle** : start de `virtualcam_output`
-(module noyau), image caméra virtuelle consommée par une appli,
-rendu GPU du `chroma_key_filter` stock, qualité RNNoise sur voix
-réelle.
-
-## Tester
+After the [Linux build](../../docs/linux-port/INSTALL.md), run
 
 ```bash
-scripts/build-linux-fork.sh --skip-apt   # + obs-filters, linux-v4l2
-scripts/build-linux-pulsar.sh            # + pulsar-linux-compat, probe
 ctest --test-dir ../pulsar-build -R linux-compat-probe --output-on-failure
-scripts/run-probes.sh                    # filter kinds via websocket
+scripts/run-probes.sh
 ```
+
+Check RNNoise with noise and a retained tone, frame variance after blur,
+chromakey alpha, YUY2 packing, interprocess return transport and actual
+module registration. The VM trial could not establish GPU filter behavior,
+speech quality or virtual-camera startup with the kernel module.

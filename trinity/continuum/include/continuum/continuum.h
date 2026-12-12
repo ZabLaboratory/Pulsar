@@ -1,6 +1,5 @@
 // Continuum — causal show journal (Pulsar Trinity).
-// Orion decides; Continuum only records intent/execution and replays it.
-// Standalone module: no dependency on Pulsar, Orion, LSDP or Blue.
+// The controller owns intent. This library records events without a controller dependency.
 //
 // Format v2 (this version writes v2, reads v1 and v2):
 //   v1 hash preimage joined fields with 0x1f (ambiguous if a field contains
@@ -83,6 +82,10 @@ struct LoadResult {
 // with the genesis prev_hash.
 LoadResult load_journal(const std::string& path, bool recover_truncate,
                         const Anchor& anchor = {});
+
+// Shared by the read-only CLI and the active journal. Bounds are inclusive.
+std::vector<Event> replay_range(const std::vector<Event>& events, int64_t from_seq,
+                                int64_t to_seq, int64_t from_media_ns, int64_t to_media_ns);
 
 struct JournalOptions {
     bool fsync_each_append = true;

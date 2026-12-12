@@ -1,21 +1,21 @@
 // continuum_writer — the single writer of a Continuum journal.
 //
-// Why a writer service: several emitters (Orion decisions, Pulsar engine
+// Why a writer service: several emitters (controller decisions, Pulsar engine
 // facts, ISO recorder, replay driver) must land in ONE causal order with
 // ONE hash chain. They send JSON-lines over a Unix socket (0600); this
-// process validates the Orion/Continuum frontier per emitter, correlates
-// engine takes with pending Orion intents, appends, and acks the seq.
+// process validates the controller/Continuum frontier per emitter, correlates
+// engine takes with pending controller intents, appends, and acks the seq.
 // Arrival order at the writer IS the causal order of the journal.
 //
 // Protocol (one JSON object per line, flat):
-//   {"emitter":"orion|engine|iso|replay","type":"intent|take|...",
+//   {"emitter":"controller|engine|iso|replay","type":"intent|take|...",
 //    "media_time_ns":123,"wall_time_ns":456,"intent_id":"...",
 //    "output_id":"PGM","source_id":"...","payload":"k=v;k2=v2",
 //    "token":"..."}                       (token only if writer requires it)
 //   -> {"ok":true,"seq":N,"hash":"..."}  or  {"ok":false,"error":"..."}
 //
 // Frontier enforced here (docs/trinity/continuum-orion-contract.md):
-//   orion  : intent, abort, marker        (decides, never claims execution)
+//   controller  : intent, abort, marker        (decides, never claims execution)
 //   engine : take, mutation, output_start, output_end, discontinuity, marker
 //   iso    : marker, discontinuity        (references media, never decides)
 //   replay : marker
@@ -118,7 +118,7 @@ int64_t wall_now_ns() {
                std::chrono::system_clock::now().time_since_epoch()).count();
 }
 bool emitter_may(const std::string& emitter, EventType t) {
-    if (emitter == "orion")
+    if (emitter == "controller" || emitter == "orion")
         return t == EventType::Intent || t == EventType::Abort || t == EventType::Marker;
     if (emitter == "engine")
         return t == EventType::Take || t == EventType::Mutation ||
@@ -208,7 +208,7 @@ struct Writer {
         if (in.wall_time_ns <= 0) in.wall_time_ns = wall_now_ns();
         if (in.media_time_ns < 0) {
             // Estimate show media from wall elapsed since the last event
-            // (Orion does not own the engine frame clock).
+            // (controller does not own the engine frame clock).
             int64_t est = last_media_ns;
             if (last_wall_ns > 0 && in.wall_time_ns > last_wall_ns)
                 est += in.wall_time_ns - last_wall_ns;
@@ -260,7 +260,7 @@ struct Writer {
         catch (const std::exception& e) { return err(e.what()); }
         if (!emitter_may(emitter, in.type))
             return err("emitter " + emitter + " may not emit " + type_s +
-                       " (Orion/Continuum frontier)");
+                       " (controller/Continuum frontier)");
         json_string(line, "intent_id", in.intent_id);
         json_string(line, "output_id", in.output_id);
         json_string(line, "source_id", in.source_id);

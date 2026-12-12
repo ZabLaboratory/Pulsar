@@ -25,12 +25,11 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.join(HERE, "..")
 sys.path.insert(0, ROOT)
-from concordia.store import ConcordiaStore  # noqa: E402
 
 
 def session(db, name, port, seconds, kill_after=None):
     gw = subprocess.Popen(
-        [sys.executable, "-m", "concordia.cli", "--db", db, "ingest-rtmp",
+        [os.environ.get("PULSAR_CONCORDIA", "pulsar-concordia"), "--db", db, "ingest-rtmp",
          "--name", name, "--port", str(port), "--seconds",
          str(seconds + 30), "--audio"],
         cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
@@ -88,14 +87,11 @@ def main():
                           "epoch": s["epoch"],
                           "elapsed_s": round(time.time() - t0, 1)}),
               flush=True)
-    store = ConcordiaStore(db)
-    ref = store.get_by_name(name)
-    audit = store.audit(ref.source_id)
-    gaps = [g.to_dict() for g in store.gaps(ref.source_id)]
-    epochs = store.epoch_history(ref.source_id)
-    total_video = store.count_samples(ref.source_id, essence="video")
-    total_audio = store.count_samples(ref.source_id, essence="audio")
-    store.close()
+    data = json.loads(subprocess.check_output([
+        os.environ.get("PULSAR_CONCORDIA", "pulsar-concordia"),
+        "--db", db, "inspect", "--name", name]))
+    audit, gaps, epochs = data["audit"], data["gaps"], data["epochs"]
+    total_video, total_audio = data["samples_video"], data["samples_audio"]
     print(json.dumps({
         "workdir": work,
         "wall_seconds": round(time.time() - t0, 1),

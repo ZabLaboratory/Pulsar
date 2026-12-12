@@ -1,0 +1,140 @@
+[
+  {
+    "name": "srt",
+    "transport": "SRT/MPEG-TS (UDP)",
+    "clock_domain": "srt-mpegts-pts-90k",
+    "essences": [
+      "video",
+      "audio"
+    ],
+    "implemented": true,
+    "notes": "FFmpeg/libsrt listener, encrypted remote ingest requires an operator passphrase.",
+    "requirements": []
+  },
+  {
+    "name": "rtmp",
+    "transport": "RTMP/FLV->MPEG-TS (TCP)",
+    "clock_domain": "rtmp-mpegts-pts-90k",
+    "essences": [
+      "video",
+      "audio"
+    ],
+    "implemented": true,
+    "notes": "FFmpeg listener, use loopback or an isolated trusted network.",
+    "requirements": []
+  },
+  {
+    "name": "sdi",
+    "transport": "SD-SDI/HD-SDI/3G/12G-SDI",
+    "clock_domain": "genlock:<reference>",
+    "essences": [
+      "video",
+      "audio"
+    ],
+    "implemented": false,
+    "notes": "DeckLink/AJA backend to write against the SDK; embedded audio + RP188 timecode map to essences",
+    "requirements": [
+      {
+        "component": "capture card",
+        "requirement": "Blackmagic DeckLink (e.g. DeckLink 8K Pro / Quad 2) or AJA (e.g. Corvid/Kona) with SDI input, PCIe slot, driver installed",
+        "why": "SDI is a physical serial link; no card, no signal"
+      },
+      {
+        "component": "SDK",
+        "requirement": "DeckLink SDK (Blackmagic, free download, C++ COM-style API) or AJA NTV2 SDK; headers + lib linked at build time",
+        "why": "frame grab + embedded audio + RP188 timecode come from the SDK"
+      },
+      {
+        "component": "reference",
+        "requirement": "genlock/tri-level reference input fed from house sync for frame-accurate multi-camera alignment",
+        "why": "without reference, SDI sources free-run and drift vs each other"
+      },
+      {
+        "component": "signal",
+        "requirement": "known SDI format (e.g. 1080p59.94 / 2160p50, 10-bit 4:2:2) from camera/router; format auto-detect must be verified",
+        "why": "essence_set must state measured format, not declared"
+      }
+    ]
+  },
+  {
+    "name": "ndi",
+    "transport": "NDI (TCP/UDP, mDNS discovery)",
+    "clock_domain": "ndi:<sender-clock>",
+    "essences": [
+      "video",
+      "audio"
+    ],
+    "implemented": false,
+    "notes": "Optional operator-installed runtime. Sender clock, no hardware verification.",
+    "requirements": [
+      {
+        "component": "SDK",
+        "requirement": "NDI SDK 6.4 (Vizrt): download form + e-mailed link + licence acceptance by the licensee; runtime dlopen'ed from the operator install, never bundled (trinity/concordia/ndi.go, docs/trinity/concordia-ndi.md)",
+        "why": "NDI is a proprietary protocol; no interoperable free reimplementation (evaluated 2026-12-11)"
+      },
+      {
+        "component": "network",
+        "requirement": "gigabit (or better) LAN, multicast/mDNS discovery allowed, ~100-250 Mb/s per 1080p NDI HX/full stream budgeted",
+        "why": "NDI discovery + bandwidth fail silently on congested Wi-Fi"
+      },
+      {
+        "component": "source",
+        "requirement": "a real NDI sender (camera, NDI Tools, another switcher) on the same subnet/VLAN",
+        "why": "nothing to ingest without a sender"
+      }
+    ]
+  },
+  {
+    "name": "st2110",
+    "transport": "SMPTE ST 2110-20/-30/-40 (RTP/UDP)",
+    "clock_domain": "ptp:<domain>",
+    "essences": [
+      "video",
+      "audio"
+    ],
+    "implemented": false,
+    "notes": "Software 2110-20 RTP only. No NMOS or ST 2022-7 claim.",
+    "requirements": [
+      {
+        "component": "NIC",
+        "requirement": "25/100 GbE NIC with PTP hardware timestamping (e.g. Mellanox ConnectX / Intel E810 class), kernel bypass or Rivermax-class stack for full-rate 2110-20",
+        "why": "2110-20 uncompressed video is ~3 Gb/s per 1080p59 stream"
+      },
+      {
+        "component": "PTP",
+        "requirement": "ST 2059-2 PTP grandmaster + boundary/transparent clocks on a dedicated media network (A/B redundant, ST 2022-7)",
+        "why": "2110 essences are timed by PTP; no grandmaster, no alignment"
+      },
+      {
+        "component": "control",
+        "requirement": "NMOS IS-04/IS-05 registry + connection management, SDP per essence (2110-20 video, -30 audio, -40 ancillary)",
+        "why": "essence discovery/routing is out-of-band by design"
+      }
+    ]
+  },
+  {
+    "name": "ptp",
+    "transport": "IEEE 1588 PTP / ST 2059-2 clock",
+    "clock_domain": "ptp:<domain>",
+    "essences": [],
+    "implemented": false,
+    "notes": "Software clock only. No PHC or hardware traceability claim.",
+    "requirements": [
+      {
+        "component": "grandmaster",
+        "requirement": "PTP grandmaster (GPS-disciplined or house clock) speaking the ST 2059-2 / AES67 profile, domain number agreed",
+        "why": "Concordia consumes time; it must not invent a grandmaster"
+      },
+      {
+        "component": "host clock",
+        "requirement": "NIC + driver exposing PHC (ptp4l/phc2sys on Linux, vendor driver on Windows) so offset/delay can be measured",
+        "why": "software-only timestamps cannot prove frame accuracy"
+      },
+      {
+        "component": "measurement",
+        "requirement": "offset-from-master and path-delay logged continuously; Concordia stamps clock_domain='ptp:<domain>' only while |offset| stays under the agreed threshold (e.g. 1 us target, alarm > 10 us)",
+        "why": "a PTP label without measured offset is a false claim"
+      }
+    ]
+  }
+]

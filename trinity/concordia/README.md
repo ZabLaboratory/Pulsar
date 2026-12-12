@@ -1,59 +1,119 @@
-# Concordia — identité média durable + frame store + relay moteur
+# Concordia
 
-Implémentation complète de [Concordia](../../docs/trinity/concordia.md)
-(proposition Trinity du 11 août 2026). Décisions/preuves :
-[docs/trinity/concordia-complet.md](../../docs/trinity/concordia-complet.md),
-matériel : [concordia-hardware.md](../../docs/trinity/concordia-hardware.md),
-sécurité : [concordia-security.md](../../docs/trinity/concordia-security.md).
+Concordia is a standalone Go executable. It records source identity, epochs,
+access units, timing and losses in SQLite. Independent consumers read a
+loopback MPEG-TS stream or retrieve stored frames by cursor. An external
+process can launch the CLI and parse JSON. There is no identity provider,
+application login, service registration or automatic network connection.
 
-Module isolé, Python 3 stdlib uniquement, aucun code partagé Pulsar
-touché. Une source n'est pas « l'input 7 du processus A » : `source_id`
-stable indépendant du PID/port/protocole, `epoch` sur discontinuité non
-réconciliable, frames adressables `(source_id, epoch, essence,
-media_time)`, gaps/drops/évictions explicites, audit zéro perte
-silencieuse.
+## Build and run
 
-## Contenu
+From the parent `trinity` directory, use Go 1.24 or newer.
 
-- `concordia/model.py` — contrats `SourceRef`, `MediaSample` (essence
-  audio/vidéo, DTS), `FrameCursor`, `Gap`.
-- `concordia/store.py` — registre + frame store SQLite durable,
-  migration depuis le schéma MVP, éviction bornée explicite, `audit()`.
-- `concordia/gateway.py` — gateway ffmpeg SRT (passphrase env) et RTMP,
-  parser MPEG-TS/PES audio+vidéo (PTS/DTS réels), admission, santé/
-  jitter, backpressure bornée, durcissement ingest.
-- `concordia/tsmux.py` — muxer MPEG-TS de sortie (PAT/PMT/PES/PCR).
-- `concordia/relay.py` — relay live : ingest → identité + frame store →
-  egress TS/TCP lu depuis le store, qui alimente l'input
-  `ffmpeg_source` du moteur Pulsar. Latence ajoutée mesurée par sample.
-- `concordia/interfaces.py` + `include/concordia/interfaces.hpp` —
-  contrats matériel SDI/NDI/ST 2110/PTP définis et compilés, refus
-  explicite sans matériel, jamais simulés.
-- `concordia/cli.py` — `ingest-srt`, `ingest-rtmp`, `relay-srt`,
-  `relay-rtmp`, `sources`, `inspect`, `audit`, `interfaces` (JSON).
-- `tests/` — 19 tests unittest + test C++ des interfaces.
-- `scripts/prove_*.py` — preuves chiffrées : ingest, relay, moteur
-  Pulsar réel, SRT (machine UDP), soak longue durée/reconnexions,
-  interfaces.
-
-## Tester
-
-```bash
-cd trinity/concordia
-python3 -m unittest discover -s tests -v
-python3 scripts/prove_relay.py --seconds 10
-python3 scripts/prove_interfaces.py
-# moteur Pulsar réel (tarball Linux requis, voir script) :
-PULSAR_EXE=/path/to/pulsar python3 scripts/prove_engine.py --seconds 15
-# SRT : machine où UDP passe (PC/VPS), ffmpeg avec libsrt :
-python3 scripts/prove_srt.py --seconds 8
-# longue durée ~10,5 min avec kills/reconnexions :
-python3 scripts/prove_soak.py
+```sh
+go build -mod=readonly -o pulsar-concordia ./concordia
+go test -mod=readonly -count=1 -v ./concordia
+./pulsar-concordia interfaces
+./pulsar-concordia --db show.db relay-rtmp --name cam-07 --port 19350 --egress-port 19400 --audio --seconds 60
 ```
 
-Notes : SRT = UDP (sandbox VM de dev : `sendto` interdit,
-`PermissionError: [Errno 1] Operation not permitted` ; prouvé sur VPS).
-Mode probing ffmpeg : complet par défaut (rien perdu, livraison en
-rafale après probing) ou `--low-latency` (livraison live, peut perdre
-les frames de tête). SDI/NDI/ST 2110/PTP : matériel requis, voir
-concordia-hardware.md.
+Publish to `rtmp://127.0.0.1:19350/live/cam-07`. Connect the primary and
+standby readers to `tcp://127.0.0.1:19400` before publishing. The same
+arguments apply to `relay-srt` with a caller sending TS over SRT. Use
+`ingest-rtmp` or `ingest-srt` without `--egress-port` to record only.
+The gateways spawn a local FFmpeg process in stream-copy mode, selected
+with `--ffmpeg` or `CONCORDIA_FFMPEG`. SRT needs a libsrt-enabled build.
+FFmpeg probing can buffer input. `--low-latency` can discard initial frames.
+
+For a file or pipe, `ingest-ts` and `relay-ts` parse TS directly. The
+following command waits for two readers before consuming a finite file.
+
+```sh
+./pulsar-concordia --db show.db relay-ts --input camera.ts --codec hevc --name cam-08 --egress-port 19401 --wait-clients 2 --seconds 60
+./pulsar-concordia --db show.db sources
+./pulsar-concordia --db show.db inspect --name cam-08
+./pulsar-concordia --db show.db audit --name cam-08
+./pulsar-concordia --db show.db frame --name cam-08 --epoch 0 --essence video --media-time-us 0
+```
+
+`--input -` selects stdin. `frame` returns the exact cursor, SHA-256,
+base64 payload, format hash and timestamps. Commands return JSON on stdout,
+errors on stderr and a nonzero exit code on operational failure. Inspect
+the audit fields even on a successful query. `--seconds` bounds ingestion,
+including startup and the optional reader wait. Reader drain has a separate
+budget of the same length. Use a single producer per logical source.
+Use local storage with restricted permissions and sufficient free space.
+`--max-frames` counts all retained video and audio samples per source.
+`--max-bytes` caps their aggregate payload size. Both default to unlimited.
+Gap metadata and SQLite file allocation are outside those quotas.
+
+## Contracts and implementation
+
+- `main.go` and `gateway.go` own flags, admission, transport lifetimes,
+  timestamp normalization, drift and health. Width, height and fps are
+  declarations. The default profile is 640×360 at 30 fps with H.264.
+  `--audio` declares AAC at 48 kHz stereo. Actual ADTS cadence is parsed
+  from each frame. Verify camera geometry and channel layout upstream.
+- `transport.go` accepts one compact MPEG-TS program, Annex B H.264 or HEVC
+  video with one access unit per PES and optional ADTS AAC. It unwraps
+  90 kHz timestamps and tracks decode order across B frames. It rejects
+  mismatched H.264/HEVC PMTs, limits PES buffers to 4 MiB and remuxes
+  stored payloads with PAT, PMT, PCR and PTS/DTS. Encoders should repeat
+  parameter sets at random access points. The parser does not decode video.
+- `schema.sql` and `store.go` preserve the original SQLite tables, migrate
+  video-only keys, and persist sequence watermarks. Reconnects and format
+  changes retain the source ID. A transaction covers the sample, its
+  discontinuity and any evictions. WAL with synchronous NORMAL targets
+  process restart. A power failure can lose recent transactions.
+- `audit.go` compares missing sequence intervals against the union of
+  positioned claims for the same source, epoch and essence. It includes
+  missing prefixes and tails up to the durable watermark. Aggregate
+  drops cannot explain a specific hole. `integrity_ok` covers unexplained
+  holes, duplicate sequences and hash failures. Always inspect gaps,
+  reported losses, unknown discontinuities and per-reader join drops.
+  A clean store cannot establish that the camera sent every frame.
+- `relay.go` uses separate TCP writers, cursors and muxers, a two-second
+  write deadline and one monotonic playout anchor per epoch. By default
+  up to eight readers join at the next H.264 IDR or HEVC BLA/IDR/CRA.
+  Epoch transitions reset the join threshold before timestamp filtering.
+  `--start-at live` skips keyframe gating. `--start-at beginning` reads
+  retained rows from the beginning and assumes a single compatible format.
+  Slow readers can fall behind retention. Check sent counts and drain
+  status separately for each reader. Latency uses the last 20,000 samples.
+
+RTMP has no application authentication. Keep the default loopback binding
+or provide a trusted network and explicit `--allow-remote`. Remote SRT
+requires `CONCORDIA_SRT_PASSPHRASE`. It is omitted from database and reports
+but the local FFmpeg argument list can expose it. TS output stays loopback.
+
+## Software clocks and optional interfaces
+
+`interfaces.json` and `include/concordia/interfaces.hpp` describe the
+hardware boundaries. `hardware.go` dispatches the following explicit tools.
+
+- `ptp-master` and `ptp-slave` use the PTPv2 event port and the following
+  general port. For a local test run the master on `--bind 127.0.0.2`
+  and the slave on `--bind 127.0.0.1`, both with `--port 30319 --domain 127`.
+  `ptp.go` uses user-space timestamps and adjusts a private virtual clock.
+  It never steps the system clock. No PHC or hardware lock is asserted.
+- `st2110-sdp`, `st2110-send` and `st2110-receive` use `--bind` as the
+  destination or receive address and `--port` as the UDP port. The sender
+  reads packed progressive 4:2:2 pgroups from `--input`. Set `--depth 8`
+  or `--depth 10`. Reception requires `--db` and `--name`. `st2110.go`
+  reassembles RFC 4175 by pixel offset with a four-frame window and an
+  8 MiB frame limit. Timestamps use the local wall clock as the reference
+  for wrap recovery. The separate PTP command does not discipline it.
+  Clock lock is reported false. No ST 2022-7, NMOS or SDI driver is included.
+- `ndi-list` and `ndi-probe` require `--allow-remote` for LAN discovery.
+  `ndi.go` and the platform loaders use an operator-installed 64-bit
+  [NDI runtime](https://ndi.video/) via `CONCORDIA_NDI_LIB` (absolute path)
+  or `NDI_RUNTIME_DIR_V6/V5`. The probe creates a sender and receiver.
+  An optional database retains up to 30 received video samples. No NDI
+  SDK is bundled. Hardware interoperability remains unverified.
+
+The Go tests include actual TCP and UDP loopback. The codec decode test
+requires FFmpeg with libx264 and libx265 and skips when FFmpeg is absent.
+Optional Python harnesses under `scripts/` launch the executable specified
+by `PULSAR_CONCORDIA` or found on PATH. The former Python production module
+and direct imports have been retired. The PTP, ST 2110 and NDI proof
+commands now run in the native executable.

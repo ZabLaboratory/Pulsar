@@ -2,7 +2,7 @@
 
 [![npm](https://img.shields.io/npm/v/%40clodocapeo%2Fpulsar-bundle)](https://www.npmjs.com/package/@clodocapeo/pulsar-bundle)
 
-The **light Windows x64 runtime bundle** and Node launcher for Pulsar 3.0.0.
+The **light Windows x64 runtime bundle** and Node launcher for Pulsar 3.0.3.
 It downloads the matching native ZIP and returns a connected
 `PulsarClient` through `spawn()`. The package re-exports the client API.
 
@@ -13,8 +13,11 @@ already owns the runtime.
 
 ## Install
 
+These examples target the source version. Verify registry availability
+before installing. A GitHub release does not establish npm publication.
+
 ```powershell
-npm install @clodocapeo/pulsar-bundle@3.0.0
+npm install @clodocapeo/pulsar-bundle@3.0.3
 ```
 
 Native support is Windows x64; Node 18+ and ESM are required.
@@ -24,7 +27,7 @@ Cross-platform hosts can use an optional dependency or deliberately install
 tooling with `--force` without attempting native execution.
 
 Postinstall downloads
-`pulsar-windows-x64-v3.0.0.zip` from the matching GitHub release and extracts
+`pulsar-windows-x64-v3.0.3.zip` from the matching GitHub release and extracts
 it under `binaries/`. A `.version-stamp` avoids a repeat download for the
 same version. The stamp is a cache marker, not a cryptographic integrity proof.
 
@@ -317,7 +320,7 @@ establish antivirus as the cause.
 
 ## Versioning and license
 
-3.0.0 downloads the v3.0.0 light ZIP and pins pulsar-client 3.0.0.
+3.0.3 downloads the v3.0.3 light ZIP and pins pulsar-client 3.0.3.
 Keep all deployed runtime/client/bundle artifacts matched. npm can install
 multiple versions; it does not universally reject a mixed runtime setup.
 

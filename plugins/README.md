@@ -1,4 +1,4 @@
-# Pulsar native components (3.0.0)
+# Pulsar native components
 
 This directory contains executable, static, module and header-only components.
 They are not all OBS plugins. The top-level [CMake project](../CMakeLists.txt)
@@ -15,6 +15,11 @@ builds them against the same patched OBS headers and libraries.
 | [pulsar-capture-effects](pulsar-capture-effects/README.md) | `pulsar-capture-effects.dll` | Scene-owned capture appearance, ordered paint, framing, ancestor clips and isolated object blend; no physical device or scene-switch authority. |
 | [pulsar-nv-secure-load](pulsar-nv-secure-load/README.md) | Header-only interface | Shared effect-SDK loading/probe policy. |
 | [pulsar-output-classify](pulsar-output-classify/README.md) | Header-only interface | Shared stable output-failure classification. |
+
+The table lists the Windows components. On Linux, compare the
+[compatibility module](pulsar-linux-compat/README.md) and [CEF build](../docs/linux-port/BROWSER.md).
+The optional [Continuum component](pulsar-continuum/README.md) records
+engine facts. Go services run outside the plugin host.
 
 ## Control ownership
 
@@ -38,7 +43,7 @@ Features that can live in owned components belong here. Core video/view/encode,
 DirectShow and graphics changes that require upstream internals live in the
 [patch stack](../patches/README.md). The pin already incorporates foundational
 Pulsar changes; the [complete inventory](../docs/LIBOBS-CHANGES.md) distinguishes
-those from the 52 additional patches and this separate browser fork.
+those from subsequent patches and this separate browser fork.
 
 Public shared headers are explicit cross-target contracts. Private ownership
 must not be bypassed with ad hoc cross-component access. Build, package,

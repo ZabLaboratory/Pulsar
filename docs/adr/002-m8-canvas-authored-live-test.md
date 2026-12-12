@@ -1,5 +1,7 @@
 # ADR 002 — M8: end-to-end live test driven by a Canvas-authored (+Blue) scene
 
+> Historical decision. For exact quotations and original wording, see the [source revision](https://github.com/ZabLaboratory/Pulsar/blob/ce1cbdb574fc7bb90f69f56f854375f590873554/docs/adr/002-m8-canvas-authored-live-test.md). External services in this test topology are independent of the current native runtime.
+
 - **Status**: accepted
 - **Date**: 2026-06-08
 - **Decided**: 2026-06-08
@@ -70,12 +72,12 @@ Prism's `getSolarSceneUrl` hardcodes the **`.lsdp`** wire (`…/show/stream.lsdp
 That route is registered by Orion **only in `dual`/`lsdp` mode**
 (`internal/api/public.go:81` — `LSDPHandler` is nil in bespoke). Orion's config
 defaults `ORION_LSDP_MODE` to **`bespoke`** (`internal/config/config.go:41,111`),
-and the deployed `.env.orion` (étage 1) **does not set the var** → the LSDP route
+and the deployed `.env.orion` (level one) **does not set the var** → the LSDP route
 is absent on a default-config Orion → Solar's WS 404s at the gateway → blank frame
 → no go-live. Two consequences:
 
 - **Either** the deployed Orion must run `ORION_LSDP_MODE=dual` (Keeper concern,
-  out of my périmètre — flagged in §5/§7),
+  out of my scope — flagged in §5/§7),
 - **or** the probe targets the **bespoke** wire `…/show/stream` (which ZabGate
   *also* accepts the viewer token on). The M8 probe MUST be wire-mode aware: it
   reads which wire to use rather than assuming `.lsdp`.
@@ -267,7 +269,7 @@ M6's plus the authoring leg:
   redaction, mirroring `broadcast-url.ts::redactSolarUrl`). **Residual to clear.**
 - **R3 — Operator JWT for setup.** The SETUP leg (save/push/active-scene/mint)
   requires an **operator/admin** JWT (Orion `requireOperator`, ZabAuth
-  `require_operator`). The probe must source it from étage-1 secrets, never commit
+  `require_operator`). The probe must source it from level-one secrets, never commit
   it, never log it. `.env.orion` currently carries a long-lived `ORION_OPERATOR_TOKEN`
   (exp 2027) — the probe must NOT reuse Orion's service-mint token; it needs its
   own operator credential. → Bastion: how the M8 operator JWT is provisioned +
@@ -354,7 +356,7 @@ the new dependencies.
 
 2. **`ORION_LSDP_MODE=dual` is non-regressive** (Conduit, proven): additive,
    mirrors best-effort, bespoke/Prism unaffected. The flip is a Keeper concern
-   (`.env.orion` at étage-1 + redeploy), confirmed safe for the deployed stack.
+   (`.env.orion` at level-one + redeploy), confirmed safe for the deployed stack.
 
 3. The M8 probe **keeps** the `--show-stream-path` flag from §3.1/§6.6. With the
    maximal path the **default becomes `stream.lsdp`**, but the bespoke value
@@ -427,18 +429,18 @@ Bastion returned the clearance conditions. These **resolve** the §5 residuals
   scope):* the committed M6 token (expired ~2026-06-06) is **revoked + purged**
   from history.
 - **CC-1 (resolves §5 R3).** The SETUP operator credential MUST be an **admin,
-  short-TTL token, sourced from étage-1**, and **NOT** `ORION_OPERATOR_TOKEN` (the
+  short-TTL token, sourced from level-one**, and **NOT** `ORION_OPERATOR_TOKEN` (the
   long-lived exp-2027 service token). Redacted exactly like the show-token.
 - **CC-2 (new, dual-flip surface).** The `dual` flip introduces **no new auth
   surface**: identical gate on both wires, bundle is content-addressed LSML.
   Clearance is **conditioned on Keeper confirming** the LSDP endpoint is
   **gateway-only** and carries the **same access control** as the bespoke wire.
-- **R5 (accepted, conditional) — verbatim from Bastion:** « M8 SETUP flippe la
-  scène active sur la stack ciblée. Contre le VPS de prod, cela mute l'état show
-  live et peut interrompre un broadcast en cours. Sévérité moyenne (impact
-  opérationnel). Mitigation : M8-contre-VPS exécuté off-hours ou sur canal de test
-  dédié ; défaut = topologie locale hermétique si dispo. Risque résiduel accepté
-  par le mainteneur. » Orion VPS is currently **empty** (no live show → present
+- **R5 (accepted, conditional) — translated risk statement.** M8 setup changes
+  the active scene on the selected stack. On a production VPS it can interrupt
+  a live broadcast. The operational impact is medium. Prefer an isolated local
+  stack. Use a dedicated test channel or an approved off-hours window for a
+  VPS trial. The maintainer accepted this residual risk. At review time the
+  Orion VPS was **empty** (no live show → present
   risk nil), but the acceptance is recorded now so it holds the day the VPS carries
   a live show.
 
@@ -461,7 +463,7 @@ resolved when, **in addition**:
 - **A1-RC-4 (security).** PV-1 + CC-1 satisfied; CC-2 confirmed by Keeper; R5
   accepted as written. Bastion clearance obtained on the union.
 
-### A1.7 Open questions — RESOLVED by the porteur (2026-06-08)
+### A1.7 Open questions — RESOLVED by the maintainer (2026-06-08)
 
 The two questions below were genuinely blocking at the time of writing; the
 maintainer (@ClodoCapeo) tranched both on 2026-06-08 at acceptance. The original
@@ -473,7 +475,7 @@ questions are kept for the record, each followed by its **DECISION**.
    stack. *Hypothesis if unanswered:* local hermetic compose for the first green,
    VPS as a follow-up gated run.
 
-   **DECISION (porteur, 2026-06-08): the maximal run targets the VPS de prod, and
+   **DECISION (maintainer, 2026-06-08): the maximal run targets the production VPS, and
    the bring-up is CI-automated, not a one-off manual Keeper action.** The default
    `--gateway-url` is the prod gateway (via the M6 tunnel model). Consequences that
    override the hypothesis above:
@@ -481,7 +483,7 @@ questions are kept for the record, each followed by its **DECISION**.
      Orion LSDP wire mode + ZabCanvas on the target ») must deliver a **deploy CI
      workflow**, not just an ad-hoc Keeper step: it (a) builds + deploys the
      `@zablab/solar@0.2.0` bundle under `ORION_SOLAR_ROOT` on the VPS, and (b)
-     flips `ORION_LSDP_MODE=dual` on the deployed Orion (`.env.orion` at étage-1 +
+     flips `ORION_LSDP_MODE=dual` on the deployed Orion (`.env.orion` at level-one +
      redeploy). Keeper owns the workflow; the flip stays the non-regressive,
      additive change Conduit cleared (A1.1.2). The reproducibility requirement of
      §2 now extends to the **deploy** itself — the dual/Solar-0.2.0 bring-up is a
@@ -500,7 +502,7 @@ questions are kept for the record, each followed by its **DECISION**.
    ship the floor first (unblocks the broadcast proof), upgrade to rich once the
    envelope lands — keeps the critical path short.
 
-   **DECISION (porteur, 2026-06-08): rich directly — no single-blueprint floor
+   **DECISION (maintainer, 2026-06-08): rich directly — no single-blueprint floor
    first.** The first LSDP broadcast IS the rich N-blueprint scene. This
    **overrides the §A1.3 "floor first" fallback and the hypothesis above**: the
    multi-blueprint envelope (Orion **#50** + Canvas **#30**, per Orion ADR 001) is
@@ -510,7 +512,7 @@ questions are kept for the record, each followed by its **DECISION**.
      Canvas client) and the M8 fixture carries N ≥ 2 distinct Blue blueprints bound
      to distinct components, compiling clean.
    - The §A1.3 / §6 single-blueprint scene remains a **valid degraded fallback only
-     if the envelope work slips and the porteur re-authorises a reduced first
+     if the envelope work slips and the maintainer re-authorises a reduced first
      broadcast** — it is no longer the planned first step.
    - Build ordering: Orion #50 and Canvas #30 (multi-blueprint) sequence **ahead of**
      the M8 rich-fixture issue (Pulsar #44) and the broadcast issue (Pulsar #46);

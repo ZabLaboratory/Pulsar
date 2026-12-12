@@ -1,6 +1,6 @@
 # Cut a Pulsar release and propagate it to consumers
 
-Current procedure for the 3.0.0 pipeline. Earlier release incidents are useful
+Procedure based on the 3.0.0 release pipeline. Verify the target workflow before publishing. Earlier release incidents are useful
 history, not instructions to bypass today's checks.
 
 ## Authority and completion

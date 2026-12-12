@@ -25,7 +25,6 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.join(HERE, "..")
 sys.path.insert(0, ROOT)
-from concordia.store import ConcordiaStore  # noqa: E402
 
 
 def sender_cmd(ffmpeg, port, seconds, passphrase, source_file):
@@ -52,7 +51,7 @@ def sender_cmd(ffmpeg, port, seconds, passphrase, source_file):
 def run_gateway(db, name, port, seconds, ffmpeg, passphrase, relay_port=None):
     env = dict(os.environ, CONCORDIA_SRT_PASSPHRASE=passphrase,
                CONCORDIA_FFMPEG=ffmpeg)
-    cmd = [sys.executable, "-m", "concordia.cli", "--db", db,
+    cmd = [os.environ.get("PULSAR_CONCORDIA", "pulsar-concordia"), "--db", db,
            "relay-srt" if relay_port else "ingest-srt",
            "--name", name, "--port", str(port), "--seconds", str(seconds),
            "--audio", "--low-latency"]
@@ -135,15 +134,13 @@ def main():
     results["reconnect_session"] = {"sender_exit": again.returncode,
                                     "gateway": json.loads(out)}
 
-    store = ConcordiaStore(db)
-    ref = store.get_by_name(name)
+    data = json.loads(subprocess.check_output([
+        os.environ.get("PULSAR_CONCORDIA", "pulsar-concordia"),
+        "--db", db, "inspect", "--name", name]))
     results["identity"] = {
-        "source_id": ref.source_id, "epoch": ref.epoch,
-        "epochs": store.epoch_history(ref.source_id),
-        "gaps": [g.to_dict() for g in store.gaps(ref.source_id)],
-        "audit": store.audit(ref.source_id),
+        "source_id": data["source"]["source_id"], "epoch": data["source"]["epoch"],
+        "epochs": data["epochs"], "gaps": data["gaps"], "audit": data["audit"],
     }
-    store.close()
     probe = subprocess.run(
         [args.ffmpeg.replace("ffmpeg", "ffprobe"), "-v", "error",
          "-count_frames", "-show_entries",

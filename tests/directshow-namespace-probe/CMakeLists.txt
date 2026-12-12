@@ -6,7 +6,7 @@ cmake_minimum_required(VERSION 3.28)
 add_executable(directshow-namespace-probe-test directshow-namespace-probe-test.cpp)
 
 target_include_directories(directshow-namespace-probe-test PRIVATE
-    "${CMAKE_CURRENT_SOURCE_DIR}/../../upstream/plugins/win-dshow"
+    "${PULSAR_UPSTREAM_DIR}/plugins/win-dshow"
 )
 
 set_target_properties(directshow-namespace-probe-test PROPERTIES

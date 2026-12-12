@@ -1,50 +1,29 @@
-# Pulsar — runbooks
+# Operating Pulsar
 
-> le 2026-12-08. Version : 3.0.2.
+## A Take does not commit
 
-## Take qui échoue ou qui ne commit pas
+Read `GetState` on the `pulsar-scene-switch` vendor. Match the intent and
+command to the accepted preparation on the same lane. Check revisions and
+typed errors. Reconcile `TakeCommitted`, frame ID and the role map before
+acting on a lost reply. Preserve retry identity. Check the common Program
+route for audio problems. Use the [canary guide](pulsar-dual-lane-canary.md)
+and [latency probe](probe-take-latency.md) to isolate the failing boundary.
 
-1. Lire `GetState` du vendor `pulsar-scene-switch` : révision courante,
-   préparation en cours, dernière erreur typée.
-2. Vérifier l'identité de commande : une commande périmée est rejetée par
-   design (ordre / révision). Ne pas renvoyer la même commande avec une
-   nouvelle identité sans comprendre le rejet.
-3. Vérifier qu'un `Prepare` a bien précédé le `Take` sur la même voie et la
-   même révision. Un `Take` sans préparation admise n'est pas un Take valide.
-4. Observer `TakeCommitted` et son identité de frame : sans cet événement,
-   le switch n'a pas eu lieu, même si l'UI l'affiche.
-5. Si l'audio Program ne suit pas : vérifier la route audio commune
-   explicite. Audio Preview et audio-follow-video sont hors contrat.
+## The runtime will not start
 
-## Le runtime ne démarre pas
+Verify a private runtime directory and lease, protected WebSocket configuration,
+an intact extracted tree and matching modules. Check readiness, authenticate
+and inspect capabilities. Use redacted `onLog` or `onPrismLog` callbacks.
+Compare the selected release manifest and hash with the installed archive
+and `pulsar.exe --version`. Rerun the host integration against those bytes.
+See [embedding](../PRISM-EMBEDDING.md), [ATL](atl-missing-build-failure.md)
+and [offline probe failures](offline-probe-suite-connection-refused.md).
 
-1. Vérifier l'identité runtime et le répertoire privé : une collision de
-   bail ou un répertoire réutilisé entre enfants vivants bloque le démarrage.
-2. Vérifier la config WebSocket par session : un échec de config protégée
-   annule le démarrage par design.
-3. Vérifier que l'arborescence extraite n'a pas été aplatie et qu'aucun
-   binaire d'une autre révision n'a été mélangé.
-4. `READY` absent = service/listener non prêt. Ne pas conclure sur la
-   présence du processus seul.
-5. Ne pas lire `child.stdout` directement pour diagnostiquer un secret :
-   passer par les logs redactés (`onLog` / `onPrismLog`).
+## Output or capture is wrong
 
-## Drift de version Prism ↔ Pulsar
-
-1. Lire `VERSION` dans Pulsar (3.0.2) et la version épinglée dans Prism
-   (`pulsar-bundle-full@3.0.1` au 2026-12-08).
-2. Vérifier le manifeste SHA-256 de la release et la version rapportée par
-   le binaire embarqué — pas seulement le lockfile.
-3. Ne pas déclarer une mise à jour terminée tant que le binaire embarqué ne
-   rapporte pas la nouvelle version et que les gates d'intégration n'ont pas
-   tourné contre ces octets.
-
-## Capture : quelle source, quel chemin
-
-- Scène composée (Solar/CEF) : `pulsar-browser` + `pulsar-capture-effects`.
-- `pulsar-scene-source` (`SetCaptureSource`) est legacy : il remplace les
-  items gérés et supprime les items antérieurs. Ne pas l'utiliser pour un
-  nouveau chemin ; ne pas l'étendre.
-- Une DLL présente dans l'archive ne prouve pas que la source est
-  opérationnelle : interroger `GetInputKindList` et le manifeste de
-  capabilities.
+- [Classify a failed start or disconnection](diagnose-a-failed-go-live.md).
+- [Choose the correct capture path](../architecture/capture-paths.md).
+  Check `GetInputKindList` before replacing managed scene items.
+- Check [D3D11 returns](d3d11-return-transport.md), [DirectShow leases](directshow-lease-watcher.md)
+  or [NVIDIA effect rollback](nv-filters-rollback.md).
+- [Verify a release and propagate it to consumers](cut-a-release-and-propagate.md).

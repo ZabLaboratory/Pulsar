@@ -364,9 +364,33 @@ void test_sweep_removes_orphans_and_is_idempotent()
 
 #endif // _WIN32
 
-int main()
+int main(int argc, char **argv)
 {
 #ifdef _WIN32
+    if (argc == 2 && std::string(argv[1]) == "--read-only-owners") {
+        // Complement the privileged substitution tests with real foreign
+        // objects. Access errors must never count as a mismatched SID.
+        wchar_t system[MAX_PATH]{};
+        const auto length = GetSystemDirectoryW(system, MAX_PATH);
+        PULSAR_CHECK(length > 0 && length < MAX_PATH);
+        const fs::path directory(system);
+        for (const auto &path : {directory, directory / L"kernel32.dll"}) {
+            HANDLE h = CreateFileW(path.c_str(), READ_CONTROL, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                                   nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT,
+                                   nullptr);
+            PULSAR_CHECK(h != INVALID_HANDLE_VALUE);
+            const auto result = pulsar_dir::check_handle_owner(h, "read-only foreign owner");
+            CloseHandle(h);
+            PULSAR_CHECK(result == pulsar_dir::OwnerCheck::mismatch);
+        }
+        PULSAR_CHECK(pulsar_dir::check_handle_owner(INVALID_HANDLE_VALUE, "invalid handle") ==
+                     pulsar_dir::OwnerCheck::error);
+        test_reboot_against_own_directory_succeeds();
+        test_verify_owned_by_current_token_on_our_own_file();
+        std::puts("Read-only file and directory owner checks passed");
+        return EXIT_SUCCESS;
+    }
+    PULSAR_CHECK(argc == 1);
     test_fresh_directory_gets_protected_single_ace_dacl();
     test_reboot_against_own_directory_succeeds();
     test_reparse_point_is_refused();
@@ -393,6 +417,8 @@ int main()
 
     std::fprintf(stdout, "dir-hardening-probe-test: all assertions passed\n");
 #else
+    (void)argc;
+    (void)argv;
     std::fprintf(stdout, "dir-hardening-probe-test: Windows-only, nothing to exercise on this platform\n");
 #endif
     return EXIT_SUCCESS;

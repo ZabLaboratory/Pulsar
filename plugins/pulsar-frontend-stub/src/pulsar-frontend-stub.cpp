@@ -68,6 +68,7 @@
 #include <condition_variable>
 #include <cstdio>
 #include <cstdlib>
+#include <charconv>
 #include <cstdint>
 #include <cstring>
 #include <ctime>
@@ -4483,6 +4484,16 @@ public:
             {"frame_id", frameId}, {"pts_ns", ptsNs}, {"program_lane_id", roleMap_["on_air"]},
             {"preview_lane_id", roleMap_["preview"]}, {"previous_role_map", previousRoles}};
         json event = eventFor("TakeCommitted", take, extra, "ready", previous);
+        // Emit the boundary once, independently of command replays and WebSocket subscribers.
+        calldata_t fact;
+        calldata_init(&fact);
+        calldata_set_string(&fact, "intent_id", take.intentId.c_str());
+        calldata_set_string(&fact, "command_id", take.commandId.c_str());
+        calldata_set_string(&fact, "scene", take.scene.c_str());
+        calldata_set_int(&fact, "frame_id", frameId);
+        calldata_set_int(&fact, "pts_ns", ptsNs);
+        signal_handler_signal(obs_get_signal_handler(), "pulsar_take_committed", &fact);
+        calldata_free(&fact);
         // Keep the original Dispatch(Take) response (TakeAccepted) in the
         // idempotency map. The terminal commit is a one-shot VendorEvent, not
         // a replacement response for an exact retry of the command.
@@ -5441,7 +5452,8 @@ PresetSet presetsForFamily(const std::string &family)
 // relies on to pick a name (plugin-main.cpp:kPresetPropNames, "first match wins").
 const char *presetPropForId(const char *id, const char *familyProp)
 {
-    if (std::strcmp(id, "jim_nvenc") == 0 || std::strcmp(id, "ffmpeg_nvenc") == 0)
+    if (std::strcmp(id, "jim_nvenc") == 0 || std::strcmp(id, "ffmpeg_nvenc") == 0 ||
+        std::strcmp(id, "obs_nvenc_h264_cuda") == 0)
         return "preset2";
     return familyProp;
 }
@@ -6854,8 +6866,11 @@ bool PulsarFrontendAPI::setup()
     // fallback remains byte-identical when the env var is unset.
     int keyintSec = 2;
     if (const char *e = std::getenv("PULSAR_VIDEO_KEYINT_SEC"); e && *e) {
-        int v = std::atoi(e);
-        if (v >= 0 && v <= 20) keyintSec = v;
+        int v = 0;
+        const char *end = e + std::strlen(e);
+        const auto parsed = std::from_chars(e, end, v);
+        if (parsed.ec == std::errc{} && parsed.ptr == end && *e != '-' && v <= 20)
+            keyintSec = v;
         else blog(LOG_WARNING, "[pulsar-frontend-stub] PULSAR_VIDEO_KEYINT_SEC=%s "
                   "rejected (0..20); using 2", e);
     }
@@ -8497,6 +8512,8 @@ extern "C" void pulsar_frontend_init(void)
     g_runtimeTelemetry.install();
     pulsar_transition::register_preview_frame_source();
     auto *api = new PulsarFrontendAPI();
+    signal_handler_add(obs_get_signal_handler(),
+        "void pulsar_take_committed(string intent_id, string command_id, string scene, int frame_id, int pts_ns)");
     g_api = api;
     obs_frontend_set_callbacks_internal(api);
     obs_set_ui_task_handler(pulsar_ui_task_handler);

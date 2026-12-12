@@ -1,60 +1,51 @@
-# Qualification du programme sur écran
+# Qualify Program presentation at 144 Hz
 
-Module interne de qualification chargé seulement dans le runtime isolé. Il crée
-une fenêtre Win32 physique 1280×720 à (320,180), puis un vrai `obs_display` qui
-dessine `obs_render_main_texture`. Son `post_load` vérifie la vraie vidéo du boot
-OBS à 1280×720,144/1 et refuse l'affichage sinon. Aucun reset vidéo par ce module,
-aucun flux réseau ou enregistrement automatique.
+This internal Windows harness creates a physical 1280×720 window at (320,180)
+and draws `obs_render_main_texture` through `obs_display`. It refuses to run
+unless OBS already reports 1280×720 at 144/1. It does not reset video, start
+a recording or publish a stream.
 
-`PULSAR_QUAL_DISPLAY_ENABLE=1` active le module. `PULSAR_QUAL_DRAW_MARKER=0` désactive
-le marqueur d'observation. Sinon seize cellules 4×8 à (8+4i,8), i=0..15, portent
-les bits LSB-first du compteur de draw modulo65536 (blanc=1, noir=0). Ce marqueur
-appartient exclusivement au harnais, après le dessin du vrai programme.
+## Build in isolation
 
-`PULSAR_QUAL_DRAW_TRACE` désigne le CSV de QPC début/fin et PTS vidéo. Les lignes
-sont stockées dans un tableau fixe en mémoire et écrites après retrait du callback.
-`PULSAR_QUAL_DISPLAY_STOP` est un fichier de contrôle optionnel pour fermer la
-fenêtre et vider les mesures sans toucher les autres processus.
-
-`PULSAR_QUAL_FRAME_LATENCY` vaut 0 (défaut : aucune propriété) ou 1/2/3. Ces trois
-valeurs marquent le HWND par `Pulsar.ProgramFrameLatency` avant création du display,
-pour le backend expérimental isolé. Le programme et le marqueur restent identiques.
-
-La propriété `Pulsar.ProgramPresentTrace=1` demande une trace mémoire bornée du
-backend (désactivable par `PULSAR_QUAL_PRESENT_TRACE=0`). Après désactivation du
-display et retrait du callback, la sonde appelle les exports diagnostiques de la
-vraie swapchain sous verrou graphique. Les JSON/CSV désignés par
-`PULSAR_QUAL_PRESENT_SNAPSHOT` / `PULSAR_QUAL_PRESENT_TRACE_PATH` sont écrits après
-libération du verrou. Les HRESULT et compteurs restent bruts ; un échec DXGI
-n'est pas transformé en observation de présentation.
-
-Le contrôleur se lance avec `run-display.py --output <dossier-remise> --run <id>
---mode batch --seconds 12 --queue on --marker on --frame-latency 0`.
-Il utilise un profil privé temporaire, attend le vrai boot 144 et le `ready` de
-la fixture, puis laisse l'observateur déclencher le HTTP start. Le dossier de
-remise reçoit controller-state.json. Un controller-command.json portant un
-command_id unique accepte action=load (run,mode,seconds,queue) ou action=stop.
-La trace de dessin d'un processus qui parcourt plusieurs URL reste sous l'ID
-initial. Une comparaison sans marqueur exige un nouveau processus avec marker=off.
-
-## Compilation isolée
-
-La configuration CMake produit la DLL dans son dossier binaire. Les headers OBS
-doivent correspondre au runtime ; l'import library doit provenir de son obs.dll.
-Le helper `build.cmd <runtime-absolu>` génère les imports et compile avec MSVC
-détecté par vswhere, dans `build/display144` du dépôt.
+Match the headers to the runtime and generate imports from its `obs.dll`.
+`build.cmd <absolute-runtime-path>` finds MSVC through vswhere and builds
+under `build/display144`. Alternatively use the matching paths with CMake.
 
 ```powershell
 cmake -S tests/program-display-144 -B build/program-display-144 -A x64 `
-  -DPULSAR_OBS_IMPORT_LIB=<obs.lib-absolu> -DPULSAR_LIBOBS_ROOT=<source-obs-absolue>
+  -DPULSAR_OBS_IMPORT_LIB=<absolute-obs.lib> -DPULSAR_LIBOBS_ROOT=<absolute-obs-source>
 cmake --build build/program-display-144 --config RelWithDebInfo --parallel 1
 ctest --test-dir build/program-display-144 -C RelWithDebInfo --output-on-failure
 ```
 
-Les chemins absolus, identifiants de run et répertoires de sortie sont des arguments
-de l'opérateur. Les profils et mots de passe éphémères restent dans le temporaire
-privé. Le contrôleur ne commence pas la fixture : l'observateur possède le départ
-HTTP et la mesure écran. Le build et les tests CPU ne chargent aucun runtime.
+CPU tests alone do not load the runtime. Load the module in an isolated
+runtime only. Keep temporary credentials and profiles private.
 
-Propriétaire : contribution native `/root/pulsar`, Q-task `pulsar-affichage-144`.
-Ce module est un instrument de test, pas une API hôte ou un composant livré.
+## Observe a run
+
+Set `PULSAR_QUAL_DISPLAY_ENABLE=1`. The optional marker uses sixteen 4×8
+cells at (8+4i,8), least significant bit first, white for 1, encoding the
+draw counter modulo 65536. The harness draws it after Program. For an
+unmarked comparison start a new process with `PULSAR_QUAL_DRAW_MARKER=0`.
+
+```text
+run-display.py --output <output-dir> --run <id> --mode batch --seconds 12 --queue on --marker on --frame-latency 0
+```
+
+The controller waits for the real 144 Hz boot and fixture readiness.
+The independent observer triggers the HTTP start and measures the display.
+Read `controller-state.json`. A unique `command_id` in `controller-command.json`
+can request `load` with run, mode, seconds and queue, or `stop`. Across URL
+changes the draw trace retains the original process run ID.
+
+| Control | Effect |
+|---|---|
+| `PULSAR_QUAL_FRAME_LATENCY` | Zero leaves the window unmarked. Values 1–3 set `Pulsar.ProgramFrameLatency` before display creation. |
+| `PULSAR_QUAL_DRAW_TRACE` | CSV of QPC entry/exit and video PTS buffered until callback removal. |
+| `PULSAR_QUAL_DISPLAY_STOP` | Optional control file to close the window and flush observations. |
+| `PULSAR_QUAL_PRESENT_TRACE` | Set to 0 to disable the bounded backend trace requested by `Pulsar.ProgramPresentTrace`. |
+| `PULSAR_QUAL_PRESENT_SNAPSHOT` and `PULSAR_QUAL_PRESENT_TRACE_PATH` | JSON and CSV destinations. Read swap-chain state under the graphics lock after disabling the display and removing callbacks. Serialize outside the lock. |
+
+Keep raw HRESULTs and counts. A failed DXGI query provides no presentation
+observation. See [patch 0065](../../docs/LIBOBS-CHANGES.md#0065--opt-in-program-swap-chain-queue)
+for the difference between submission, presentation and physical scanout.

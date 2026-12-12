@@ -133,6 +133,13 @@ endif()
 # ----------------------------------------------------------------------------
 enable_testing()
 
+option(PULSAR_BUILD_TRINITY "Build Trinity processes and the Continuum engine module" ON)
+if(PULSAR_BUILD_TRINITY)
+    add_subdirectory(trinity)
+    add_subdirectory(plugins/pulsar-continuum)
+    add_dependencies(pulsar-trinity pulsar-continuum)
+endif()
+
 # A4/H1 (Linux, iteration 3): the pure-logic native tests need neither
 # OBS, a GPU, nor a running Pulsar process, so they are wired on every
 # platform. The intrinsically-Windows tests stay in the WIN32 block

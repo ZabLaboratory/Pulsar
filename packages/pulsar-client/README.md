@@ -473,7 +473,7 @@ capability before presenting it as an audio device.
 
 ### Deterministic scene switching
 
-There is no typed `sceneSwitch` namespace in 3.0.0. Use the explicit vendor:
+There is no typed `sceneSwitch` namespace in 3.0.3. Use the explicit vendor:
 
 ```js
 const state = await pulsar.obs.call("CallVendorRequest", {
@@ -676,7 +676,7 @@ both the request and response payloads.
 ## Versioning
 
 Tracks Pulsar's [`VERSION` file](https://github.com/ZabLaboratory/Pulsar/blob/main/VERSION)
-in lockstep — this package's `3.0.0` matches Pulsar `3.0.0`.
+in lockstep — this package's `3.0.3` matches Pulsar `3.0.3`.
 
 - **Patch** — bug fixes, no surface change.
 - **Minor** — new typed wrapper over an additive `pulsar:*` request

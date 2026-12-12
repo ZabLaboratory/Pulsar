@@ -19,6 +19,10 @@ namespace pulsar_dir {
 
 #if defined(_WIN32)
 
+// The caller keeps the handle open. READ_CONTROL is sufficient.
+enum class OwnerCheck { match, mismatch, error };
+OwnerCheck check_handle_owner(HANDLE handle, const std::string &context);
+
 // N1 (three of the four named gestures): ensures `dir` exists and
 // carries a protected, current-user-only DACL.
 //

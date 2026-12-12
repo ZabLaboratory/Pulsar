@@ -1,0 +1,27 @@
+From: ClodoCapeo <159788250+ClodoCapeo@users.noreply.github.com>
+Date: Sat, 12 Dec 2026 10:25:56 +0100
+Subject: [PATCH] Declare ROI on legacy QSV encoders
+
+Apply the counterpart of patches-linux/0067-fix-obs-qsv11-roi-cap-v1.patch to Windows.
+
+---
+--- a/plugins/obs-qsv11/obs-qsv11.c
++++ b/plugins/obs-qsv11/obs-qsv11.c
+@@ -1296,7 +1296,7 @@
+ 	.get_name = obs_qsv_getname_v1,
+ 	.create = obs_qsv_create_tex_h264,
+ 	.destroy = obs_qsv_destroy,
+-	.caps = OBS_ENCODER_CAP_DYN_BITRATE | OBS_ENCODER_CAP_PASS_TEXTURE | OBS_ENCODER_CAP_DEPRECATED,
++	.caps = OBS_ENCODER_CAP_DYN_BITRATE | OBS_ENCODER_CAP_PASS_TEXTURE | OBS_ENCODER_CAP_DEPRECATED | OBS_ENCODER_CAP_ROI,
+ 	.encode_texture2 = obs_qsv_encode_tex,
+ 	.update = obs_qsv_update,
+ 	.get_properties = obs_qsv_props_h264,
+@@ -1320,7 +1320,7 @@
+ 	.get_extra_data = obs_qsv_extra_data,
+ 	.get_sei_data = obs_qsv_sei,
+ 	.get_video_info = obs_qsv_video_info,
+-	.caps = OBS_ENCODER_CAP_DYN_BITRATE | OBS_ENCODER_CAP_INTERNAL | OBS_ENCODER_CAP_DEPRECATED,
++	.caps = OBS_ENCODER_CAP_DYN_BITRATE | OBS_ENCODER_CAP_INTERNAL | OBS_ENCODER_CAP_DEPRECATED | OBS_ENCODER_CAP_ROI,
+ };
+ 
+ struct obs_encoder_info obs_qsv_encoder_tex_v2 = {

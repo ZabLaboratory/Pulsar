@@ -22,7 +22,9 @@ def is_scene_switch_vendor_event(event: dict) -> bool:
     )
 
 
-async def run(repo: pathlib.Path, exe: pathlib.Path, cycles: int, abort_race: bool = False, prepare_timeout: bool = False, freeze_race: bool = False, capture_window: str | None = None, cef_workload: bool = False, frame_evidence: pathlib.Path | None = None) -> None:
+async def run(repo: pathlib.Path, exe: pathlib.Path, cycles: int, abort_race: bool = False, prepare_timeout: bool = False, freeze_race: bool = False, capture_window: str | None = None, cef_workload: bool = False, frame_evidence: pathlib.Path | None = None, encoder: str = "x264",
+              recording_dir: pathlib.Path = pathlib.Path("D:/Temp/probe247-recordings"),
+              check_hints: bool = False) -> None:
     p = load_probe(repo)
     schema = json.loads((repo / "scripts/contracts/scene_switch_v1/schema.json").read_text(encoding="utf-8"))
     validator = Draft202012Validator(schema)
@@ -35,8 +37,8 @@ async def run(repo: pathlib.Path, exe: pathlib.Path, cycles: int, abort_race: bo
     os.environ["PULSAR_RUNTIME_INSTANCE_ID"] = "probe247-runtime"
     process = p.PulsarProcess(
         exe,
-        "x264",
-        pathlib.Path("D:/Temp/probe247-recordings"),
+        encoder,
+        recording_dir,
         runtime_id="probe247-runtime",
         capture_window=capture_window,
         cef_workload=cef_workload,
@@ -77,6 +79,26 @@ async def run(repo: pathlib.Path, exe: pathlib.Path, cycles: int, abort_race: bo
             p.assert_success(await p.request(inbox, ws, "StartRecord", "p247-start-record"), "StartRecord")
             await p.wait_event(inbox, ws, "RecordStateChanged", lambda d: d.get("outputState") == "OBS_WEBSOCKET_OUTPUT_STARTED", timeout=20)
 
+            if check_hints:
+                # A stale frame must reach the frontend rejection path (calldata lifetime).
+                region = {"top": 0, "bottom": 128, "left": 0, "right": 256,
+                          "class": "text", "priority": 0.1}
+                reasons = set()
+                for n in range(200):
+                    accepted = n % 2 == 0
+                    result = await p.request(inbox, ws, "CallVendorRequest", f"roi-{n}", {
+                        "vendorName": "pulsar", "requestType": "SetSceneHints",
+                        "requestData": {"frame_id": n + 2 if accepted else 1, "regions": [region]}})
+                    p.assert_success(result, "SetSceneHints")
+                    response = result["responseData"]["responseData"]
+                    reason = response.get("reason", "")
+                    if response.get("accepted") != accepted or (reason != "ok" if accepted else not reason or reason == "ok"):
+                        raise RuntimeError(f"unexpected scene hint response at {n}: {response}")
+                    reasons.add(reason)
+                if len(reasons) != 2:
+                    raise RuntimeError("unstable scene hint rejection reason")
+                print(json.dumps({"scene_hints": 200, "reasons": sorted(reasons)}), flush=True)
+
             sent = 0
             last_frame = last_pts = -1
             seen_vendor_events = []
@@ -115,10 +137,16 @@ async def run(repo: pathlib.Path, exe: pathlib.Path, cycles: int, abort_race: bo
                     record["committed_frame_id"] = committed["frame_id"]
                     record["committed_pts_ns"] = committed["pts_ns"]
                 captured_frames.append(record)
-            async def vendor(reqid, rtype, data, event=True):
+            async def vendor(reqid, rtype, data, event=True, allow_pending_gate=False):
                 nonlocal sent
                 sent += 1
                 response = await p.request(inbox, ws, "CallVendorRequest", reqid, {"vendorName":"pulsar-scene-switch", "requestType":rtype, "requestData":data})
+                # A pending Take freezes every mutation, including an exact
+                # retry. Only the vendor can replay the acceptance after thaw.
+                status = response.get("requestStatus", {})
+                if (allow_pending_gate and rtype == "Take" and status.get("code") == 702
+                        and status.get("comment") == "PREVIEW_FROZEN: WebSocket mutation rejected while a dual-lane Take is pending."):
+                    return None
                 p.assert_success(response, f"CallVendorRequest/{rtype}")
                 inner = ((response.get("responseData") or {}).get("responseData") or {})
                 if event:
@@ -222,8 +250,8 @@ async def run(repo: pathlib.Path, exe: pathlib.Path, cycles: int, abort_race: bo
                 take_ok = await vendor(f"call-{take_id}", "Take", take)
                 if take_ok["event_type"] != "TakeAccepted": raise RuntimeError(take_ok)
                 await vendor_event("TakeAccepted", take_id)
-                take_replay_pending = await vendor(f"replay-pending-{take_id}", "Take", take)
-                if json.dumps(take_replay_pending, sort_keys=True, separators=(",",":")) != json.dumps(take_ok, sort_keys=True, separators=(",",":")):
+                take_replay_pending = await vendor(f"replay-pending-{take_id}", "Take", take, allow_pending_gate=True)
+                if take_replay_pending is not None and json.dumps(take_replay_pending, sort_keys=True, separators=(",",":")) != json.dumps(take_ok, sort_keys=True, separators=(",",":")):
                     raise RuntimeError(f"Take retry before terminal was not byte-equivalent to initial TakeAccepted: {take_ok} != {take_replay_pending}")
                 pending_state = await state()
                 if pending_state["state"] not in ("take_accepted", "ready"):
@@ -234,10 +262,24 @@ async def run(repo: pathlib.Path, exe: pathlib.Path, cycles: int, abort_race: bo
                     # subsequent WebSocket request is handled; that is a
                     # post-boundary observation, not a blocked GetState.
                     frozen = await p.request(inbox, ws, "CreateInput", f"freeze-{n}", {"sceneName":scene,"inputName":f"frozen-{n}","inputKind":"color_source_v3","inputSettings":{"color":4278190335,"width":16,"height":16},"sceneItemEnabled":True})
-                    if (frozen.get("requestStatus") or {}).get("result"):
-                        raise RuntimeError("Preview mutation succeeded while Take was pending")
-                double = await vendor(f"double-{n}", "Take", {**take,"command_id":f"double-{n}"})
-                if double["event_type"] != "CommandRejected": raise RuntimeError(double)
+                    freeze_status = frozen.get("requestStatus") or {}
+                    if freeze_status.get("result"):
+                        # The previous GetState is a snapshot. Only classify the edit
+                        # as post-commit if the terminal event already preceded the
+                        # edit response on this socket. Keep the event for validation.
+                        if not any(
+                            is_scene_switch_vendor_event(e)
+                            and e["eventData"]["eventData"].get("command_id") == take_id
+                            and e["eventData"]["eventData"].get("event_type") == "TakeCommitted"
+                            for e in inbox.events
+                        ):
+                            raise RuntimeError("Preview mutation succeeded before commit evidence")
+                        removed = await p.request(inbox, ws, "RemoveInput", f"cleanup-{n}", {"inputName": f"frozen-{n}"})
+                        p.assert_success(removed, "Remove post-commit probe input")
+                    elif freeze_status.get("code") != 702 or "PREVIEW_FROZEN" not in freeze_status.get("comment", ""):
+                        raise RuntimeError(f"Unexpected Preview mutation refusal: {freeze_status}")
+                double = await vendor(f"double-{n}", "Take", {**take,"command_id":f"double-{n}"}, allow_pending_gate=True)
+                if double is not None and double["event_type"] != "CommandRejected": raise RuntimeError(double)
                 committed = await vendor_event("TakeCommitted", take_id)
                 take_replay_after = await vendor(f"replay-after-{take_id}", "Take", take)
                 if json.dumps(take_replay_after, sort_keys=True, separators=(",",":")) != json.dumps(take_ok, sort_keys=True, separators=(",",":")):
@@ -264,6 +306,24 @@ async def run(repo: pathlib.Path, exe: pathlib.Path, cycles: int, abort_race: bo
                 with exe.open("rb") as binary:
                     exe_sha256 = hashlib.file_digest(binary, "sha256").hexdigest()
                 frame_evidence.write_text(json.dumps({"format":"probe-247-frame-evidence.v1","capture_mode":"cef_only" if cef_workload and not capture_window else "wgc_cef","exe_sha256":exe_sha256,"samples":captured_frames}, indent=2) + "\n", encoding="utf-8")
+            if check_hints:
+                stopped = await p.request(inbox, ws, "StopRecord", "stop-roi", {})
+                status = stopped["requestStatus"]
+                if not status["result"]:
+                    if status.get("code") != 702 or "accepted the stop" not in status.get("comment", ""):
+                        p.assert_success(stopped, "StopRecord")
+                    print("StopRecord pending, checking final state", flush=True)
+                for attempt in range(100):
+                    reply = await p.request(inbox, ws, "GetRecordStatus", f"state-roi-{attempt}", {})
+                    p.assert_success(reply, "GetRecordStatus")
+                    if reply["responseData"]["outputActive"] is False:
+                        break
+                    await asyncio.sleep(0.1)
+                else:
+                    raise RuntimeError("recording never became inactive")
+                for line in process.lines:
+                    if "pulsar-take-idr" in line or "pulsar-continuum |" in line:
+                        print(line, flush=True)
             print(json.dumps({"cycles":cycles,"vendor_attempts":sent,"last_frame_id":last_frame,"last_pts_ns":last_pts}), flush=True)
     finally:
         process.shutdown()
@@ -328,6 +388,9 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--repo", type=pathlib.Path, required=True)
     ap.add_argument("--exe", type=pathlib.Path, required=True)
+    ap.add_argument("--encoder", choices=("x264", "nvenc"), default="x264")
+    ap.add_argument("--recording-dir", type=pathlib.Path, default=pathlib.Path("D:/Temp/probe247-recordings"))
+    ap.add_argument("--check-hints", action="store_true", help="Exercise 200 live ROI calls and close the recording")
     ap.add_argument("--cycles", type=int, default=100)
     ap.add_argument("--cache-pressure", action="store_true")
     ap.add_argument("--abort-race", action="store_true")
@@ -339,6 +402,6 @@ if __name__ == "__main__":
     args = ap.parse_args()
     if args.frame_evidence and not args.cef_workload:
         ap.error("--frame-evidence requires --cef-workload")
-    asyncio.run(run(args.repo, args.exe, args.cycles, args.abort_race, args.prepare_timeout, args.freeze_race, args.capture_window, args.cef_workload, args.frame_evidence))
+    asyncio.run(run(args.repo, args.exe, args.cycles, args.abort_race, args.prepare_timeout, args.freeze_race, args.capture_window, args.cef_workload, args.frame_evidence, args.encoder, args.recording_dir, args.check_hints))
     if args.cache_pressure:
         asyncio.run(cache_pressure(args.repo, args.exe))
