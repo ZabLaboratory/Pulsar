@@ -1,14 +1,19 @@
 # Pulsar objectif 2 — Document de décision go-live, 15 janvier 2027
 
-**Date :** 2026-12-09 (mise à jour Phase 6)
-**Statut :** document de décision, sans code, rien poussé, rien en production.
+**Date :** 2026-12-09 (mise à jour Phase 6 ; bandeau d'état 2026-12-12)
+**Statut :** document de décision. **Depuis : encodeur rebasé/testé
+Linux/mergé dans main (`ef2f3a08`), dispatcher IDR défaut `off`, ROI
+carte défaut opt-in off, GOP défaut 2 s — rien activé, rien déployé.
+Les critères go/no-go ci-dessous restent la règle ; ils attendent les
+chiffres PC (MSVC, reconfigure NVENC, 100 Takes, VMAF, Twitch GOP 10).
+Voir `REBASE-LINUX-2026-12-11.md`.**
 **Live :** vendredi 15 janvier 2027, 3 000 spectateurs, charge vidéo sur Twitch, ingest H.264 CBR.
 **PC live :** Desktop-6DJBJGG, RTX 3070 (Ampere, NVENC 7e gén. : H.264/HEVC seulement).
 **Règle de lecture :** tout ce qui n'est pas prouvé sur Windows reste **non prouvé**. Aucun chiffre de ce
 document n'est une mesure Windows — les mesures citées sont Linux (VM sans GPU) ou des vérifications
 statiques. La preuve Windows attend le pack Phase 4 (`~/workspace/pulsar-encoder/pc-pack/`,
 branche d'intégration `Anaïs-Recherche-pulsar-encoder-validation`, tête `80284309`).
-**Main Pulsar :** `66bff3f3` inchangée. Zéro run CI Lumencast. Blue / Grid non touchés.
+**Main Pulsar :** `66bff3f3` à la rédaction ; `ef2f3a08` au 2026-12-12 (encodeur mergé). Zéro run CI volontaire.
 **NVENC AV1 :** hors scope live — projet compatibilité matériel long terme (décision Mathias 2026-12-09).
 La RTX 3070 ne peut pas encoder AV1.
 **Phase 6 :** mise à jour avec les mesures Phase 5 (corpus 30 s v2 + VMAF, dispatcher IDR unifié,

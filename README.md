@@ -7,11 +7,11 @@
 
 **A programmable live production engine, built on OBS.**
 
-> **Version du code source au 10 décembre 2026** — Pulsar 3.0.3 intègre la présentation des textures Vision prêtes sur la sortie Program (#307) et la mise à jour des dépendances de production (#308).
+> **État au 12 décembre 2026** — main `ef2f3a08` : Pulsar 3.0.3 (présentation Vision Program #307, dépendances #308), **socle Linux mergé** (`scripts/build-linux.sh` réel, série `patches-linux/` 0066–0071, tarball vérifié, flux RTMP local prouvé — voir `docs/linux-port/INSTALL.md`), **trinité Concordia/Theseus/Continuum mergée** (rien activé par défaut, plugin Continuum inerte sans env — voir `docs/trinity/`), **encodeur objectif 2 rebasé/testé Linux/mergé** (GOP Take, ROI, dispatcher IDR défaut `off`, CTest Linux 14/14 — voir `docs/encoder-bench/REBASE-LINUX-2026-12-11.md`). Notes : Pulsar 16/20, Concordia 15/20, Theseus 16/20, Continuum 15,5/20. Reste ouvert : `docs/RESTE-A-FAIRE.md`.
 
 ## Ce que c'est
 
-Pulsar est un fork d'OBS réduit à un **service headless Windows x64**, piloté
+Pulsar est un fork d'OBS réduit à un **service headless Windows x64** (release) et **Linux x86_64** (socle mergé, tarball non signé), piloté
 en WebSocket (obs-websocket v5 + vendors). Capture, composition GPU, encodage,
 enregistrement, multi-destinations RTMP/RTMPS, replay, caméra virtuelle.
 
@@ -25,9 +25,10 @@ restent attachés pendant le switch.
 
 - **Pas OBS Studio.** Pas de fenêtre OBS, pas d'UI, pas d'hôte généraliste de
   plugins OBS. C'est un moteur headless piloté par une application hôte.
-- **Pas multi-plateforme.** Runtime natif **Windows x64 uniquement**. Les
-  packages JavaScript sont ESM (Node.js 18+) mais ne pilotent qu'un runtime
-  Windows.
+- **Pas multi-plateforme au sens large.** Runtime natif **Windows x64** (release
+  signée par manifeste) + **Linux x86_64 headless** (Ubuntu 24.04 vérifié en VM,
+  GPU/encodeurs matériels non prouvés, tarball non signé, pas de `.deb`/AppImage).
+  Les packages JavaScript sont ESM (Node.js 18+).
 - **Pas un outil d'authoring de scènes.** L'application hôte possède
   l'authoring, l'interface opérateur et l'automatisation. Pulsar possède
   l'exécution média locale.
@@ -59,7 +60,7 @@ Dépôts liés (org `ZabLaboratory`, sauf mention) : Prism, Orion, Solar,
 | Élément | Valeur |
 |---|---|
 | Pulsar | **3.0.3** (`VERSION`) |
-| libobs | fork patché, **61 patch files** — voir `docs/LIBOBS-CHANGES.md` |
+| libobs | fork patché, **62 patch files** dans `patches/` (jusqu'à 0065) + série Linux `patches-linux/` 0066–0071 (34 patches appliqués au build Linux) — voir `docs/LIBOBS-CHANGES.md` et `docs/linux-port/NUMEROTATION-PATCHES.md` |
 | obs-websocket | v5 + vendors Pulsar |
 | Packages npm | `@clodocapeo/pulsar-bundle-full`, `-bundle`, `-client` |
 | Prism (consommateur) | voir la version épinglée dans le lockfile de Prism |
@@ -120,15 +121,18 @@ La commande affiche `3.0.3`. Les archives du client TypeScript et des deux bundl
   `is_secret: true` — la taille vient des digests SHA-256 dans les manifestes
   `evidence/`. Suivi : exclure `evidence/` du scan ou régénérer un baseline
   allégé (voir `docs/WORK-ITEMS.md` PUL-P0-2).
-- **Windows-only (limite structurelle, pas un bug).** Aucune preuve publique
+- **Preuves GPU/Windows incomplètes.** Le socle Linux est prouvé en VM
+  (llvmpipe, x264, RTMP local) ; encode réel VAAPI/NVENC/QSV Linux, MSVC,
+  reconfigure NVENC, 100 Takes, VMAF et Twitch GOP 10 attendent le PC/GPU.
+  Aucune preuve publique
   de performance (latence de Take, charge GPU/CPU, stabilité longue durée)
   n'est publiée : les affirmations de production sont rapportées, non
   vérifiées en live. Voir `docs/WORK-ITEMS.md` (axe Performance).
 - **Bus factor 1.** Un seul mainteneur, 7 stars, 0 fork. Le fork libobs
-  (61 patch files) est une dette de maintenance amont permanente.
+  (62 patch files + série Linux 0066–0071) est une dette de maintenance amont permanente.
 - **Fork OBS.** Chaque montée de version amont impose de rejouer les
-  61 patch files ; aucune politique de rebase documentée n'est visible dans ce
-  README — voir `docs/adr/ADR-INDEX.md`.
+  62 patch files (+ série Linux) ; politique de numérotation/rebase :
+  `docs/linux-port/NUMEROTATION-PATCHES.md` ; voir aussi `docs/adr/ADR-INDEX.md`.
 
 ## Docs
 
@@ -137,6 +141,9 @@ La commande affiche `3.0.3`. Les archives du client TypeScript et des deux bundl
 - [docs/runbooks/](docs/runbooks/) — runbooks (Take qui échoue, runtime qui ne démarre pas, drift de version).
 - [docs/adr/ADR-INDEX.md](docs/adr/ADR-INDEX.md) — index ADR, historique conservé.
 - [docs/WORK-ITEMS.md](docs/WORK-ITEMS.md) — problèmes, gravités, actions vers 20/20.
-- [docs/RESTE-A-FAIRE.md](docs/RESTE-A-FAIRE.md) — ce qui reste à faire (preuves PC, décisions Mathias, long terme), état 2026-12-10.
+- [docs/RESTE-A-FAIRE.md](docs/RESTE-A-FAIRE.md) — ce qui reste à faire (preuves PC, décisions Mathias, long terme), état 2026-12-12.
+- [docs/linux-port/INSTALL.md](docs/linux-port/INSTALL.md) — installation Linux (tarball, build, limites).
+- [docs/trinity/README.md](docs/trinity/README.md) — trinité Concordia/Theseus/Continuum (mergée, rien activé par défaut).
+- [docs/encoder-bench/REBASE-LINUX-2026-12-11.md](docs/encoder-bench/REBASE-LINUX-2026-12-11.md) — encodeur objectif 2 rebasé/mergé, reste PC.
 - Repo : `docs/PROTOCOL.md`, `docs/PRISM-EMBEDDING.md`,
   `docs/LIBOBS-CHANGES.md`, `CHANGELOG.md`, `packages/*/README.md`.

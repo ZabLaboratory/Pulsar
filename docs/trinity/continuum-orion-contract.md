@@ -1,6 +1,9 @@
 # Continuum — contrat Orion ↔ Continuum (complet, 2026-12-11)
 
-Statut : implémenté et exercé sur branche `Anaïs-Recherche-trinite-continuum`.
+Statut : implémenté et exercé sur branche `Anaïs-Recherche-trinite-continuum`,
+**mergé dans main (`ef2f3a08`) ; le vrai Orion émet désormais les
+intents (émetteur socket Unix, inerte sans env, ack p50 0,072 ms,
+replay prouvé — voir `max-integration.md`), en plus du harnais.**
 Orion est un repo ZabLaboratory séparé (décisions, 16 ADR) : **aucun code
 Orion n'est modifié**. Le contrat ci-dessous est la seule interface ; il a
 été exercé par un harnais fidèle au contrat (`tools/show_e2e.py`, classe

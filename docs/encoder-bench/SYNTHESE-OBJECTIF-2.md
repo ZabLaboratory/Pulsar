@@ -1,15 +1,21 @@
 # Pulsar objectif 2 — Synthèse finale : GOP piloté par le Take et AV1
 
-**Date :** 2026-12-09
+**Date :** 2026-12-09 (bandeau d'état 2026-12-12)
 **Objectif :** Innovation encodeur Pulsar — GOP piloté par le Take et AV1 (goal_f3e446cf5368)
-**Statut : OBJECTIF NON TERMINÉ — preuves PC en attente.**
+**Statut : code rebasé, testé Linux et MERGÉ dans main (`ef2f3a08`) —
+preuves PC toujours en attente.** GOP Take, ROI, dispatcher IDR défaut
+`off`, CTest Linux 14/14, build fork 34/34 patches (0066 IDR, 0067 ROI
+QSV), banc x264 corpus 30 s reproduit (+8,84 dB texte ROI combinée),
+RTMP local GOP 10 s exact. Détail : `REBASE-LINUX-2026-12-11.md`.
+Reste PC : MSVC, reconfigure NVENC, 100 Takes, VMAF, Twitch GOP 10.
+Le corps ci-dessous est la synthèse du 2026-12-09 (chiffres inchangés).
 **Document autonome :** consolide les phases 0 à 5 sans réinventer aucun chiffre. Tous les
 chiffres ci-dessous sont copiés des rapports sources ; toute divergence entre rapports est
 signalée au §9, pas lissée.
 **Contraintes respectées :** document seulement, aucun code, aucun push GitHub. Main Pulsar
 `66bff3f3` inchangée, zéro run CI Lumencast, Blue / Grid non touchés, NVENC AV1 long terme
-non touché. Note Pulsar : **14,5/20 inchangée** — recherche + bench + code en branche,
-rien livré en production.
+non touché. Note Pulsar : **16/20 au 2026-12-12** (14,5/20 à la rédaction) — code
+mergé, rien déployé/activé par défaut.
 
 ## 0. Verdict en trente secondes
 

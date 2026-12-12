@@ -2,6 +2,8 @@
 
 Ordres Mathias 2026-12-11 22:02–22:03 CET : « Go tout merge avec la version
 linux etc », « Rebase encodeur, test linux et push main aussi ensuite ».
+**État 2026-12-12 : mergé dans main (`ef2f3a08`, arbre `46dc4dfd`),
+CTest Linux 14/14, rien activé par défaut, aucun déploiement.**
 Base : main Pulsar `6a408fae` (socle Linux `7343b719` + trinité max).
 Branche : `Anaïs-Recherche-pulsar-encoder-rebase-linux` — fusion finale
 encodeur (`Anaïs-Recherche-pulsar-encoder-final` `67732e62`, 6 commits

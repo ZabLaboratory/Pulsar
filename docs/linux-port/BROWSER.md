@@ -1,6 +1,8 @@
 # pulsar-browser (CEF) sur Linux — chantier 5, blocage F2
 
-Date : 2026-12-11. Branche `Anaïs-Recherche-pulsar-linux-browser`
+Date : 2026-12-11. **État 2026-12-12 : mergé dans main (`ef2f3a08`) —
+browser/CEF Linux fait, opt-in `--with-browser`, défaut OFF ; DMA-BUF
+non prouvé (GPU).** Branche d'origine `Anaïs-Recherche-pulsar-linux-browser`
 (basée sur le socle `83c28c4`). Windows inchangé : tout le spécifique
 Windows est gardé `if(WIN32)` / `#ifdef _WIN32`.
 

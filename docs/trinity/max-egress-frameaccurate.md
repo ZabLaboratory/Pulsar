@@ -1,6 +1,7 @@
 # Trinité Pulsar — egress Concordia multi-client + bascule frame-accurate (2026-12-11)
 
-Branche `Anaïs-Recherche-trinite-max-egress`, base
+**État 2026-12-12 : mergé dans main (`ef2f3a08`), rien activé par défaut.**
+Branche d'origine `Anaïs-Recherche-trinite-max-egress`, base
 `Anaïs-Recherche-trinite-integration` `13291b07`. Ferme le principal
 enseignement de l'intégration : le gap audio de **782 ms** au failover
 combiné, causé par un standby alimenté par une autre source que le

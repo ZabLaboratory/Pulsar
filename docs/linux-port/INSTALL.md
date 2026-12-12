@@ -78,11 +78,10 @@ INSTALL.md, MANIFEST.txt
 Prérequis : Ubuntu 24.04, accès au fork `ZabLaboratory/obs-studio`
 (pin `bd73b922`), ~10 Go de disque, ne pas builder dans `/tmp`
 (tmpfs). Le script installe les dépendances apt (86 paquets, liste
-du fork), clone le fork, applique les 33 patches de la série Linux
-(23 portables + 4 extraits libobs + fix-up + 0066 IDR + 0068
-présentation + 0069 shared-memory-queue POSIX + 0070 ROI VAAPI +
-0071 découplage audio/render ;
-0067 = ROI QSV, autre branche — voir NUMEROTATION-PATCHES.md),
+du fork), clone le fork, applique les 34 patches de la série Linux
+(23 portables + 4 extraits libobs + fix-up + 0066 IDR + 0067 ROI QSV +
+0068 présentation + 0069 shared-memory-queue POSIX + 0070 ROI VAAPI +
+0071 découplage audio/render — voir NUMEROTATION-PATCHES.md),
 configure le preset
 `ubuntu` avec `-DENABLE_BROWSER=OFF`, puis build Pulsar.
 
@@ -104,7 +103,7 @@ paquet fonctionne quand même (`$ORIGIN` est en premier).
 Depuis un build (repo) :
 
 ```bash
-ctest --test-dir ../pulsar-build --output-on-failure   # 13 tests
+ctest --test-dir ../pulsar-build --output-on-failure   # 14 tests (14/14 le 2026-12-11)
 scripts/run-probes.sh                                  # loopback + plugins
 ```
 
@@ -133,8 +132,10 @@ répond).
   card_label='OBS Virtual Camera'`), absent en VM.
 - nv-filters : remplacés (RNNoise, gblur, chromakey) sauf
   autoframe/eye-contact, sans équivalent Linux.
-- Tarball release `RelWithDebInfo` strippé ; pas encore de
-  signature/`.deb`/AppImage.
+- Tarball release `RelWithDebInfo` strippé, **non signé** ; pas encore de
+  `.deb`/AppImage. Job CI `linux-native` non installé : push du workflow
+  bloqué (403, scope workflows) — diff prêt dans
+  `pipeline-linux-native.patch`, aucun run CI volontaire.
 - Un writer `shared-memory-queue` tué brutalement (SIGKILL) laisse
   l'objet shm + le sémaphore dans `/dev/shm`, mais le prochain
   `video_queue_create_named()` les récupère (flock writer + pid

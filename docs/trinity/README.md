@@ -1,6 +1,6 @@
 # Pulsar Trinity
 
-Proposition d’architecture du 11 août 2026 pour une régie distribuée. Les protocoles, seuils et scénarios de qualification décrits ici sont des objectifs à tester. Les capacités livrées de Pulsar 3.0.2 sont décrites dans le [guide d’architecture](../ARCHITECTURE.md) et le [protocole actuel](../PROTOCOL.md).
+Proposition d’architecture du 11 août 2026 pour une régie distribuée. **État 2026-12-12 : la trinité est implémentée, prouvée en VM/VPS et mergée dans main (`ef2f3a08`) — rien activé par défaut, plugin Continuum inerte sans env.** Notes : Concordia 15/20, Theseus 16/20, Continuum 15,5/20. Preuves : Concordia 52/52, Theseus 29/29, Continuum CTest 1/1, soak combiné 1 852 s (8 kill -9, gaps max vidéo 34 ms / audio 22 ms, 15/15 checks) — voir [`max-integration.md`](max-integration.md). Les protocoles, seuils et scénarios de qualification 8/16/32 sources ci-dessous restent des objectifs à tester. Les capacités livrées de Pulsar 3.0.3 sont décrites dans le [guide d’architecture](../ARCHITECTURE.md) et le [protocole actuel](../PROTOCOL.md).
 
 | Composant | Question à laquelle il répond |
 | --- | --- |
@@ -172,9 +172,15 @@ Pulsar doit intégrer ces fonctions par contrats et profils certifiés plutôt q
 
 ## Intégration (2026-12-11)
 
-Les trois composantes sont réunies sur la branche
-`Anaïs-Recherche-trinite-integration` : architecture, contrats,
-exploitation, preuves d'ensemble (dont le scénario bout en bout avec
-kill moteur), revue sécurité transversale et limites restantes dans
-[`integration.md`](integration.md). Détail par composante :
+Les trois composantes ont été réunies sur
+`Anaïs-Recherche-trinite-integration`, poussées au maximum
+(`Anaïs-Recherche-trinite-max-integration` : egress frame-accurate,
+PTP/ST 2110 logiciels, backend NDI) puis **mergées dans main**
+(2026-12-11/12, main `ef2f3a08`). Architecture, contrats,
+exploitation, preuves d'ensemble et limites restantes :
+[`integration.md`](integration.md) et
+[`max-integration.md`](max-integration.md). Détail par composante :
 `concordia-complet.md`, `theseus-complet.md`, `continuum-complet.md`.
+Reste ouvert : licence NDI Vizrt (Mathias), KEK ZabAuth avant
+déploiement (Go séparé), refresh token Theseus, preuves PC
+Windows/GPU, matériel SDI/PTP/NIC.

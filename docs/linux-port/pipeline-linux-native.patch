@@ -8,12 +8,13 @@ index f9cde3d..d6ffab1 100644
  
 +  # ── Linux natif (socle Linux, H3/A5, iteration 8) ────────────────
 +  # Build natif ubuntu du socle Linux v1 : fork (preset ubuntu,
-+  # ENABLE_BROWSER=OFF, serie patches-linux 31 patches) + pulsar +
-+  # plugins portables + CTest (12 tests, probes loopback incluses,
++  # ENABLE_BROWSER=OFF, serie patches-linux 34 patches) + pulsar +
++  # plugins portables + CTest (14 tests, probes loopback incluses,
 +  # Xvfb/llvmpipe) + tarball.  Aucune preuve GPU/encodeur/affichage :
 +  # les runners n'ont pas de GPU, le manifest reste x264.
-+  # Defini sur la branche linux ; se declenchera au merge (zero run
-+  # volontaire pendant le chantier).  Le fork vient du submodule
++  # NON INSTALLE au 2026-12-12 : push workflow bloque 403 (scope
++  # workflows), diff livre ici, aucun run CI volontaire. A appliquer
++  # par Mathias ou avec un scope workflows ; se declenchera alors.  Le fork vient du submodule
 +  # upstream/ (pin), pas d'un clone reseau.
 +  linux-native:
 +    name: linux-native

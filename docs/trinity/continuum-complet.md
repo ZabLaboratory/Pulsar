@@ -1,7 +1,8 @@
 # Continuum — complet (2026-12-11) : émetteur moteur, Orion, ISO, replay, rétention, sécurité
 
 Statut : implémenté et prouvé sur branche `Anaïs-Recherche-trinite-continuum`,
-aucun merge, zéro CI. MVP : [continuum-mvp.md](continuum-mvp.md).
+**mergé dans main le 2026-12-11/12 (`ef2f3a08`), plugin inerte sans
+env, Continuum 15,5/20, CTest 1/1.** MVP : [continuum-mvp.md](continuum-mvp.md).
 Contrat Orion : [continuum-orion-contract.md](continuum-orion-contract.md).
 
 ## Architecture

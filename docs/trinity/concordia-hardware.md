@@ -1,7 +1,11 @@
 # Concordia — interfaces matériel SDI / NDI / ST 2110 / PTP
 
-Statut : **contrats définis et compilés, aucune implémentation, aucune
-preuve matériel simulée.** Code : `trinity/concordia/concordia/interfaces.py`
+Statut : **contrats définis et compilés, descripteurs matériel toujours
+`implemented=False` pour SDI/NDI/ST 2110/PTP, aucune preuve matériel.**
+Depuis (2026-12-11, mergé main `ef2f3a08`) : backend NDI logiciel prêt
+(licence Vizrt bloquante, voir `concordia-ndi.md`) et PTP/ST 2110
+prouvés en logiciel seulement (voir `concordia-ptp2110-soft.md`) —
+aucun claim broadcast. Code : `trinity/concordia/concordia/interfaces.py`
 (descripteurs + refus explicite `HardwareUnavailable`) et miroir C++17
 `trinity/concordia/include/concordia/interfaces.hpp` (compilé g++ +
 MinGW cross-Windows, `scripts/prove_interfaces.py`). Un backend matériel,

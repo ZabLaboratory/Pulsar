@@ -1,6 +1,7 @@
 # Concordia MVP — décisions, périmètre, preuves
 
-Branche `Anaïs-Recherche-trinite-concordia`, basée sur `main`
+**Archive MVP (2026-12-11) — supersédé par `concordia-complet.md` et
+mergé dans main (`ef2f3a08`).** Branche d'origine `Anaïs-Recherche-trinite-concordia`, basée sur `main`
 `7343b719b8b998e88e128d25fdd467bc44afbdf8` (vérifiée le 2026-12-11).
 Implémente le plus petit Concordia qui prouve la fonction de
 [concordia.md](concordia.md). Aucun code partagé touché : module nouveau

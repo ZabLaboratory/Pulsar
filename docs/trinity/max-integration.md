@@ -1,5 +1,8 @@
 # Trinity MAX integration (2026-12-11)
 
+**Status 2026-12-12: merged into main (`ef2f3a08`), nothing enabled
+by default, Continuum plugin inert without env. Scores: Concordia
+15/20, Theseus 16/20, Continuum 15.5/20.**
 Integration branch `Anaïs-Recherche-trinite-max-integration`, based on
 the trinity integration base `13291b07`, merging (merge commits, no
 squash, zero conflicts):

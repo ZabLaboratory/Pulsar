@@ -1,6 +1,9 @@
 # Theseus MVP — egress persistant, remplacement moteur prouvé en local
 
-Statut : MVP de recherche, branche `Anaïs-Recherche-trinite-theseus`, basé sur
+**Archive MVP (2026-12-11) — supersédé par `theseus-complet.md` et
+mergé dans main (`ef2f3a08`) ; le mock ZabAuth ci-dessous est remplacé
+par l'endpoint réel prouvé (non déployé, KEK due).**
+Statut d'origine : MVP de recherche, branche `Anaïs-Recherche-trinite-theseus`, basé sur
 `main` `7343b719`. Implémente le plus petit sous-ensemble de la proposition
 `docs/trinity/theseus.md` (11 août 2026) qui prouve la fonction : **une seule
 publication RTMP survit au remplacement brutal du moteur de production**.

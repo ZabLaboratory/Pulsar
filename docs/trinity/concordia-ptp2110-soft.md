@@ -4,7 +4,8 @@ Statut : **prouvé en logiciel sur le VPS (netns isolés, veth, ports de
 test), dans les limites écrites ci-dessous. Aucun claim broadcast.**
 Code : `trinity/concordia/concordia/ptp_soft.py`,
 `concordia/st2110.py`, harnais `scripts/prove_ptp2110.py`, tests
-`tests/test_ptp2110.py` (36 tests Concordia au total, verts).
+`tests/test_ptp2110.py` (36 tests Concordia à ce chantier ; 52/52 sur
+l'arbre intégré mergé).
 Rapport complet avec chiffres : `TRINITE-MAX-PTP-ST2110-2026-12-11.md`
 (workspace Pulsar). Contrats matériel inchangés :
 `concordia-hardware.md` — les descripteurs `st2110`/`ptp` de

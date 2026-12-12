@@ -1,7 +1,9 @@
 # Étapes 6-7 — Remplacement nv-filters (B5) + caméra virtuelle / retour (B4)
 
 **Date :** 2026-12-11 · **Branche :** `Anaïs-Recherche-pulsar-linux-filters-vcam`
-(base `83c28c4`, tête socle v1) · Aucun merge, zéro run CI volontaire,
+(base `83c28c4`, tête socle v1) · **Mergé depuis dans main
+(`ef2f3a08`) : fallback caméra virtuelle v4l2loopback fait (start réel
+exige le module noyau, absent en VM).** Zéro run CI volontaire,
 Windows intact (plugin Linux-only, CMake retourne sur WIN32).
 
 ## Verdict

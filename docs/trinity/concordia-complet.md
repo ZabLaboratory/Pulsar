@@ -1,9 +1,12 @@
 # Concordia complet — décisions, preuves, limites (2026-12-11)
 
-Branche `Anaïs-Recherche-trinite-concordia`, sur le MVP `f2a919bf`
+Branche d'origine `Anaïs-Recherche-trinite-concordia`, sur le MVP `f2a919bf`
 (base `main` `7343b719`). Ordre Mathias : « va vraiment au bout et pas
 que des MVP ». Module isolé `trinity/concordia/`, aucun code partagé
-Pulsar touché, aucun merge sans Go, zéro CI volontaire.
+Pulsar touché. **État 2026-12-12 : mergé dans main (`ef2f3a08`) via
+l'intégration trinité max, rien activé par défaut ; Concordia 15/20,
+52/52 tests. Suite : `max-integration.md`, `concordia-ndi.md`,
+`concordia-ptp2110-soft.md`.**
 
 ## Ce qui est complet
 

@@ -1,7 +1,9 @@
-# Pulsar documentation — 3.0.2
+# Pulsar documentation — 3.0.3
 
 > **Statut du document — dernière vérification : 2026-12-08.**
-> Pulsar **3.0.2** (fichier `VERSION` vérifié). État du projet : **actif**,
+> Pulsar **3.0.3** (fichier `VERSION` vérifié). État 2026-12-12 : main
+> `ef2f3a08`, socle Linux + trinité + encodeur objectif 2 mergés (rien
+> activé par défaut) ; voir `RESTE-A-FAIRE.md`. État du projet : **actif**,
 > dernier commit 2026-11-21 (#305), 0 issue ouverte. Ce document décrit
 > l'implémentation actuelle ; les ADR conservent leur historique et ne sont
 > pas réécrites pour faire paraître les anciens jalons actuels. Voir le

@@ -1,8 +1,12 @@
 # Theseus complet — hot standby, RTMPS, contrat ZabAuth
 
-Branche `Anaïs-Recherche-trinite-theseus`. Module isolé `trinity/theseus/`
+Branche d'origine `Anaïs-Recherche-trinite-theseus`. Module isolé `trinity/theseus/`
 (Python stdlib uniquement, portable Windows/Linux), non câblé au build
-Pulsar. Suite du MVP (`theseus-mvp.md`, décision stream key ZabAuth de
+Pulsar. **État 2026-12-12 : mergé dans main (`ef2f3a08`), rien activé
+par défaut ; Theseus 16/20, 29/29. L'endpoint stream-key ZabAuth est
+implémenté et prouvé contre le réel (29/29 E2E, RTMPS TLSv1.3 après
+rotation) mais non déployé : KEK + Go séparé ; refresh token Theseus
+(≤ 1 h) reste ouvert. Voir `max-integration.md`.** Suite du MVP (`theseus-mvp.md`, décision stream key ZabAuth de
 Mathias, 2026-12-11). Preuves chiffrées : rapport
 `TRINITE-THESEUS-COMPLET-2026-12-11.md` (workspace Anaïs).
 
@@ -54,11 +58,16 @@ Mathias, 2026-12-11). Preuves chiffrées : rapport
   pas sur l'hôte (4001 fermé, réseau docker interne). Aucun compte de test
   créé en prod, aucune mutation.
 
-## Contrat d'interface exact à implémenter côté ZabAuth
+## Contrat d'interface ZabAuth (implémenté et prouvé, non déployé)
 
 Aligné sur les conventions réelles (préfixe `/api/v1`, service token à
-scope `paths`, rôles `X-Authenticated-*`). Theseus est déjà branché dessus
-(`ZabAuthKeyProvider`, mock local `zabauth_mock.py` conforme).
+scope `paths`, rôles `X-Authenticated-*`). Theseus est branché dessus
+(`ZabAuthKeyProvider` ; `zabauth_mock.py` ne sert plus qu'aux tests
+locaux). **Depuis : endpoint implémenté côté ZabAuth (AES-256-GCM au
+repos, capability exacte, audit append-only, fail-closed sans KEK) et
+validé contre l'implémentation réelle derrière ZabGate : 29/29 E2E,
+publication RTMP puis RTMPS TLSv1.3 après rotation, 0 clé/secret dans
+les logs. Non déployé : Go + KEK + provision restent dus.**
 
 ```
 GET /api/v1/stream-key?destination=<destination_id>
@@ -119,6 +128,7 @@ MSVC sans objet (pas de code natif) ; non testé sur Windows réel (VM Linux).
 - H.264/AAC uniquement, pas de changement de codec/résolution à chaud.
 - La continuité de socket ne garantit pas la continuité VOD/transcodage
   côté Twitch/YouTube : à prouver sur plateforme réelle avec clé réelle
-  via ZabAuth une fois l'endpoint livré.
+  via ZabAuth une fois l'endpoint déployé (KEK + Go). Refresh du token
+  service Theseus (≤ 1 h) : principal reste logiciel.
 - Clé en `str` Python : effacement mémoire non garanti (immuable),
   mitigé par core dumps off + durée de vie minimale.

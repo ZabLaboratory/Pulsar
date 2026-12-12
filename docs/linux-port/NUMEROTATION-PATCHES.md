@@ -1,4 +1,9 @@
-# Numérotation des patches — schéma d'allocation (2026-12-11)
+# Numérotation des patches — schéma d'allocation (2026-12-11, état 2026-12-12)
+
+> **État 2026-12-12 : la file 0066–0071 est mergée dans main**
+> (`ef2f3a08`, série Linux 34 patches appliqués, CTest 14/14). Les
+> fichiers vivent encore dans `patches-linux/` ; leur déplacement dans
+> `patches/` reste à faire à l'entrée formelle (voir Conséquences).
 
 ## Problème
 
@@ -47,7 +52,7 @@ branches restantes et invalide leurs docs/scripts.
 | 0067 | ROI QSV v1 (cap sur infos dépréciées) | appliqué série Linux 2026-12-11 (rebase encodeur), hunks octet-identiques branche roi-qsv | `patches-linux/0067-fix-obs-qsv11-roi-cap-v1.patch` (renommé 0066 → 0067 à l'entrée) |
 | 0068 | Présentation Program OpenGL/EGL Linux | appliqué série Linux, compilé, probe PASS | `patches-linux/0068-linux-opengl-program-present-diagnostics.patch` (ex-0067) |
 | 0069 | shared-memory-queue POSIX + nettoyage orphelins | appliqué série Linux, CTest PASS | `patches-linux/0069-linux-shared-memory-queue-posix.patch` (ex-0068) |
-| 0070 | ROI VAAPI (cap + side-data FFmpeg) | chantier 4 continuation | `patches-linux/0070-linux-ffmpeg-vaapi-roi.patch` |
+| 0070 | ROI VAAPI (cap + side-data FFmpeg) | appliqué série Linux, mergé (encode réel VAAPI non prouvé, pas de GPU en VM) | `patches-linux/0070-linux-ffmpeg-vaapi-roi.patch` |
 | 0071 | Découplage audio/render (snapshot sous lock, rendu hors lock) | appliqué série Linux, prouvé RTMP 35 s | `patches-linux/0071-linux-audio-render-lock-decoupling.patch` |
 | 0072+ | libre — prochain patch, quelle que soit la branche | — | demander la place ici d'abord |
 
@@ -62,7 +67,8 @@ branches restantes et invalide leurs docs/scripts.
   ce sont des archives, pas des références vivantes. Ce fichier est
   la référence vivante.
 - Série revérifiée par application complète en séquence depuis le pin
-  (compteur du script, 33 avec 0071).
+  (compteur du script, **34 avec 0067 et 0071**, build fork 34/34 le
+  2026-12-11).
 - À l'entrée dans main : déplacer les fichiers dans `patches/` dans
   l'ordre de la file, mettre à jour `docs/LIBOBS-CHANGES.md` et le
   compteur de `patches/README.md` à chaque entrée. Le patch QSV 0067

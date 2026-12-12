@@ -1,8 +1,13 @@
 # Pulsar — reste à faire
 
-> **Date : 2026-12-10 (19:35 CET). Tête main vérifiée par API : `9554b73c`.**
-> **État : Pulsar 14,5/20 (inchangée).** Recherche + bancs Linux + code en
-> branches, rien livré en production côté encodeur.
+> **Date : 2026-12-12. Tête main vérifiée par API : `ef2f3a08`.**
+> **État : Pulsar 16/20 ; Concordia 15/20, Theseus 16/20, Continuum
+> 15,5/20.** Mergés dans main : socle Linux (build-linux.sh réel,
+> patches-linux 0066–0071, tarball vérifié, RTMP local prouvé),
+> trinité Concordia/Theseus/Continuum (rien activé par défaut, plugin
+> Continuum inerte sans env), encodeur objectif 2 rebasé/testé
+> Linux (GOP Take, ROI, dispatcher IDR défaut off, CTest 14/14).
+> Rien déployé ; aucun run CI volontaire.
 > **Échéance : live vendredi 15 janvier 2027, 3 000 spectateurs, charge vidéo
 > sur Twitch.**
 > Docs uniquement — aucun code modifié par ce document. Zéro CI volontaire
@@ -46,45 +51,46 @@ des rapports cités ; ce qui est incertain est marqué « à confirmer ».
 - **Qui bloque : PC** (Desktop-6DJBJGG, RTX 3070, MSVC, scène live réelle).
   Point d'entrée : `docs/encoder-bench/phase4-validation/pc-pack/run-pc-validation.ps1`
   (jamais exécuté — pas de PowerShell dans la VM).
-- **Branches :** finale `Anaïs-Recherche-pulsar-encoder-final`, tête
-  `67732e62` (GOP 10 + ROI + dispatcher IDR unique) ; pack de validation
-  `Anaïs-Recherche-pulsar-encoder-validation`, tête `d2003110`.
+- **État code : mergé dans main** (`ef2f3a08`, rebase Linux 34/34
+  patches, CTest 14/14, banc x264 corpus 30 s reproduit, RTMP local
+  GOP 10 s exact) ; pack PC dans
+  `docs/encoder-bench/phase4-validation/pc-pack/`. Dispatcher défaut
+  `off`, ROI carte défaut opt-in off, GOP défaut 2 s.
 - **Références :** `~/workspace/pulsar-encoder/SYNTHESE-OBJECTIF-2.md` (§7,
   liste fermée), `~/workspace/obs-refonte-analysis/CODEX-SYNC-2026-12-10.md`
   (« pack encodeur Pulsar : toujours aucun chiffre »).
 
-### R-02 — Patch libobs IDR : renommer 0065 → 0066, puis build + preuve
+### R-02 — Patch libobs IDR 0066 : renommé et mergé, build Windows + preuve restants
 
-- **Quoi :** le patch IDR d'Anaïs (`obs_encoder_request_keyframe()`, IDR au
-  Take) porte le numéro 0065, en collision avec le patch 0065 de Jarvis en
-  main (PR #307, file de présentation Program). **Renommer le patch IDR en
-  0066** (prochain numéro libre) : fichier
-  `patches/0066-feat-libobs-encoder-request-keyframe.patch`, en-tête et
-  commentaire interne mis à jour, entrée d'inventaire 0066 collée dans
-  `docs/LIBOBS-CHANGES.md`. Ne pas renommer le 0065 Jarvis (mergé,
-  documenté, déjà appliqué au fork PC avec preuves 144 Hz).
+- **Fait :** le patch IDR (`obs_encoder_request_keyframe()`) est entré
+  comme `patches-linux/0066-feat-libobs-encoder-request-keyframe.patch`
+  (file `docs/linux-port/NUMEROTATION-PATCHES.md` : 0066 IDR, 0067 ROI
+  QSV, 0068 présentation, 0069 smq POSIX, 0070 ROI VAAPI, 0071 audio),
+  mergé dans main, compilé et prouvé Linux (encodeur froid refusé
+  proprement, RTMP local). Le 0065 Jarvis (présentation Program) est
+  inchangé. Reste : build MSVC + preuve 100 Takes sur PC (R-01), et le
+  déplacement formel `patches-linux/0066–0071 → patches/` avec entrée
+  `docs/LIBOBS-CHANGES.md`.
 - **Précision : il n'y a jamais eu de trou de numérotation.** Les patches
   0063 (`0063-add-nvidia-video-denoise-and-comparison.patch`) et 0064
   (`0064-add-nvidia-ar-effects-and-demand-processing.patch`, Nvidia denoise
   + AR effects, ClodoCapeo, 2026-10-10) existent en main, appliqués et
   documentés. Numérotation 0006 → 0065 continue en main.
-- **Compteurs faux en main (conséquence de #307) :** `patches/README.md` et
-  `docs/LIBOBS-CHANGES.md` disent encore « 61 patch files » alors que main
-  en compte 62 (61 racine + 1 nested `obs-browser`). À corriger en 62, puis
-  en 63 avec l'IDR 0066.
-- **Qui bloque : PC** (rebase final/unified sur `9554b73c`, renommage,
-  `check_patch62.py` 30/30 + harnais 11/11, build MSVC, preuve 100 Takes).
-  Consigne exacte pour Jarvis dans le rapport de référence.
+- **Compteurs :** `patches/` compte 62 patch files (jusqu'à 0065) ;
+  la série Linux applique 34 patches dont 0066–0071. Les compteurs
+  « 61 » historiques de `patches/README.md` / `docs/LIBOBS-CHANGES.md`
+  décrivent la 3.0.0 ; à aligner lors du déplacement formel ci-dessus.
+- **Qui bloque : PC** (build MSVC, preuve 100 Takes — R-01).
 - **Référence :**
   `~/workspace/pulsar-encoder/LIBOBS-PATCHES-63-64-2026-12-10.md`,
   `~/workspace/obs-refonte-analysis/FIX-TRAITABLE-2026-12-10.md` (§4).
 
-### R-03 — Publier npm 3.0.2, puis aligner Prism
+### R-03 — Publier npm (3.0.3), puis aligner Prism — à confirmer
 
-- **Quoi :** Pulsar est en **3.0.2** (fichier `VERSION`, release v3.0.2) mais
-  **3.0.2 n'a jamais été publiée sur npm**. Prism épingle
-  `pulsar-bundle-full@3.0.1` à 3 endroits — drift d'une version. Publier
-  3.0.2, puis aligner Prism sur PC (un bump de lockfile seul ne prouve pas
+- **Quoi :** Pulsar est en **3.0.3** (fichier `VERSION`, release v3.0.3) ;
+  l'état de publication npm 3.0.3 et l'alignement Prism sont **à
+  confirmer** (au 2026-12-10 : npm 3.0.2 jamais publiée, Prism épinglait
+  `pulsar-bundle-full@3.0.1`). Publier/aligner sur PC (un bump de lockfile seul ne prouve pas
   que l'exécutable embarqué a changé : vérifier le manifeste SHA-256 et la
   version rapportée par le binaire).
 - **Qui bloque : PC** (publication + alignement Prism sur le poste).
@@ -94,17 +100,20 @@ des rapports cités ; ce qui est incertain est marqué « à confirmer ».
 
 ## Reste à faire — décision de Mathias
 
-### R-04 — Décision stream key + propriété de l'intent (Trinité Theseus)
+### R-04 — Stream key ZabAuth : tranché, implémenté, déploiement en attente
 
-- **Quoi :** avant tout MVP Theseus, Mathias doit trancher la propriété de
-  la **stream key** et de l'**intent** (qui décide la scène / la publication).
+- **Fait :** propriété tranchée (ZabAuth), endpoint stream-key implémenté
+  et prouvé contre le réel (29/29 E2E, RTMPS TLSv1.3 après rotation),
+  trinité mergée dans main. **Reste : Go merge/déploiement ZabAuth +
+  KEK avant déploiement (Go séparé), provision vraie clé, refresh token
+  Theseus (≤ 1 h).** Historique de la décision : propriété de
   Position documentée dans la Trinité : Theseus possède la stream key et
   exécute une seule fois le handshake/publish RTMPS ; les producteurs ne
   doivent jamais recevoir les stream keys (« les stream keys deviennent un
   actif critique de Theseus »). Côté switch, la décision appartient déjà à
   Orion (`scene-intent` : `take-on-air` / `prepare-preview`), Pulsar
   exécute — voir `docs/architecture/switch-authority.md`.
-- **Qui bloque : Mathias** (décision, avant tout MVP Theseus).
+- **Qui bloque : Mathias** (Go déploiement + KEK).
 - **Références :** `docs/trinity/theseus.md`,
   `~/workspace/obs-refonte-analysis/FIX-TRAITABLE-2026-12-10.md`
   (hors scope : « décision stream key Trinité »).
@@ -129,7 +138,7 @@ des rapports cités ; ce qui est incertain est marqué « à confirmer ».
 
 ## Reste à faire — faisable sans PC (non fait)
 
-### R-06 — Mettre à jour `GO-LIVE-15-JANVIER.md` (périmé sur 5 points Phase 5)
+### R-06 — `GO-LIVE-15-JANVIER.md` : bandeau d'état ajouté 2026-12-12, critères inchangés
 
 - **Quoi :** le document go-live est périmé sur au moins 5 points :
   scenecut « NON aligné » (renversé : M = B sur coupes franches), VBV
@@ -138,21 +147,19 @@ des rapports cités ; ce qui est incertain est marqué « à confirmer ».
   +8,84 dB mesurés Linux), ROI Prism « fond seul » (textes déclarés depuis
   Phase 5), QSV tête `cfd72892` et patch 62 sans dispatcher unifié. Les
   critères go/no-go du GO-LIVE restent valables.
-- **Qui bloque :** personne — document seulement. (Chemin local :
-  `~/workspace/pulsar-encoder/GO-LIVE-15-JANVIER.md` — à confirmer s'il
-  vit aussi dans ce repo.)
+- **Qui bloque :** personne. Le document vit dans ce repo
+  (`docs/encoder-bench/GO-LIVE-15-JANVIER.md`) ; son bandeau 2026-12-12
+  reflète le merge encodeur, les critères go/no-go restent valables et
+  attendent les chiffres PC (R-01).
 - **Référence :** `~/workspace/pulsar-encoder/SYNTHESE-OBJECTIF-2.md`
   (§8 #1, §9 D11).
 
-### R-07 — Fusion GOP 10 × dispatcher unifié
+### R-07 — Fusion GOP 10 × dispatcher unifié ✅ FAIT (mergé)
 
-- **Quoi :** intégrer le correctif GOP 10 dans la branche unifiée
-  (`Anaïs-Recherche-pulsar-idr-unified`) — l'intégration Phase 4
-  (`d4c762c8`) ne contient pas le dispatcher Phase 5. Rejouer
-  `check_gop10_fix.py` / `check_reconfigure.py` / `check_roi_phase2.py` /
-  `check_idr_unified.py`.
-- **Qui bloque :** personne sur le principe (code + vérificateurs statiques,
-  vérifiables sans GPU) — travail non fait.
+- **Fait :** fusion finale rebasée sur main Linux et mergée
+  (`ef2f3a08`) : GOP10 12/12, ROI 11/11, harnais dispatcher 26/26,
+  CTest 14/14, RTMP local keyframes 0,021 s / 10,021 s (GOP 10 s
+  exact). Détail : `docs/encoder-bench/REBASE-LINUX-2026-12-11.md`.
 - **Référence :** `~/workspace/pulsar-encoder/SYNTHESE-OBJECTIF-2.md`
   (§8 #3, §9 D20).
 
@@ -214,24 +221,27 @@ des rapports cités ; ce qui est incertain est marqué « à confirmer ».
 - **Recréation d'encodeur au Take (voie 2) :** rejetée pour le live
   (swap à chaud impossible, secondes de blackout).
 - **aq-mode 3 :** abandonné pour le live (voir R-08).
-- **ROI QSV v1 :** patch 2 lignes prêt, fermeture propre après le live sur
-  machine Intel ; v2 déclare déjà le cap, PC sans QSV. **À confirmer :** la
-  synthèse objectif 2 nomme ce patch fichier `0066`
-  (`0066-fix-obs-qsv11-roi-cap-v1.patch`), alors que le rapport libobs
-  63/64 (2026-12-10) n'a trouvé aucun 0066 dans les 6 branches relues
-  (dont `roi-qsv`, à 0064 max en `patches/`) — vérifier où vit le fichier
-  QSV avant de figer le numéro 0066 pour l'IDR (R-02).
+- **ROI QSV v1 :** entré comme `patches-linux/0067-fix-obs-qsv11-roi-cap-v1.patch`
+  (renommé 0066→0067, hunks octet-identiques), mergé, `obs-qsv11.so`
+  construit, 8/8 infos déclarent le cap ; preuve runtime après le live
+  sur machine Intel, PC sans QSV.
 
 ## Hors scope Pulsar (rappel, ne pas traiter ici)
 
 - **WI-04 Blue** (fidélité vs référence) : toujours sans chiffres — c'est
   Blue, pas Pulsar.
 - **Identifiants obs-websocket pour Solar** : en attente (voir R-05).
-- Trinité (Concordia / Theseus / Continuum) dormante depuis août 2026,
-  jamais implémentée — seule la décision R-04 est due avant tout MVP Theseus.
+- Trinité : implémentée, prouvée et mergée (voir en-tête) ; restent
+  licence NDI Vizrt (Mathias), KEK ZabAuth (R-04), refresh token
+  Theseus, matériel SDI/PTP/NIC, GPU Linux, preuves PC Windows.
+- Linux : job CI `linux-native` bloqué 403 scope workflows (diff dans
+  `docs/linux-port/pipeline-linux-native.patch`), tarball non signé,
+  `.deb`/AppImage non faits.
 
 ## Historique de ce document
 
+- **2026-12-12 :** revue phase 3 — état mergé (Linux, trinité,
+  encodeur), notes 16/15/16/15,5, restes ouverts ci-dessus.
 - **2026-12-10 19:35 CET :** création, ordre de Mathias (docs sur main).
   Sources : `CODEX-SYNC-2026-12-10.md`,
   `FIX-TRAITABLE-2026-12-10.md`, `LIBOBS-PATCHES-63-64-2026-12-10.md`,

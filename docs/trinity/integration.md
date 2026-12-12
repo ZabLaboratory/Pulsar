@@ -1,6 +1,9 @@
 # Trinité Pulsar — intégration Concordia + Theseus + Continuum (2026-12-11)
 
-Branche `Anaïs-Recherche-trinite-integration` : merge commits des trois
+**État 2026-12-12 : mergé dans main (`ef2f3a08`) via l'intégration
+trinité max — voir `max-integration.md` pour l'état courant
+(egress frame-accurate, ZabAuth réel prouvé non déployé, vrai Orion).**
+Branche d'origine `Anaïs-Recherche-trinite-integration` : merge commits des trois
 branches composantes (`Anaïs-Recherche-trinite-concordia` `83c4c527`,
 `Anaïs-Recherche-trinite-theseus` `ddbb46b1`,
 `Anaïs-Recherche-trinite-continuum` `30d21bb9`) sur `main` `7343b719`.
@@ -153,7 +156,7 @@ Findings restants, par sévérité :
 
 | Sév. | Finding | État |
 |---|---|---|
-| Moyenne | Endpoint stream-key ZabAuth inexistant : sans lui, pas de plateforme réelle ; le mock ne doit jamais servir en prod | Contrat livré, développement ZabAuth requis |
+| Moyenne | Endpoint stream-key ZabAuth : **implémenté et prouvé contre le réel (29/29 E2E derrière ZabGate, RTMPS TLSv1.3 après rotation), non déployé** ; le mock ne doit jamais servir en prod | Reste : Go merge/déploiement + KEK + provision vraie clé ; refresh token Theseus ≤ 1 h |
 | Moyenne | Standby non alimenté par la même source Concordia : gap audio 782 ms mesuré au failover combiné | **Corrigé** (branche `Anaïs-Recherche-trinite-max-egress`, `max-egress-frameaccurate.md`) : egress multi-client + bascule frame-accurate, gap audio max 22 ms mesuré sur 5 kill -9 |
 | Faible | RTMP ingest Concordia sans auth (loopback/réseau de confiance assumé) ; passphrase SRT visible dans l'argv ffmpeg local | Documenté, assumé |
 | Faible | Stream key en `str` Python (effacement non garanti), token ZabAuth en variable d'environnement | Documenté ; durcissement déploiement (credential file ACL/systemd, WER off sous Windows) |
@@ -167,12 +170,16 @@ seuls hexadécimaux longs = vecteurs de test SHA-256.
 
 ## Limites restantes
 
-- **Matériel** : backends SDI/NDI/ST 2110/PTP (contrats prêts, aucun
-  backend, jamais simulé) ; GPU/encodeur matériel non prouvé ici.
-- **Décision/implémentation** : endpoint stream-key ZabAuth ; vrai Orion
-  branché sur le contrat ; plateforme RTMPS réelle (continuité VOD/
-  transcodage non garantie par la continuité de socket) ; câblage du
-  plugin Continuum au build racine + activation par défaut ou non.
+- **Matériel** : SDI/PTP/NIC broadcast non prouvés ; NDI backend prêt,
+  réel bloqué par la licence Vizrt (Mathias) ; PTP/ST 2110 prouvés en
+  logiciel seulement (`concordia-ptp2110-soft.md`) ; GPU/encodeur
+  matériel non prouvé ici.
+- **Décision/implémentation** : déploiement ZabAuth + KEK (Go séparé,
+  endpoint prouvé) ; refresh token Theseus ; plateforme RTMPS réelle
+  (continuité VOD/transcodage non garantie par la continuité de
+  socket) ; activation du plugin Continuum (mergé, inerte sans env).
+  Vrai Orion branché : fait (émetteur inerte sans env, voir
+  `max-integration.md`).
   (Egress Concordia multi-client + bascule frame-accurate : fait,
   voir `max-egress-frameaccurate.md`.)
 - **Windows/MSVC** : code portable par construction (stdlib, gardes
