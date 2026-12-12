@@ -51,7 +51,9 @@ sequence. Generic v5 delivery does not supply those production semantics.
 
 A successful network exchange is not sufficient to report a successful start.
 The request layer verifies the effective output state with the bounded
-`PULSAR_OUTPUT_VERIFY_MS` policy and exposes settlement/failure data.
+`PULSAR_OUTPUT_VERIFY_MS` policy and exposes settlement/failure data. The recording stop uses a
+separate two-second monotonic poll so the transport has headroom in the
+2.5-second request budget. A pending stop returns 702 without a file path.
 Twitch via the legacy `rtmp_common` service is refused; use the destination
 API's pinned TLS ingest.
 

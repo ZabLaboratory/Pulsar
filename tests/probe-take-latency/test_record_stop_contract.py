@@ -90,7 +90,9 @@ def test_record_stop_uses_long_but_bounded_flush_settlement() -> None:
     helper = OUTPUT_HELPER.read_text(encoding="utf-8")
     header = OBS_HEADER.read_text(encoding="utf-8")
 
-    assert "RECORD_STOP_VERIFY_TIMEOUT_MS = 2500" in helper
+    assert "RECORD_STOP_VERIFY_TIMEOUT_MS = 2000" in helper
+    assert "deadline - steady_clock::now()" in helper
+    assert "waited += sleep_ms" not in helper
     assert "RecordStopVerifyTimeoutMs()" in helper
     assert "SettleRecordStop" in helper
     assert "SettleRecordStop" in header

@@ -17,6 +17,7 @@ You should have received a copy of the GNU General Public License along
 with this program. If not, see <https://www.gnu.org/licenses/>
 */
 
+#include <chrono>
 #include <cstdlib>
 #include <util/platform.h>
 
@@ -30,7 +31,9 @@ static const uint32_t POLL_STEP_MS = 5;
 
 static const uint32_t DEFAULT_VERIFY_TIMEOUT_MS = 250;
 static const uint32_t MAX_VERIFY_TIMEOUT_MS = 2000;
-static const uint32_t RECORD_STOP_VERIFY_TIMEOUT_MS = 2500;
+// The entire WebSocket request has a 2500 ms budget. Leave room for
+// dispatch, scheduler jitter and delivering the terminal or pending reply.
+static const uint32_t RECORD_STOP_VERIFY_TIMEOUT_MS = 2000;
 
 uint32_t Utils::Obs::OutputHelper::VerifyTimeoutMs()
 {
@@ -123,10 +126,15 @@ static Utils::Obs::OutputHelper::ActionVerdict settle(obs_output_t *output,
 
 	// Poll a short, bounded window -- never an open-ended wait for the
 	// output to activate.
-	for (uint32_t waited = 0; waited < timeoutMs;) {
-		const uint32_t sleep_ms = std::min(POLL_STEP_MS, timeoutMs - waited);
-		os_sleep_ms(sleep_ms);
-		waited += sleep_ms;
+	// A requested 5 ms sleep can take a full scheduler quantum on Windows.
+	// Account for actual elapsed time even under CPU contention.
+	using namespace std::chrono;
+	const auto deadline = steady_clock::now() + milliseconds(timeoutMs);
+	for (;;) {
+		const auto remaining = ceil<milliseconds>(deadline - steady_clock::now()).count();
+		if (remaining <= 0)
+			break;
+		os_sleep_ms(std::min(POLL_STEP_MS, static_cast<uint32_t>(remaining)));
 		if (reached())
 			return Verdict::Landed;
 	}

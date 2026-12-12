@@ -34,7 +34,7 @@ class NativeCacheTests(unittest.TestCase):
                                  cache.fingerprint([("blob", "new", path)], {}))
 
     def test_toolchain_image_workspace_and_profile_invalidate(self):
-        for field in ("ImageOS", "ImageVersion", "VCToolsVersion", "WindowsSDKVersion", "workspace", "profile"):
+        for field in ("ImageOS", "ImageVersion", "VCToolsVersion", "WindowsSDKVersion", "go_version", "workspace", "profile"):
             with self.subTest(field=field):
                 self.assertNotEqual(cache.fingerprint([], {field: "old"}),
                                     cache.fingerprint([], {field: "new"}))

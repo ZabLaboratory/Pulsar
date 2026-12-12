@@ -6,7 +6,7 @@ import { DestinationsNamespace } from "./destinations.js";
 import { VideoNamespace } from "./video.js";
 import { CapabilitiesNamespace } from "./capabilities.js";
 import { AdaptiveNamespace } from "./adaptive.js";
-import { RecordNamespace } from "./record.js";
+import { isPendingRecordStop, RecordNamespace } from "./record.js";
 import { StreamNamespace } from "./stream.js";
 import { AudioNamespace } from "./audio.js";
 import { TransitionsNamespace } from "./transitions.js";
@@ -241,12 +241,13 @@ export class PulsarClient extends TypedEventEmitter {
       });
       return response;
     } catch (error) {
+      const pending = requestType === "StopRecord" && isPendingRecordStop(error);
       this.emitPrism({
-        severity: "error",
+        severity: pending ? "info" : "error",
         domain: "broadcast",
         source: "pulsar.obs",
-        code: "ACTION_FAILED",
-        message: "Pulsar OBS action failed",
+        code: pending ? "ACTION_PENDING" : "ACTION_FAILED",
+        message: pending ? "Recording is still flushing" : "Pulsar OBS action failed",
         context: { action: requestType },
         details: { errorType: error instanceof Error ? error.name : typeof error },
       });

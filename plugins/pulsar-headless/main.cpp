@@ -1,7 +1,7 @@
 // Pulsar headless service entry point.
 //
 // Phase 4a: real long-running service. Boots libobs with default
-// 1080p30 video + 48 kHz stereo audio, loads every plugin libobs
+// 1080p60 video by default + 48 kHz stereo audio, loads every plugin libobs
 // can find under the rundir layout, then idles waiting for a
 // console-control event (Ctrl+C / window close / system shutdown)
 // to flip the running flag and trigger graceful obs_shutdown.
@@ -806,7 +806,7 @@ bool reset_video()
     int fps = 60;
     if (const char *e = std::getenv("PULSAR_FPS"); e && *e) {
         int v = std::atoi(e);
-        if (v == 24 || v == 30 || v == 48 || v == 60 || v == 120 || v == 144)
+        if (v == 24 || v == 25 || v == 30 || v == 48 || v == 50 || v == 60 || v == 120 || v == 144)
             fps = v;
         else
             blog(LOG_WARNING, "[pulsar-headless] PULSAR_FPS=%s rejected; using %d", e, fps);
@@ -876,7 +876,7 @@ bool reset_video()
 // monitoring device is now a concrete GUID that never matches it. Trade-
 // off accepted: this stops dynamically re-tracking the OS default if the
 // operator changes it without restarting Pulsar -- resolved once at
-// boot, same as the fixed 1080p30 video profile below.
+// boot, alongside the configurable 1080p60 video default.
 std::string resolve_default_render_device_id()
 {
     std::string result;

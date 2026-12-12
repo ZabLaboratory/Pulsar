@@ -4,7 +4,7 @@
   "description": "npm workspace root for the @clodocapeo/pulsar-* packages. Not published.",
   "workspaces": ["packages/*"],
   "scripts": {
-    "build": "npm run build --workspaces --if-present",
+    "build": "npm run build -w @clodocapeo/pulsar-client -w @clodocapeo/pgm-correlator -w @clodocapeo/pulsar-bundle -w @clodocapeo/pulsar-bundle-full -w @clodocapeo/capture-pgm-compat",
     "test": "npm run test --workspaces --if-present",
     "lint": "npm run lint --workspaces --if-present"
   }

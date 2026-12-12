@@ -21,9 +21,58 @@ original before reopening for writing, which recovers an incomplete tail.
 Replay bounds are inclusive. EDL export derives segments from Takes on
 an integer frame grid. Check the resulting timecodes against the media.
 
+## Recover retained inputs after an interruption
+
+Stop the writers and preserve the original files. Use a private local
+directory, a Studio `--rows --retain` recording and one worker journal
+starting at tick zero. The destination must be new. Allow space for a
+second copy of the retained prefix.
+
+```sh
+continuum_tool salvage inputs.pcf workers/worker-1-1.journal recovered
+continuum_tool verify recovered/worker.journal
+pulsar-cell --journal rebuilt.journal --restore recovered/worker.journal < recovered/inputs.pcf > rebuilt.pgr
+```
+
+Use a binary-safe shell such as cmd.exe or sh. Check each exit status.
+Choose fresh names for both rebuild files. Require `torn_tail=0` and
+the reported recovery count on verification. The final step re-renders
+and checks the recorded route, cursors and output digest for every frame.
+For [Studio reconstruction](../studio/README.md), use a copy of the
+show manifest with the recovered frame count and no cues.
+
+`salvage` copies the shorter complete prefix. Optional `--frames N`
+further limits the copy to at most N frames, starting at zero. The tool
+still checks both files to EOF. It reports the copied count as `frames`,
+both complete counts as `input_frames` and `journal_frames`, and the
+discarded incomplete suffixes as `input_torn_bytes` and
+`journal_torn_bytes`. An unfinished length, body or final journal line
+may be dropped. A complete invalid chain, bad packet structure, changed
+format, unmatched tick, paired input digest mismatch or empty intersection
+fails recovery. Unpaired media has no matching digest and is never copied.
+Use only a successful result. An interrupted recovery can leave partial
+files. Start over in a fresh directory.
+
+The [cell format](../cell/README.md) excludes the recorded control line
+from the input digest. Restore takes the route from the journal. Keep the
+originals trusted and protected. A valid chain alone cannot authenticate
+the recording. Studio retains requests before processing and a cell can
+prepare frames ahead of playout. **`on_air=unknown`** applies even when
+both counts agree. Check receiver evidence separately.
+
+`tools/salvage.cpp` streams one packet (128 MiB maximum) and one journal
+record (16 KiB plus LF) at a time. Hash scratch space is bounded by the
+largest digest part. `verify_record` advances the journal anchor only
+after the normal canonical and hash checks succeed. The standalone
+`verify` and cell restore commands still load the journal into memory.
+
 ## Storage and retention
 
 `Journal::open` holds a single writer lock. Appends flush by default.
+A writer that explicitly disables per-entry flushing can call
+`Journal::flush()` as a group durability barrier. A failed barrier
+permanently invalidates that open writer. The optional [Studio](../studio/README.md)
+pipeline confirms a group only after this call succeeds.
 Version 2 uses length-delimited hash inputs and reads older v1 chains.
 Sequence and media time checks detect corrupt order. Keep a trusted
 external head hash if replacement of the journal is a concern. Direct
@@ -58,5 +107,8 @@ ctest --test-dir build/continuum -C Release --output-on-failure
 
 `tests/continuum_tests.cpp` exercises the journal API. The CLI regression
 in `tests/read_only.cmake` checks missing paths, aliases and torn tails.
+With Python installed, `tests/salvage.py` checks prefix recovery and
+corruption refusal. A Trinity build adds an interrupted cell and
+byte-for-byte reconstruction checks to the same test.
 `tools/prove.py`, `tools/prove_complete.py` and `tools/show_e2e.py` are
 optional validation scripts with platform-specific prerequisites.

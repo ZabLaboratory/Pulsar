@@ -1,3 +1,6 @@
+import { mkdtemp } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 import { spawn, type SpawnedPulsar } from "@clodocapeo/pulsar-bundle-full";
 import { startTestPageServer, type TestPageServer } from "./test-page-server.js";
 
@@ -15,6 +18,9 @@ export interface RunLiveCaptureSessionOptions {
   /** Directory containing bin/64bit/pulsar.exe -- see
    *  @clodocapeo/pulsar-bundle-full's SpawnOptions.binariesPath. */
   pulsarBinariesPath?: string;
+  /** Caller-owned output. Use a fresh directory outside the child runtime.
+   *  Defaults to a private temporary directory retained for the caller. */
+  recordingDirectory?: string;
   /** How long to let the browser_source settle after (re)pointing it at a
    *  new URL, before recording -- CEF page load + first paint. */
   settleMs?: number;
@@ -68,6 +74,11 @@ export async function runLiveCaptureSession(
   const settleMs = opts.settleMs ?? 1500;
   const recordDurationMs = opts.recordDurationMs ?? 3000;
 
+  // The bundle removes its generated runtime on shutdown. Measurements
+  // consume the files afterwards, so give the recorder an independent path.
+  const recordDir = opts.recordingDirectory
+    ? resolve(opts.recordingDirectory)
+    : await mkdtemp(join(tmpdir(), "pulsar-capture-"));
   const server: TestPageServer = await startTestPageServer();
   try {
     const spawnOpts: Parameters<typeof spawn>[0] = {
@@ -78,7 +89,7 @@ export async function runLiveCaptureSession(
       // diluting every axis toward "flat" regardless of what the page
       // actually renders. This is not cosmetic: it's what makes the
       // measurement see the capture, not the canvas around it.
-      env: { PULSAR_RESOLUTION: `${PROBE_WIDTH}x${PROBE_HEIGHT}` },
+      env: { PULSAR_RECORD_DIR: recordDir, PULSAR_RESOLUTION: `${PROBE_WIDTH}x${PROBE_HEIGHT}` },
     };
     if (opts.pulsarBinariesPath !== undefined) spawnOpts.binariesPath = opts.pulsarBinariesPath;
     if (opts.onLog !== undefined) spawnOpts.onLog = opts.onLog;

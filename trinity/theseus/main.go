@@ -1,4 +1,4 @@
-// Command pulsar-theseus keeps one RTMP(S) publication across producer handoffs.
+// Command pulsar-theseus keeps one or two RTMP(S) publications across producer handoffs.
 package main
 
 import (
@@ -24,13 +24,15 @@ import (
 )
 
 type options struct {
-	listen, target, provider, ca, serverName string
-	stdin, strict                            bool
-	watchdog, freeze                         int64
+	listen, target, provider, ca, serverName          string
+	secondaryTarget, secondaryCA, secondaryServerName string
+	stdin, strict, preserveCadence                    bool
+	watchdog, freeze                                  int64
 }
 type credentials struct {
-	Key   string `json:"stream_key"`
-	Token string `json:"ingest_token"`
+	SecondaryKey string `json:"secondary_stream_key,omitempty"`
+	Key          string `json:"stream_key"`
+	Token        string `json:"ingest_token"`
 }
 
 var errConfig = errors.New("invalid Theseus configuration")
@@ -41,9 +43,13 @@ func parseOptions(args []string) (options, error) {
 	f.SetOutput(io.Discard) // never repeat unknown arguments or invalid values
 	f.StringVar(&o.listen, "listen", "127.0.0.1:1935", "Local loopback ingest address")
 	f.StringVar(&o.target, "target", "", "Destination rtmp[s]://host[:port]/app without key")
+	f.StringVar(&o.secondaryTarget, "secondary-target", "", "Independent second rtmp[s]://host[:port]/app without key")
+	f.StringVar(&o.secondaryCA, "secondary-platform-ca", "", "Second RTMPS destination CA certificate file")
+	f.StringVar(&o.secondaryServerName, "secondary-platform-server-name", "", "Second RTMPS verified server name override")
 	f.BoolVar(&o.stdin, "config-stdin", false, "Read one line of JSON credentials from stdin")
 	f.StringVar(&o.provider, "credential-command", "", "Credential executable (no arguments or shell)")
 	f.BoolVar(&o.strict, "strict-contract", false, "Reject changes to AVC/AAC sequence headers")
+	f.BoolVar(&o.preserveCadence, "preserve-cadence", false, "Keep video spacing when replaying overlapping GOPs without B pictures (can add one GOP of delay per cut)")
 	f.Int64Var(&o.watchdog, "watchdog-ms", 400, "Maximum time without video progress")
 	f.Int64Var(&o.freeze, "filler-video-ms", 200, "Interval between frozen video pictures")
 	f.StringVar(&o.ca, "platform-ca", "", "RTMPS destination CA certificate file")
@@ -72,7 +78,7 @@ func decodeCredentials(r io.Reader) (credentials, error) {
 	var c credentials
 	d := json.NewDecoder(bytes.NewReader(line))
 	d.DisallowUnknownFields()
-	if d.Decode(&c) != nil || d.Decode(new(any)) != io.EOF || strings.TrimSpace(c.Key) == "" || strings.TrimSpace(c.Token) == "" || c.Key == c.Token || strings.ContainsAny(c.Key+c.Token, "\x00\r\n") {
+	if d.Decode(&c) != nil || d.Decode(new(any)) != io.EOF || strings.TrimSpace(c.Key) == "" || strings.TrimSpace(c.Token) == "" || c.Key == c.Token || strings.ContainsAny(c.Key+c.Token+c.SecondaryKey, "\x00\r\n") {
 		return credentials{}, errConfig
 	}
 	return c, nil
@@ -188,20 +194,20 @@ func servePublisher(ctx context.Context, conn net.Conn, token string, inputs cha
 	}
 }
 
-func serve(ctx context.Context, listener net.Listener, down *wire, stream uint32, token string, o options, events func(string, fields)) error {
+func serve(ctx context.Context, listener net.Listener, outputs *egress, token string, o options, events func(string, fields)) error {
 	ctx, cancel := context.WithCancel(ctx)
 	var group sync.WaitGroup
-	defer func() { cancel(); listener.Close(); down.Close(); group.Wait() }()
-	r := newRelay(o, func(m message) error { m.stream = stream; return down.send(m) }, events)
+	defer func() { cancel(); listener.Close(); group.Wait() }()
+	r := newRelay(o, outputs.send, events)
 	defer func() {
-		events("theseus_stats", fields{"egress_connections": 1, "handoffs": r.counts.handoffs, "failovers": r.counts.failovers,
+		events("theseus_stats", fields{"egress_connections": outputs.published, "handoffs": r.counts.handoffs, "failovers": r.counts.failovers,
 			"filler_video_frames": r.counts.freeze, "filler_audio_frames": r.counts.silent, "audio_hole_filler_frames": r.counts.holeFrames,
-			"audio_hole_events": r.counts.holes, "last_egress_ts": r.latest()})
+			"studio_discontinuities": r.counts.studioGaps, "audio_hole_events": r.counts.holes, "last_egress_ts": r.latest()})
 	}()
-	failures := make(chan error, 2)
+	failures := make(chan error, 1)
 	inputs := make(chan input)
-	group.Add(2)
-	go func() { defer group.Done(); failures <- down.monitor() }()
+	group.Add(1)
+
 	go func() {
 		defer group.Done()
 		slots := make(chan struct{}, 8)
@@ -224,7 +230,7 @@ func serve(ctx context.Context, listener net.Listener, down *wire, stream uint32
 			}
 		}
 	}()
-	events("egress_published", fields{"egress_connections": 1, "tls": strings.HasPrefix(o.target, "rtmps://")})
+
 	events("ingest_listening", fields{"address": listener.Addr().String()})
 	start := time.Now()
 	ticker := time.NewTicker(5 * time.Millisecond)
@@ -234,6 +240,10 @@ func serve(ctx context.Context, listener net.Listener, down *wire, stream uint32
 		select {
 		case <-ctx.Done():
 			return nil
+		case change := <-outputs.changes:
+			if err := outputs.update(change); err != nil && ctx.Err() == nil {
+				return err
+			}
 		case err := <-failures:
 			return err
 		case <-ticker.C:
@@ -257,7 +267,7 @@ func serve(ctx context.Context, listener net.Listener, down *wire, stream uint32
 }
 
 func run(ctx context.Context, o options, in io.Reader, events func(string, fields)) error {
-	u, address, cfg, err := o.destination()
+	destinations, err := o.destinations()
 	if err != nil {
 		return err
 	}
@@ -265,32 +275,34 @@ func run(ctx context.Context, o options, in io.Reader, events func(string, field
 	if err != nil {
 		return err
 	}
+	if o.secondaryTarget == "" && creds.SecondaryKey != "" {
+		return errConfig
+	}
+	if o.secondaryTarget != "" && (strings.TrimSpace(creds.SecondaryKey) == "" ||
+		creds.SecondaryKey == creds.Key || creds.SecondaryKey == creds.Token) {
+		return errConfig
+	}
 	listener, err := net.Listen("tcp", o.listen)
 	if err != nil {
 		return err
 	}
 	defer listener.Close()
-	d := &net.Dialer{Timeout: 10 * time.Second}
-	var conn net.Conn
-	if cfg == nil {
-		conn, err = d.DialContext(ctx, "tcp", address)
-	} else {
-		dialer := tls.Dialer{NetDialer: d, Config: cfg}
-		conn, err = dialer.DialContext(ctx, "tcp", address)
+	outputs := startEgress(ctx, destinations, creds, events)
+	defer outputs.close()
+	for outputs.published == 0 {
+		select {
+		case <-ctx.Done():
+			return nil
+		case change := <-outputs.changes:
+			if err := outputs.update(change); err != nil {
+				if ctx.Err() != nil {
+					return nil
+				}
+				return err
+			}
+		}
 	}
-	if err != nil {
-		return err
-	}
-	defer conn.Close()
-	stop := context.AfterFunc(ctx, func() { conn.Close() })
-	defer stop()
-	down := newWire(conn)
-	stream, err := down.publish(strings.Trim(u.Path, "/"), o.target, creds.Key)
-	creds.Key = ""
-	if err != nil {
-		return err
-	}
-	return serve(ctx, listener, down, stream, creds.Token, o, events)
+	return serve(ctx, listener, outputs, creds.Token, o, events)
 }
 
 func main() {

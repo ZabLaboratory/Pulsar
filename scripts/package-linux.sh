@@ -69,7 +69,7 @@ STAGE="$OUT_DIR/$NAME"
 rm -rf "$STAGE"
 mkdir -p "$STAGE/bin" "$STAGE/lib/x86_64-linux-gnu/obs-plugins" "$STAGE/share/obs"
 
-for tool in pulsar pulsar-concordia pulsar-theseus continuum_tool continuum_writer; do
+for tool in pulsar pulsar-cell pulsar-studio pulsar-twin pulsar-concordia pulsar-theseus continuum_tool continuum_writer; do
   cp "$RUNDIR/bin/$tool" "$STAGE/bin/"
 done
 test -f "$LIBDIR/obs-plugins/pulsar-continuum.so" || { echo "Missing Continuum module" >&2; exit 1; }
@@ -97,7 +97,7 @@ fi
 cp -a --no-preserve=ownership "$RUNDIR/share/obs/libobs" "$RUNDIR/share/obs/obs-plugins" "$STAGE/share/obs/"
 mkdir -p "$STAGE/trinity"
 cp "$REPO_ROOT/trinity/README.md" "$STAGE/trinity/"
-for component in concordia continuum theseus; do
+for component in concordia continuum theseus twin cell studio scanlines mixer concordia/frames; do
   mkdir -p "$STAGE/trinity/$component"
   cp "$REPO_ROOT/trinity/$component/README.md" "$STAGE/trinity/$component/"
 done

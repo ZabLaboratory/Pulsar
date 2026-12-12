@@ -3,6 +3,14 @@
 The name is historical: in 3.0.0 this is Pulsar's **headless frontend and
 production controller**, not a frozen single-scene mock.
 
+On a dedicated Windows [Studio](../../trinity/studio/README.md) output,
+`stampStudioPacket` matches the encoder content timestamp to its Studio tick.
+The optional local H.264 marker requires an all-IDR encoder and a shared
+show ID. The dedicated all-IDR NVENC profile runs single pass without
+adaptive quantization, lookahead or B-frames. This trades compression
+efficiency for encoder headroom. Regular Program retains its existing
+profile. See the [runtime settings](../../docs/PROTOCOL.md) for deployment.
+
 The host-controlled WebM capability is documented in
 [configurable-transitions](../../docs/contracts/configurable-transitions.md).
 `src/pulsar-media-transition.cpp` owns the private decoder and media-only

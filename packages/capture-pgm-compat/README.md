@@ -63,6 +63,11 @@ The explicit path is read by this test harness, not by the public bundle
 FFmpeg/ffprobe must be available; the tests use the actual native binary and
 local pages/recordings, not a published Twitch feed.
 
+The live test writes recordings outside the disposable child runtime so
+FFmpeg can inspect them after shutdown. It removes its private directory
+after the assertions. Direct callers of `runLiveCaptureSession` own the
+returned files and can select a separate `recordingDirectory`.
+
 ## CI coverage in 3.0.0
 
 The pipeline now has a Windows `capture-pgm-compat` job consuming the built

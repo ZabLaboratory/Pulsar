@@ -83,7 +83,7 @@ if ((Test-Path -LiteralPath (Join-Path $pluginsSrc 'obs-qsv11.dll')) -and
     -not (Test-Path -LiteralPath (Join-Path $binSrc 'obs-qsv-test.exe') -PathType Leaf)) {
     throw 'The Intel QSV plugin requires obs-qsv-test.exe in bin/64bit.'
 }
-foreach ($tool in 'pulsar-concordia.exe', 'pulsar-theseus.exe', 'continuum_tool.exe') {
+foreach ($tool in 'pulsar-cell.exe', 'pulsar-studio.exe', 'pulsar-twin.exe', 'pulsar-concordia.exe', 'pulsar-theseus.exe', 'continuum_tool.exe') {
     if (-not (Test-Path -LiteralPath (Join-Path $binSrc $tool) -PathType Leaf)) {
         throw "Missing $tool. Build the pulsar-trinity target before packaging."
     }
@@ -196,7 +196,8 @@ $cefRuntimeDirs = @('locales')
 # Files we never copy: PDBs (debug symbols, ~50 MB), .ilk linker info,
 # .exp/.lib intermediate files. Production runtime doesn't need them and
 # Prism doesn't want to ship them.
-$skippedExtensions = @('*.pdb', '*.ilk', '*.exp', '*.iobj', '*.ipdb')
+# Go can leave an earlier executable with an .exe~ suffix while it is running.
+$skippedExtensions = @('*~', '*.pdb', '*.ilk', '*.exp', '*.iobj', '*.ipdb')
 
 # --- Wipe + recreate dest ---------------------------------------------------
 if (Test-Path $dist) {
@@ -320,7 +321,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Native source telemetry bundle coherence check
 $guide = Join-Path $dist 'trinity'
 New-Item -ItemType Directory -Force -Path $guide | Out-Null
 Copy-Item -LiteralPath (Join-Path $root 'trinity/README.md') -Destination $guide
-foreach ($component in 'concordia','continuum','theseus') {
+foreach ($component in 'concordia','continuum','theseus','twin','cell','studio','scanlines','mixer','concordia/frames') {
     $section = New-Item -ItemType Directory -Force -Path (Join-Path $guide $component)
     Copy-Item -LiteralPath (Join-Path $root "trinity/$component/README.md") -Destination $section.FullName
 }

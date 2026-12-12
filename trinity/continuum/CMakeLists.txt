@@ -8,7 +8,7 @@ if(WIN32)
   target_compile_definitions(continuum PRIVATE NOMINMAX)
 endif()
 target_include_directories(continuum PUBLIC include)
-add_executable(continuum_tool tools/continuum_tool.cpp)
+add_executable(continuum_tool tools/continuum_tool.cpp tools/salvage.cpp)
 target_link_libraries(continuum_tool continuum)
 if(NOT WIN32)
   # Writer daemon: Unix-socket ingestion (POSIX). The journal library
@@ -23,3 +23,13 @@ target_link_libraries(continuum_tests continuum)
 add_test(NAME continuum_tests COMMAND continuum_tests)
 add_test(NAME continuum_read_only COMMAND "${CMAKE_COMMAND}"
   "-DTOOL=$<TARGET_FILE:continuum_tool>" -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/read_only.cmake")
+find_program(CONTINUUM_TEST_PYTHON NAMES python python3)
+if(CONTINUUM_TEST_PYTHON)
+  if(CMAKE_PROJECT_NAME STREQUAL "PulsarTrinity")
+    set(continuum_cell_arg "$<TARGET_FILE:pulsar-cell>")
+  endif()
+  add_test(NAME continuum_salvage COMMAND "${CONTINUUM_TEST_PYTHON}" -B
+    "${CMAKE_CURRENT_SOURCE_DIR}/tests/salvage.py" "$<TARGET_FILE:continuum_tool>"
+    ${continuum_cell_arg})
+  set_tests_properties(continuum_salvage PROPERTIES TIMEOUT 60)
+endif()

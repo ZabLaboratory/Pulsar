@@ -163,7 +163,7 @@ GENERIC_RAW_OUTPUT = "PulsarVCam"
 STOP_SETTLE_S = 10.0
 
 # Resolution criterion 3: generic start/stop verification stays bounded and
-# short. StopRecord has a separate 2500 ms server-side muxer-flush bound
+# short. StopRecord has a separate 2000 ms server-side muxer-flush bound
 # because its response carries a completed-file path; this budget leaves room
 # for WS round-trip + CI runner jitter while still failing loudly if the
 # request does not settle.
