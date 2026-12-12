@@ -19,7 +19,7 @@
 # that exits 2 (missing dependency, e.g. the `websockets` package the
 # Windows-era probes import) is reported SKIP, never PASS. Most
 # probe-*.py still hardcode the Windows rundir/config.json paths and
-# are NOT portable yet -- see docs/linux-port/ETAPE3.md.
+# are NOT portable yet -- see docs/linux-port/INSTALL.md.
 #
 # Usage: scripts/run-probes.sh [--exe PATH] [--port N] [--work-dir DIR]
 #                              [-- probe-name.py ...]

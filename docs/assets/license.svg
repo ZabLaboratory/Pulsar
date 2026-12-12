@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="209" height="24" role="img" aria-label="runtime GPL-2.0-or-later">
+  <rect width="209" height="24" rx="5" fill="#20334a"/>
+  <path d="M73 0H204q5 0 5 5v14q0 5-5 5H73Z" fill="#c9bcff"/>
+  <g font-family="Verdana,DejaVu Sans,sans-serif" font-size="12" text-anchor="middle">
+    <text x="36.5" y="16" fill="#f4f8ff">runtime</text>
+    <text x="141" y="16" fill="#101c2e">GPL-2.0-or-later</text>
+  </g>
+</svg>

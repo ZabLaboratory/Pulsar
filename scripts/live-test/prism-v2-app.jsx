@@ -951,7 +951,7 @@ function Scene4({ sceneT, dur }) {
         fontFamily: 'var(--sf-mono)', fontSize: 12,
         letterSpacing: '0.2em', textTransform: 'uppercase',
         color: 'var(--fg-faint)',
-      }}>CONSUMER-AUDIT.md · enforced in CI</div>
+      }}>Host boundary · LICENSE-INVARIANTS.md</div>
     </div>
   );
 }
@@ -968,7 +968,7 @@ function Scene5({ sceneT, dur }) {
     { l: 'pulsar:CallVendorRequest · destinations × 3',    d: 3.2 },
     { l: 'Twitch ingest · 30s · 0 dropped frames',         d: 3.6 },
     { l: 'Adaptive bitrate worker · BitrateAdjusted',      d: 4.0 },
-    { l: 'CONSUMER-AUDIT · dumpbin /exports → ∅',          d: 4.4 },
+    { l: 'Native export check · dumpbin /exports',          d: 4.4 },
   ];
   // Blip on each new green-check landing.
   const lit = useRef(0);

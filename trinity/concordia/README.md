@@ -26,7 +26,9 @@ with `--ffmpeg` or `CONCORDIA_FFMPEG`. SRT needs a libsrt-enabled build.
 FFmpeg probing can buffer input. `--low-latency` can discard initial frames.
 
 For a file or pipe, `ingest-ts` and `relay-ts` parse TS directly. The
-following command waits for two readers before consuming a finite file.
+following relay waits for two readers before consuming a finite file.
+For the final lookup, substitute a retained epoch and exact media time.
+The example assumes a new source with its first video sample at zero.
 
 ```sh
 ./pulsar-concordia --db show.db relay-ts --input camera.ts --codec hevc --name cam-08 --egress-port 19401 --wait-clients 2 --seconds 60
@@ -107,13 +109,16 @@ hardware boundaries. `hardware.go` dispatches the following explicit tools.
 - `ndi-list` and `ndi-probe` require `--allow-remote` for LAN discovery.
   `ndi.go` and the platform loaders use an operator-installed 64-bit
   [NDI runtime](https://ndi.video/) via `CONCORDIA_NDI_LIB` (absolute path)
-  or `NDI_RUNTIME_DIR_V6/V5`. The probe creates a sender and receiver.
+  or one of `NDI_RUNTIME_DIR_V6` and `NDI_RUNTIME_DIR_V5`. The probe
+  creates a sender and receiver.
   An optional database retains up to 30 received video samples. No NDI
   SDK is bundled. Hardware interoperability remains unverified.
 
 The Go tests include actual TCP and UDP loopback. The codec decode test
 requires FFmpeg with libx264 and libx265 and skips when FFmpeg is absent.
 Optional Python harnesses under `scripts/` launch the executable specified
-by `PULSAR_CONCORDIA` or found on PATH. The former Python production module
-and direct imports have been retired. The PTP, ST 2110 and NDI proof
-commands now run in the native executable.
+by `PULSAR_CONCORDIA` or found on PATH. The `interfaces` command reports
+descriptors. Check devices separately. The C++ hardware factories in
+[interfaces.hpp](include/concordia/interfaces.hpp) return null with the
+missing requirements. Use the Go commands above to exercise the software
+transports and the optional NDI runtime.

@@ -1,0 +1,34 @@
+# Pulsar 5.0.0 status
+
+**Windows x64 · 12 December 2026** · [Signed tag](https://github.com/ZabLaboratory/Pulsar/releases/tag/v5.0.0) · [Source](https://github.com/ZabLaboratory/Pulsar/commit/02f7a4220ea93b2962e7fa8ee16d8dd5741f99ff) · [Download verification](DISTRIBUTION.md)
+
+## Deployment decision
+
+| Environment | Current scope | Before use |
+| --- | --- | --- |
+| Supervised Windows workstation | Suitable for a rehearsed local profile with an operator and a fallback. | Run the [preflight](OPERATIONS.md#before-the-show) on the installed build. Keep the previous runtime usable. |
+| Professional event | Full-event endurance and venue delivery remain open. | Use the actual cameras, graphics, audio interfaces and ingest. Verify both ends continuously for the expected show duration. |
+| High availability | Local component handoffs exercised. Independent host loss and network partition remain open. | Validate independent power and network paths, single-publisher authority, takeover and recovery on separate machines. |
+| Linux | Source build available. Qualification deferred. | See [developer notes](linux-port/INSTALL.md). GitHub ships no Linux 5.0.0 binary. |
+| macOS | No supported build or release. | Use the Windows distribution. |
+
+## What ships
+
+Both Windows editions include the headless engine, the local WebSocket interface, dual-lane scene control, recording, replay and the [Trinity tools](trinity/README.md). Full adds the browser runtime. Device access, drivers and optional SDKs determine which features a particular installation can use.
+
+The [release workflow](https://github.com/ZabLaboratory/Pulsar/actions/runs/49011637472) reports a failed npm publication after attaching all six GitHub assets. Use [the GitHub tarballs](DISTRIBUTION.md#host-packages) for manual updates. The signed tag identifies the source. Verify each downloaded file separately.
+
+## Checks on the installation instructions
+
+The [Windows verification record](../evidence/local-20261212-pulsar-handbook/jarvis/20261212T193200Z-qualification.json) covers the six published files, a standalone Node host using the GitHub tarballs, real browser capture, media transitions and the Studio reconstruction example. The Studio example is a functional check at 640 × 360 and 30 fps. Its first frame missed the deadline. Use the separate timing results below when sizing a show.
+
+## What was measured
+
+| Test boundary | Observation | Limit |
+| --- | --- | --- |
+| Released ZIPs | Both start and report 5.0.0. Light returned an operational scene switch over authenticated loopback. Full committed three switches and recorded 337 frames at 1920 × 1080, 60/1. | The 5.617-second Full recording contained 105 red frames, an eight-frame fade, 111 green frames, another eight-frame fade and 105 red frames. This checks scene content over a short interval. |
+| Native CI | [Main](https://github.com/ZabLaboratory/Pulsar/actions/runs/49010282157) and tag each ran 39 passing tests. Two GPU cases were skipped in CI and passed on the local Windows setup. | Hardware availability differs across machines. |
+| Clocked Studio rehearsal | Two pre-release runs on a Ryzen 7 3800X and RTX 3070 scheduled 6,300 of 6,300 frames each in 105 seconds. Eight synthetic inputs, stereo 48 kHz, NVENC, six frames of lead and four frames of priming. | The heavier measured delivery offset peaked at 16.453 ms against a 16.667 ms budget. A denser eight-source workload exceeded budget. The released ZIP needs its own endurance run. |
+| Receiver and local recovery | The two decoded samples contained 4,125 and 4,168 consecutive frames. Seven encoder handoffs per run and local component loss were exercised. | Each receiver sample spans only part of its run. A separate switching stress test exceeded packet latency and memory targets. Physical display timing remains unmeasured. |
+
+The supported target is **1080p60**. A file header, average fps or zero process exit alone cannot demonstrate that every frame arrived on time. Follow [the measurement procedure](QUALIFICATION.md) before extending this decision to another workload.

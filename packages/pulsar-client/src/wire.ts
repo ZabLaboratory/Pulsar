@@ -100,7 +100,7 @@ export interface WireValueItem<T> {
   value: T;
 }
 
-// ADR 027 §3.2 (#141): every manifest entry declares its application regime
+// Every manifest entry declares its application regime
 // next to its values. Unknown entries and unknown regimes are tolerated -- the
 // manifest is additive by contract, so a client older than the server must not
 // choke on a block it has never heard of.
@@ -109,8 +109,7 @@ export interface WireCapabilityEntry {
   [k: string]: unknown;
 }
 
-/** One entry of `capabilities.encoder_families.values` (ADR 027 §3.3 bloc 1,
- *  #142). Every field but `value` is optional: Pulsar omits what that family's
+/** One entry of `capabilities.encoder_families.values`. Every field but `value` is optional: Pulsar omits what that family's
  *  libobs properties do not advertise, and an omission is a positive answer. */
 export interface WireEncoderFamily {
   value: string;
@@ -121,14 +120,14 @@ export interface WireEncoderFamily {
   bitrate?: { min?: number; max?: number; step?: number };
 }
 
-/** One entry of `capabilities.graphics_adapters.values` (ADR 027 Am.1, #159).
+/** One entry of `capabilities.graphics_adapters.values`.
  *  `value` is the adapter name, `index` the `obs_video_info.adapter` number. */
 export interface WireGraphicsAdapter {
   value: string;
   index?: number;
 }
 
-/** One entry of `capabilities.output_scales.values` (ADR 027 Am.1, #159).
+/** One entry of `capabilities.output_scales.values`.
  *  `value` is the `"<W>x<H>"` token; `scale` is omitted when the two axes do
  *  not share one ratio. */
 export interface WireOutputScale {
@@ -138,7 +137,7 @@ export interface WireOutputScale {
   scale?: number;
 }
 
-/** `capabilities.record_markers` (issue #166, ADR Prism 028 §3.5 B6). Both
+/** `capabilities.record_markers`. Both
  *  booleans are always sent together when the block is present. */
 export interface WireRecordMarkers {
   split_file?: boolean;
@@ -146,13 +145,13 @@ export interface WireRecordMarkers {
 }
 
 export interface WireGetCapabilitiesResponse {
-  /** Manifest schema version. Absent on a pre-#141 Pulsar. */
+  /** Manifest schema version. Optional on the wire. */
   version?: number;
   encoders?: WireValueItem<string>[];
   active_encoder?: string;
   video_bitrate?: { min?: number; max?: number };
   audio_bitrate?: WireValueItem<number>[];
-  /** Regime-carrying map, keyed by capability name. Absent on a pre-#141 Pulsar. */
+  /** Regime-carrying map, keyed by capability name. Optional on the wire. */
   capabilities?: Record<string, WireCapabilityEntry | undefined>;
   error?: string;
 }
@@ -334,8 +333,7 @@ function regimeOf(
   return CAPABILITY_REGIMES.includes(a as CapabilityRegime) ? (a as CapabilityRegime) : undefined;
 }
 
-/** Unwraps the `values: [{value}]` list of an inventory entry (ADR 027 §3.3
- *  block 3). Anything that is not a list of string-valued items yields `[]`:
+/** Unwraps the `values: [{value}]` list of an inventory entry. Anything that is not a list of string-valued items yields `[]`:
  *  the consumer keeps its own static list rather than trusting a malformed
  *  block. */
 function inventoryOf(w: WireGetCapabilitiesResponse, key: string): string[] {
@@ -371,7 +369,7 @@ function entryString(
 }
 
 /**
- * Decodes the audio block (ADR 027 §3.3 bloc 2, #143).
+ * Decodes the audio block.
  *
  * The monitoring sub-entry is only produced when the server actually declared
  * it: `available`/`deviceBound` are booleans the server states explicitly, so
@@ -416,7 +414,7 @@ function audioFromWire(w: WireGetCapabilitiesResponse): AudioCapabilities {
 }
 
 /**
- * Decodes `capabilities.graphics_adapters.values` (ADR 027 Am.1, #159).
+ * Decodes `capabilities.graphics_adapters.values`.
  *
  * An item without a readable name *and* a numeric index is dropped rather than
  * half-decoded: an adapter whose index the client had to invent could not be
@@ -437,7 +435,7 @@ function graphicsAdaptersFromWire(w: WireGetCapabilitiesResponse): GraphicsAdapt
 }
 
 /**
- * Decodes `capabilities.output_scales.values` (ADR 027 Am.1, #159).
+ * Decodes `capabilities.output_scales.values`.
  *
  * `width`/`height` are the load-bearing pair; an item missing either is dropped
  * rather than reconstructed from the `"<W>x<H>"` token, which is a label, not a
@@ -470,7 +468,7 @@ function canvasFromWire(
 }
 
 /**
- * Decodes `capabilities.record_markers` (issue #166, ADR Prism 028 §3.5 B6).
+ * Decodes `capabilities.record_markers`.
  *
  * Both booleans or nothing: a server that sent only one is treated as absent
  * rather than half-read, exactly like colorimetry above -- the two flags
@@ -486,10 +484,7 @@ function recordMarkersFromWire(
 }
 
 export function capabilitiesFromWire(w: WireGetCapabilitiesResponse): PulsarCapabilities {
-  // Regimes are only populated for entries the manifest actually declares. A
-  // pre-#141 Pulsar sends no `capabilities` block at all: every regime is then
-  // `undefined` and the consumer keeps its own static assumption -- an absent
-  // block leaves the static bound intact (ADR 027 §3.3).
+  // Omitted manifest entries leave the corresponding regimes undefined.
   const regimes: PulsarCapabilities["regimes"] = {};
   const encodersRegime = regimeOf(w, "encoders");
   if (encodersRegime) regimes.encoders = encodersRegime;
@@ -622,7 +617,7 @@ export function adaptiveStateFromWire(w: WireGetAdaptiveStateResponse): Adaptive
 }
 
 /**
- * Decodes `GetMonitoringDeviceList` (#173). An item without a usable id is
+ * Decodes `GetMonitoringDeviceList`. An item without a usable id is
  * dropped rather than half-decoded: an id the client had to invent is one
  * `SetMonitoringDevice` would refuse, so offering it in a selector would show
  * a device that cannot be chosen.
@@ -663,7 +658,7 @@ function programAudioPtsFromWire(
   };
 }
 
-/** Decodes the explicit common Program audio route (#245). */
+/** Decodes the explicit common Program audio route. */
 export function programAudioRouteFromWire(
   w: WireGetProgramAudioRouteResponse,
 ): ProgramAudioRoute {

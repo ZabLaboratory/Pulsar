@@ -1,4 +1,4 @@
-"""Durable shape guards for Probe-5's #247 reproduction record."""
+"""Regression fixtures for the scene-switch runtime probe."""
 
 from __future__ import annotations
 
@@ -9,8 +9,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
 SCRIPT = ROOT / "scripts" / "probe-247-runtime.py"
-EVIDENCE = ROOT / "docs" / "evidence" / "247" / "exact-run.json"
-TRACE_SUMMARY = ROOT / "docs" / "evidence" / "247" / "trace-summary.json"
+EVIDENCE = Path(__file__).parent / "fixtures" / "runtime" / "exact-run.json"
+TRACE_SUMMARY = Path(__file__).parent / "fixtures" / "runtime" / "trace-summary.json"
 
 
 def load_harness_module():

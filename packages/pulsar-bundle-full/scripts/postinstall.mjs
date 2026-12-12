@@ -1,8 +1,8 @@
-// @clodocapeo/pulsar-bundle postinstall.
+// @clodocapeo/pulsar-bundle-full postinstall.
 //
-// Downloads the matching pulsar-windows-x64-v<VERSION>.zip from the
+// Downloads the matching pulsar-windows-x64-full-v<VERSION>.zip from the
 // Pulsar GitHub Releases and extracts it into ./binaries/. Idempotent:
-// a stamp file under binaries/.version records what's already on disk
+// a stamp file under binaries/.version-stamp records what's already on disk
 // so re-running npm install on an unchanged version is a no-op.
 //
 // Skip with `PULSAR_BUNDLE_SKIP_POSTINSTALL=1` (useful for CI matrix
@@ -39,7 +39,6 @@ const pkg = JSON.parse(await readFile(join(pkgRoot, "package.json"), "utf8"));
 const version = pkg.version;
 // pulsar-bundle-full pulls the full distribution variant: light bundle
 // + obs-browser (CEF runtime) + obs-text + text-freetype2 + vlc-video.
-// ~250 MB zipped vs ~40 MB for the light bundle.
 const zipName = `pulsar-windows-x64-full-v${version}.zip`;
 const url =
   process.env.PULSAR_BUNDLE_DOWNLOAD_URL ??

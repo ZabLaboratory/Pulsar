@@ -1,23 +1,20 @@
-# Live switching authority
+# Who owns a Take?
 
-The [Orion decision](https://github.com/ZabLaboratory/Orion/blob/main/docs/architecture/switch-authority.md)
-owns cross-product policy. This page defines Pulsar's part of the workflow.
+Pulsar can run under any host that implements its authenticated local protocol. The host decides whether a requested change is allowed. The engine executes the change on its video clock. The receiver can show when the result reaches the destination.
 
-| Actor | Responsibility |
-|---|---|
-| Prism | Forward operator intent to Orion and display observed state. Do not send an independent Take directly to Pulsar. |
-| Orion | Admit the signed capsule, run Blue and decide desired Program and Preview through `orion.scene-control.v1` and `scene-intent` (`take-on-air` or `prepare-preview`). |
-| Solar / Vision | Prepare the hidden frame and acknowledge rendering. |
-| Pulsar | Execute an admitted media switch through `pulsar.scene-switch.v1`. Only Pulsar publishes the committed `role_map` and `TakeCommitted`. |
+| Observation | What it establishes | Safe host action |
+| --- | --- | --- |
+| `GetState` | Runtime ID, roles, revisions and availability | Bind the action to this process and target the inactive lane. |
+| `PrepareAccepted` | The engine accepted the target and advanced Preview | Wait for `PreviewReady` for that preparation. Leave the Program indicator alone. |
+| `PreviewReady` | The prepared target is available | Send `Take` with the same intent and the prepared command ID. |
+| `TakeAccepted` | Work is pending | Freeze conflicting edits. Keep the previous on-air indicator. |
+| `TakeCommitted` | The frame boundary changed the roles | Match the command, intent, revisions, `frame_id` and `pts_ns`. Display the returned `role_map`. |
+| `TakeAborted` or rejection | The attempted switch did not commit | Read the reason and current state. Reprepare only when needed. |
 
-Keep `orion.lane-commit.v1` coordination separate from the media commit.
-An authenticated loopback connection identifies a host. It cannot by itself
-prove Orion admission. The host integration must enforce the decision path.
+A timeout at the caller leaves the outcome unknown. Query the same runtime before retrying. An exact retry uses the same command identity and body. When the runtime ID changes, discard cached expectations and reconcile the visible output before a new action.
 
-A request acknowledgement or UI change does not establish a switch. Check
-the commit event's frame identity. After a disconnect, reconcile state and
-command identity before any retry. The end-to-end regression for Orion #398
-must reject a Program delta caused by `prepare-preview` and a Take without
-an admitted intent. Verify encoded output separately.
+## Example with an external controller
 
-See [wire behavior](../PROTOCOL.md) and [embedding](../PRISM-EMBEDDING.md).
+In a coordinated deployment Prism can forward an operator action to Orion. Orion handles admission and desired state, and Solar or Vision can prepare the visual source. The controller forwards the admitted operation once. Running a second switch path from the UI can duplicate the action. The WebSocket handshake alone cannot establish that an external controller gave approval.
+
+Use the [wire examples](../../scripts/contracts/scene_switch_v1/fixtures/examples.json) to correlate events. Check [Program audio](../contracts/program-audio.md) and [decoded video](../QUALIFICATION.md) independently.

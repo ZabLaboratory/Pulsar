@@ -18,10 +18,10 @@ import {
 
 const html = await readFile(new URL("./consumer.html", import.meta.url), "utf8");
 const source = `${html}\n${await readFile(new URL("./consumer.mjs", import.meta.url), "utf8")}`;
-const manifest = JSON.parse(await readFile(new URL("../../docs/evidence/251/manifest.json", import.meta.url), "utf8"));
-const browserObservation = JSON.parse(await readFile(new URL("../../docs/evidence/251/browser-dom-capture.observed.json", import.meta.url), "utf8"));
-const browserAxObservation = JSON.parse(await readFile(new URL("../../docs/evidence/251/browser-ax-capture.observed.json", import.meta.url), "utf8"));
-const browserScreenshot = await readFile(new URL("../../docs/evidence/251/browser-ax-capture.png", import.meta.url));
+const manifest = JSON.parse(await readFile(new URL("./fixtures/manifest.json", import.meta.url), "utf8"));
+const browserObservation = JSON.parse(await readFile(new URL("./fixtures/browser-dom-capture.observed.json", import.meta.url), "utf8"));
+const browserAxObservation = JSON.parse(await readFile(new URL("./fixtures/browser-ax-capture.observed.json", import.meta.url), "utf8"));
+const browserScreenshot = await readFile(new URL("./fixtures/browser-ax-capture.png", import.meta.url));
 
 test("SHA-256 and canonical payloads are stable across runtimes", () => {
   // This is the public SHA-256 test vector for "abc". Short fragments keep a
@@ -227,7 +227,9 @@ test("browser DOM capture mode is opt-in and scoped to deterministic UX-09", () 
   assert.deepEqual(browserCaptureConfig({ href: "http://127.0.0.1:8765/consumer.html?scenario=UX-01" }), { enabled: false, scenario: null, mode: null });
 });
 
-test("evidence manifest keeps mock and real WebSocket claims separate", () => {
+test("evidence manifest keeps mock and real WebSocket claims separate", async () => {
+  assert.equal(manifest.contract, "pulsar.scene-switch.v1");
+  assert.deepEqual(JSON.parse(await readFile(new URL("./fixtures/ux-scenarios.mock.json", import.meta.url), "utf8")), runAllScenarios());
   assert.equal(manifest.production, false);
   assert.equal(manifest.transport.mode, "mock");
   assert.equal(manifest.transport.real_websocket_attempted, false);
@@ -236,9 +238,9 @@ test("evidence manifest keeps mock and real WebSocket claims separate", () => {
   assert.equal(manifest.browser_dom_capture.marker, "browser_dom_capture=true");
   assert.equal(manifest.browser_dom_capture.production, false);
   assert.ok(manifest.browser_dom_capture.excludes.includes("AX-tree"));
-  assert.equal(manifest.browser_observation, "docs/evidence/251/browser-dom-capture.observed.json");
-  assert.equal(manifest.browser_ax_observation, "docs/evidence/251/browser-ax-capture.observed.json");
-  assert.equal(manifest.browser_screenshot, "docs/evidence/251/browser-ax-capture.png");
+  assert.equal(manifest.browser_observation, "tests/ux-251/fixtures/browser-dom-capture.observed.json");
+  assert.equal(manifest.browser_ax_observation, "tests/ux-251/fixtures/browser-ax-capture.observed.json");
+  assert.equal(manifest.browser_screenshot, "tests/ux-251/fixtures/browser-ax-capture.png");
   assert.deepEqual(manifest.scenarios, UX_SCENARIO_IDS);
   assert.ok(manifest.limitations.some((item) => /real authenticated WebSocket/i.test(item)));
   assert.ok(manifest.limitations.some((item) => /screen-reader|axe/i.test(item)));
@@ -256,6 +258,6 @@ test("committed Chrome observation stays scoped to browser AX/render and mock tr
   assert.ok(browserObservation.limitations.some((item) => /screen-reader/i.test(item)));
   assert.equal(browserAxObservation.ax_tree.captured, true);
   assert.equal(browserAxObservation.ax_tree.node_count, 1347);
-  assert.equal(browserAxObservation.screenshot.file, "docs/evidence/251/browser-ax-capture.png");
+  assert.equal(browserAxObservation.screenshot.file, "tests/ux-251/fixtures/browser-ax-capture.png");
   assert.ok(browserScreenshot.byteLength > 0);
 });

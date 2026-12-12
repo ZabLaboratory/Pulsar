@@ -4,7 +4,7 @@ import { PulsarVendorError } from "./errors.js";
 export type TransitionLane = "A" | "B";
 
 export interface StingerConfig {
-  /** Absolute local WebM path on the machine running Pulsar. No URL/download. */
+  /** Absolute local WebM or MP4 path on the machine running Pulsar. No URL/download. */
   path: string;
   /** Author-chosen fully opaque point in the animation, in milliseconds. */
   cutPointMs: number;

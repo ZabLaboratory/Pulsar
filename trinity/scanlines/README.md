@@ -1,6 +1,6 @@
 # Lossless Studio scanlines
 
-The Go package in `plane.go` packs and validates one independent BGRA
+The Go package in [plane.go](plane.go) packs and validates one independent BGRA
 picture. A local gateway can use it with the [Studio](../studio/README.md)
 source setting `"LiveRows":true` and the `--rows` driver option. No
 negotiation occurs on the socket. Both peers must select this layout.
@@ -38,8 +38,9 @@ The [mixer](../mixer/README.md) consumes literals directly. Program and
 multiview use the same structure. A plane may contain two consecutive
 identical literals. Media digests commit to the transmitted representation.
 
-Run `go test ./scanlines ./studio` from Trinity. The hardware probe builds
-`testdata/gateways.go` only when requested. It packs eight graphics inputs,
+Run `go test ./scanlines ./studio` from `trinity/`. The
+[Windows probe](../windows_e2e.py) builds the [gateway fixture](testdata/gateways.go)
+only when requested. It packs eight graphics inputs,
 updates a stripe and colors at every tick and sends audio over eight private
 TCP connections. This traffic is easier to compress than camera footage.
 Use the separate raw TCP probe and representative content before selecting

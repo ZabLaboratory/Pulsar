@@ -1,76 +1,86 @@
-# Pulsar Trinity
+# Trinity in Pulsar
 
-The August 2026 production design separates three questions. Pulsar
-5.0 uses Go controllers, a native C++ mix engine and a Windows
-Program input.
-For build commands, actual flags, supported transports and tests, start
-with the [native implementation](../../trinity/). The Windows bundles include the native tools.
-Python is reserved for scripts and tests.
+Use Trinity to mix a show, track which sources and routes produced a
+frame, or keep a publication open while an encoder changes. Pulsar can
+run on its own. A local host can launch the tools directly without
+Prism, Orion or ZabAuth. The host owns process lifetimes, private storage
+and credentials. Pulsar still requires [authenticated WebSocket
+control](../PROTOCOL.md). Media travels separately.
 
-| Question | Component | Design records |
-|---|---|---|
-| Which samples were available? | [Concordia](concordia.md), `pulsar-concordia` | [First trial](concordia-mvp.md), [media store](concordia-complet.md), [hardware](concordia-hardware.md), [NDI](concordia-ndi.md), [timing](concordia-ptp2110-soft.md), [security](concordia-security.md) |
-| What did the engine execute? | [Continuum](continuum.md), [C++ module](../../plugins/pulsar-continuum/README.md) | [Journal](continuum-mvp.md), [replay and retention](continuum-complet.md), [Orion boundary](continuum-orion-contract.md) |
-| Can publication survive a worker change? | [Theseus](theseus.md), `pulsar-theseus` | [First handoff](theseus-mvp.md), [publisher design](theseus-complet.md), [alignment](max-egress-frameaccurate.md) |
+## Choose a path
 
-## Local entry points
+| Goal | Start here | What to check |
+| --- | --- | --- |
+| Share one encoded feed | [Concordia](../../trinity/concordia/README.md) records access units in SQLite and serves independent loopback MPEG-TS readers. | Match source ID, epoch, essence and sequence. Inspect gaps and each reader's drain status. |
+| Mix a show | [Studio](../../trinity/studio/README.md) feeds one [cell](../../trinity/cell/README.md) or a pair supervised by [Twin](../../trinity/twin/README.md). | Compare each receipt with the selected source cursors, tally, Program image and audio. |
+| Trace a scene change | The [Continuum module](../../plugins/pulsar-continuum/README.md) records engine events. The [journal tool](../../trinity/continuum/README.md) verifies closed chains. | Match the command and intent to the committed scene, frame and presentation time. Check dropped events. |
+| Replace an encoder | [Theseus](../../trinity/theseus/README.md) accepts local H.264/AAC contributions and publishes to one or two RTMP(S) destinations. | Check the promoted epoch and decode each receiver across the cut. |
 
-The default Pulsar build includes Trinity and requires Go 1.24 or newer.
-For the Go commands below, work from `trinity/`. The optional
-[Concordia CLI](../../trinity/concordia/README.md) records access units in
-SQLite and serves independent loopback MPEG-TS readers. RTMP and SRT
-ingest use an external FFmpeg process. The [Theseus service](../../trinity/theseus/README.md)
-accepts local H.264/AAC contributions and reads distinct ingest and
-destination credentials over a private pipe or an operator-selected helper.
-These services start independently of the renderer.
+The encoded relay and the cell's [decoded frame registry](../../trinity/concordia/frames/README.md)
+serve different consumers. Studio accepts files or local gateways carrying
+BGRA and 48 kHz stereo PCM. A gateway must decode and clock an encoded feed
+before supplying it to Studio. Each cell mixes up to eight inputs with two
+keys, a Cut or dissolve, independent audio gains and optional multiview.
 
-[Studio](../../trinity/studio/README.md) reads local gateways or files
-and sends frame-addressed commands to a [cell](../../trinity/cell/README.md)
-or a [mirrored pair](../../trinity/twin/README.md). Cells own the clock,
-media selection, M/E and per-frame journal. Encoders and the publisher
-remain downstream. The control client needs no identity SDK.
+## Run without a renderer
+
+From the repository root, use CMake 3.28 or newer, a C++17 toolchain and
+Go 1.24 or newer. Install Python before configuring to include the cell
+integration and salvage tests. FFmpeg enables additional codec checks.
 
 ```sh
-go build -mod=readonly -o pulsar-concordia ./concordia
-go build -mod=readonly -o pulsar-theseus ./theseus
-go test -mod=readonly ./...
+cmake -S trinity -B build/trinity -DCMAKE_BUILD_TYPE=Release
+cmake --build build/trinity --config Release
+ctest --test-dir build/trinity -C Release --output-on-failure
 ```
 
-Use `.exe` output names on Windows. The C++ [Continuum component](../../trinity/continuum/)
-can also be built separately. Read its integration instructions before
-starting a show.
+Look for the executables in `build/trinity/bin`. Follow the
+[two-input rehearsal](../../trinity/studio/README.md#rehearse-a-show)
+to generate media and run a five-second show. At tick 60 the picture
+blends both cameras. At 61 the second camera fills Program. Twin changes
+the primary cell at 90 without changing the route. Verify 150 records
+in each cell journal, then check the timing counters separately.
 
-## A camera change
+## Connect a Windows renderer
 
-An external controller admits an intent. The production worker prepares
-the requested view from a known source and epoch, then commits the route at
-a frame boundary. Join the intent, selected input cursors and actual Program
-frame. Check what each output received independently. A publisher can keep
-a downstream session across a worker handoff only if the replacement stream
-is compatible and the downstream endpoint accepts it.
+1. Use a [full Pulsar build](../DEVELOPMENT.md) with
+   `PULSAR_BUILD_TRINITY=ON` (the default). The standalone build above
+   omits the engine and its module.
+2. Before starting each renderer, assign a distinct private
+   `PULSAR_STUDIO_PIPE` ID. For engine event capture, set a separate
+   `PULSAR_CONTINUUM_JOURNAL` file per renderer in a writable directory.
+   Isolate state and control ports too.
+3. Create one `pulsar_studio` input with empty settings in a dedicated
+   Program scene per renderer. Match Studio's dimensions and integer FPS.
+   Start Studio with `--pace --pipes ID_A,ID_B` or a single ID. Check
+   `received`, `submitted`, `selections` and `underruns` after drain.
+4. For a publication handoff, start the receivers and Theseus before
+   enabling the encoders. Supply distinct destination keys and a local
+   token over a private pipe or helper. Wait for each `egress_published`
+   event and `ingest_listening`. Publish matching streams with the local
+   token. Wait for `standby_ready` before taking a producer offline.
+   Follow the [handoff rehearsal](../../trinity/README.md) for a disposable test.
 
-WebSocket carries control and observations. Media needs separate transport,
-buffering, clocks and backpressure. Keep the source registry and publication
-lifetime independent of the worker being replaced. The [integration plan](integration.md)
-explains how to test this. The [December VM trial](max-integration.md)
-predates the native port and cannot qualify it.
+## Decide what reached Program
 
-## Proposed qualification stages
+A controller can admit an intent and prepare Preview. Pulsar owns
+`TakeCommitted`. An observed scene change can also occur outside that
+command path. For a commanded Take, match the `kind=take_committed`
+marker to the intent. Studio cue ticks and cell journals describe the
+upstream mix. A renderer journal describes engine events. Neither proves
+which pictures and audio reached a viewer.
 
-1. **Four synthetic sources.** Mix synchronous and asynchronous clocks.
-   Require zero wrong-frame Cuts, explain every repeat and drop, recover
-   worker state and preserve the source registry. If libobs obscures selected
-   sample identity, isolate it as a compatibility worker before scaling.
-2. **Eight inputs.** Qualify a mix/effects bank, two keyers, Cut/dissolve,
-   Program audio, multiview, tally, a short frame ring and planned handoff.
-3. **Sixteen inputs.** Exercise PTP, network A/B, gateways, compressed ISO,
-   auxiliary feeds, active and standby workers and a reconstructible edit
-   decision list. Require a 24-hour soak with loss and recovery trials.
-4. **Thirty-two inputs.** Distribute storage, separate multiview and shard ISO.
-   Run 72 hours with repeated node and worker loss. Refuse admission without
-   spare capacity for one failure.
+On a fault, keep the source relay and publisher alive where possible.
+Check Twin for `degraded` or `divergence`, Studio for `engine_lost`, and
+Theseus for `failover`, `filler_started` or `egress_failed`. Verify
+picture identity, cadence and audio at each surviving receiver. Preserve
+closed journals, manifests and retained inputs before [reconstruction](../../trinity/continuum/README.md#recover-retained-inputs-after-an-interruption).
+Reconcile an uncertain downstream publish before restarting it.
 
-These are design gates. Publish resolution, frame rate, codec, receiver count,
-redundancy, ISO load and CPU/GPU/NIC/storage headroom with any capacity claim.
-Gateways own device drivers and external routing. A PTP grandmaster, SDI
-infrastructure and a standards-compliant broadcast network need separate proof.
+Two workers on one machine still share the host, storage and power.
+Loopback tests cannot qualify physical devices, cross-host timing or
+public delivery. Use the [operations guide](../OPERATIONS.md) for
+runtime checks and [component guides](../../trinity/README.md) for
+the failure drills.
+
+[Back to the Pulsar handbook](../README.md)

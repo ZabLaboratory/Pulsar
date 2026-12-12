@@ -1,69 +1,9 @@
 #!/usr/bin/env python3
-"""
-Pulsar v5 capability contract probe (Probe/B7, gated by Forge/#121).
+"""Drive and independently observe a subset of obs-websocket requests.
 
-Thinker's report on Pulsar (`docs/adr` fanout, item B7) found that nothing
-in the repo distinguishes a v5 request that is *served* (answers on the
-wire, `requestStatus.result == true`) from one that is *functional* (its
-promised effect is observable). `docs/PROTOCOL.md` advertises "137 v5
-request types" but no test walked that surface end to end.
-
-This probe is a CONTRACT test, not a smoke test. For every request it
-drives it does three things:
-  1. call the request;
-  2. independently re-query the server for the state the request claims
-     to change (a *different* request than the one under test, wherever
-     one exists);
-  3. classify the outcome:
-       - OK               : requestStatus.result == True AND the
-                            independent re-query shows the promised state
-                            change.
-       - ERROR_EXPLICIT   : requestStatus.result == False with a comment
-                            (or a comparable clean refusal). Correct
-                            behaviour for an unsupported/misconfigured
-                            capability -- NOT a failure of this probe.
-       - OK_NO_EFFECT     : requestStatus.result == True but the
-                            independent re-query shows NO observable
-                            change. This is the B7 failure mode.
-
-Any OK_NO_EFFECT classification fails the probe UNLESS the request is
-listed in KNOWN_OK_NO_EFFECT below, with a date and a reason. That list is
-for capabilities where the no-effect behaviour is an already-documented,
-deliberate protocol tradeoff (cf. PROTOCOL.md) -- it is NOT a place to
-silence new findings.
-
-CI GATE (ADR Prism 026 §3.3 palier 3, issue #121)
--------------------------------------------------
-This probe is wired into scripts/run-probes.ps1 (Phase 1g), which CTest
-runs as `pulsar-offline-probes` in the `offline probe suite (CTest)` job.
-It is a BLOCKING gate: no `continue-on-error`, no tolerated red. That is
-only defensible because palier 2 landed first -- #117 (replay buffer
-wired), #118 (dead stub documented), #119 (scene mirror removed), #120 +
-#127 (no Success() without a verified effect) -- so the probe is green on
-its perimeter before it is allowed to block anything.
-
-The same discipline applied to the three defects THIS probe found and routed
-out rather than gated: #129 (RemoveInput removed nothing), #130 (PauseRecord
-at 0 bytes wedged the muxer) and #131 (the v5 StartStream path was never
-bound to its service). All three are fixed, so all three are now gated here --
-the fix landed first, the gate widened after.
-
-The gate is BY TIERS, not all-or-nothing: a request family this probe does
-not cover is not a failure, it is measured ignorance. The covered set is
-frozen in the versioned artefact `scripts/contracts/capability-coverage.json`
-and cross-checked at the end of every run in BOTH directions -- a covered
-subject that stops being driven fails the probe, and a driven subject
-missing from the artefact fails it too. Widening the list is a separate
-job; narrowing it is a visible diff that must fail review.
-
-LICENSE INVARIANT (LICENSE-INVARIANTS.md, ADR 008 §3.1): WebSocket process
-boundary only, same as every other scripts/probe-*.py. No FFI, no ctypes,
-no native import.
-
-Usage (from the repo root, against the built rundir):
-    pip install websockets
-    python scripts/probe-capability-contract.py
-    python scripts/probe-capability-contract.py --exe /path/to/pulsar.exe
+An explicit refusal is distinct from a successful call without an effect.
+The probe compares its exercised requests against the versioned subject list
+in scripts/contracts/capability-coverage.json. See docs/PROTOCOL.md.
 """
 from __future__ import annotations
 

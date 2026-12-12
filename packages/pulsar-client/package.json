@@ -1,7 +1,7 @@
 {
   "name": "@clodocapeo/pulsar-client",
   "version": "5.0.0",
-  "description": "Typed TypeScript client for Pulsar -- the headless broadcast engine bundled in Prism.",
+  "description": "Typed client for the authenticated WebSocket API of the Pulsar broadcast engine.",
   "license": "MIT",
   "repository": {
     "type": "git",

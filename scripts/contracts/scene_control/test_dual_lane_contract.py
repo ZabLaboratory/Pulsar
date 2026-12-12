@@ -421,7 +421,7 @@ def test_dual_lane_activation_flag_is_consumed_and_rollback_preserves_surfaces()
 
     # Rollback is a post-commit operational freeze.  It must leave the
     # already-selected Program route and both stable downstream identities in
-    # place; changing an active video_t here would violate the ADR invariant.
+    # place; changing an active video_t here would violate the stable Program attachment.
     assert "PULSAR_DUAL_LANE_ROLLBACK_AFTER_TAKES" in source
     assert "rollbackAfterTakes" in source
     assert "dualLaneOperational = false" in source

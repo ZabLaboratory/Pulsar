@@ -1,28 +1,4 @@
-// frame-health + threshold: unit-level proof against REAL ffmpeg-generated
-// fixtures (real spawned ffmpeg, real encoded bytes -- same posture as
-// pgm-correlator's own pgm-extractor.test.ts), not mocked math. This suite
-// runs everywhere ffmpeg is available (it is, on every runner this repo's
-// CI already uses for TS packages -- see README.md's CI-gap note) and does
-// NOT need Pulsar: it proves the MEASURE itself discriminates the three
-// axes it's meant to, using synthetic-but-real content standing in for
-// each of #231's named scenarios:
-//
-//   - "healthy"-shaped: `testsrc` -- a real animated pattern. Non-zero
-//     spatialStddev (real per-frame detail) AND non-zero temporalDiff
-//     (frame-to-frame motion).
-//   - "black"-shaped: `color=c=black` -- a real flat, unchanging frame.
-//     ~zero spatialStddev, ~zero meanLuma, ~zero temporalDiff.
-//   - "frozen"-shaped: one real frame EXTRACTED from the same `testsrc`
-//     stream, then held static for the clip's whole duration. Same order
-//     of magnitude of spatial detail as "healthy" (it's a real sample of
-//     the same content) by construction, but ~zero temporalDiff -- the
-//     case a spatial-only oracle cannot tell apart from "healthy" at all.
-//
-// The real Pulsar/CEF integration proof (live-capture-compat.test.ts)
-// exercises the SAME measureFrameHealth/deriveSeparationThreshold against
-// real Pulsar recordings; this suite is what keeps the measure itself
-// under CI even where the full integration can't run.
-
+// FFmpeg fixtures isolate contrast and motion without launching Pulsar.
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -138,16 +114,13 @@ describe("measureFrameHealth -- real ffmpeg fixtures for the three named scenari
     // absolute magnitude -- they'd stay green even if "healthy" itself
     // degraded, as long as it stayed marginally above the (equally
     // collapsing) threshold. checkMaterialSeparation requires an absolute,
-    // data-independent order-of-magnitude margin instead (PR #233 review).
+    // data-independent order-of-magnitude margin.
     expect(checkMaterialSeparation(healthy.spatialStddevAvg, [black.spatialStddevAvg]).material).toBe(true);
     expect(
       checkMaterialSeparation(healthy.temporalDiffAvg, [black.temporalDiffAvg, frozen.temporalDiffAvg]).material,
     ).toBe(true);
 
-    // The combined oracle (both axes must pass) is what #231's checkpoint
-    // review required: spatial alone would wrongly accept "frozen";
-    // temporal alone can't see "black" is ALSO spatially flat. Together
-    // they reject both degraded scenarios and accept only the real one.
+    // A frozen image can retain contrast. Check both axes.
     const isHealthy = (m: { spatialStddevAvg: number; temporalDiffAvg: number }) =>
       passesThreshold(m.spatialStddevAvg, spatialThreshold) && passesThreshold(m.temporalDiffAvg, temporalThreshold);
     expect(isHealthy(healthy)).toBe(true);

@@ -1,13 +1,5 @@
-﻿# build-win.ps1 — Windows build pipeline for Pulsar (Phase 1).
-#
-# Phase 1 strategy: invoke obs-studio's own CMake preset (windows-x64)
-# against the vendored upstream/ submodule. The preset auto-fetches
-# obs-deps prebuilt + Qt6 + CEF from obs-deps releases.
-#
-# We do NOT yet apply Pulsar patches or build Pulsar plugins — Phase 1
-# proves the toolchain integration end-to-end. Patches/plugins land
-# in Phase 2+.
-#
+﻿# build-win.ps1 builds the patched OBS runtime, Pulsar modules and native tools.
+# The upstream windows-x64 preset fetches the prebuilt dependencies.
 # Output: selected upstream build directory/rundir/RelWithDebInfo/bin/64bit/pulsar.exe.
 
 param(
@@ -296,7 +288,7 @@ if (-not $haveAtl) {
     # gap is visible rather than masked. Locally (no GITHUB_ACTIONS / CI),
     # keep the warning + skip -- that path is the intended dev convenience.
     if ($env:GITHUB_ACTIONS -or $env:CI) {
-        throw "ATL not found in a CI context (GITHUB_ACTIONS/CI set). CI runners must have the MSVC 'C++ ATL' component so qsv11/virtualcam/win-dshow build. This is a detection false-negative or a broken runner image, not an expected skip -- failing the build instead of silently dropping plugins. See docs/runbooks/atl-missing-build-failure.md."
+        throw "ATL not found in a CI context (GITHUB_ACTIONS/CI set). CI runners must have the MSVC 'C++ ATL' component so qsv11/virtualcam/win-dshow build. This is a detection false-negative or a broken runner image, not an expected skip -- failing the build instead of silently dropping plugins. See docs/DEVELOPMENT.md."
     }
     Write-Warning "ATL not found -> skipping qsv11/virtualcam/win-dshow ; headless browser_source path unaffected"
 }

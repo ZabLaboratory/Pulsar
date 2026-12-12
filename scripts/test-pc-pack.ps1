@@ -2,7 +2,7 @@
 # Exercise a private copy, including failure after a previous successful run.
 $ErrorActionPreference = 'Stop'
 $root = Join-Path $env:TEMP ("pulsar-pc-pack-" + [guid]::NewGuid())
-$source = Join-Path $PSScriptRoot '../docs/encoder-bench/phase4-validation/pc-pack'
+$source = Join-Path $PSScriptRoot 'encoder-validation'
 New-Item -ItemType Directory -Path $root | Out-Null
 Push-Location $root
 try {

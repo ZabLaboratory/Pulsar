@@ -13,7 +13,7 @@
 # status for the 4 required contexts (lint / build / binary-gate /
 # offline-probes). The cheap `changes` job (ubuntu, git diff against
 # base) detects whether the diff touches anything outside docs / .md /
-# CHANGELOG.md / .gitignore / LICENSE and exposes `outputs.code`.
+# .gitignore / LICENSE and exposes `outputs.code`.
 # `lint` and `contract-tests` gate on it directly; `build` (and
 # everything that needs: build) inherits the skip for free through
 # GitHub's default `needs` success() check -- a skipped `lint` is not
@@ -91,7 +91,7 @@ jobs:
   # itself report a status, and so the jobs below have something to
   # gate on. Compares the PR head against its base (or the push
   # before/after SHAs) and flags `code=true` the moment a single
-  # changed file falls outside docs/**, *.md, CHANGELOG.md,
+  # changed file falls outside docs/**, *.md,
   # .gitignore, LICENSE. Missing/unusable base (new branch, force
   # push with no prior SHA) fails safe to `code=true` -- never
   # silently skip the real gates.
@@ -106,6 +106,9 @@ jobs:
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
+
+      - name: Verify the handbook
+        run: python3 scripts/handbook.py check
 
       - name: Detect non-docs changes
         id: filter
@@ -128,11 +131,7 @@ jobs:
           # grep -q closes its input on the first match. With pipefail, a
           # large changed-path list can then make echo fail with SIGPIPE and
           # incorrectly classify a code PR as docs-only.
-          # PowerShell probes in the encoder pack are executable tests.
-          if [[ -n "${changed}" ]] && {
-            grep -E '^docs/encoder-bench/phase4-validation/pc-pack/.*[.]ps1$' <<< "${changed}" > /dev/null ||
-            grep -vE '(^|/)[^/]+\.md$|^docs/|^CHANGELOG\.md$|^\.gitignore$|^LICENSE$' <<< "${changed}" > /dev/null
-          }; then
+          if [[ -n "${changed}" ]] && grep -vE '(^|/)[^/]+\.md$|^docs/|^\.gitignore$|^LICENSE$' <<< "${changed}" > /dev/null; then
             echo "::notice::non-docs changes detected"
             echo "code=true" >> "$GITHUB_OUTPUT"
           else
@@ -195,22 +194,11 @@ jobs:
       - name: NVENC preset property contract (source consistency)
         run: python3 scripts/check-nvenc-preset-contract.py
 
-      # #158 / ADR Prism 028 §3.2 -- resolution criterion 1, in executable
-      # form: NO browser-source creation path may inherit obs-browser's
-      # default webpage_control_level. Build-free on purpose, so an unpinned
-      # path fails here in seconds instead of surviving to a -Full build the
-      # light variant would not even exercise. The RUNTIME half (what the page
-      # actually sees, plus the source lifecycle) is
-      # scripts/probe-webpage-control-level.py in the offline suite.
+      # Pin browser control on both source creation and settings updates.
       - name: Browser-source control-level pinning (source consistency)
         run: python3 scripts/check-webpage-control-level.py
 
-      # #167 / Prism ADR 023 Amendment 3 -- criteria 1 and 5, in the two
-      # directions they pull: nv-filters IS in the bundle (and the header
-      # comment no longer justifies the strip it used to), and no NVIDIA SDK
-      # DLL or .trtpkg model IS. Build-free, so a packaging regression fails
-      # here in seconds instead of on a tag. The `package` job re-runs it
-      # with --dist against the real zip contents.
+      # Verify the strip lists here and the resulting files in the package job.
       - name: nv-filters packaging (bundled module, no SDK payload)
         run: python3 scripts/check-nv-filters-packaging.py
 
@@ -285,7 +273,7 @@ jobs:
 
   # ── Stage 1b : cross-service contract tests ──────────────────────
   # Pure-logic contract tests (no OBS binary, no network) — they prove
-  # the inter-service `scene_control` schema (M10, ADR 003 Amd 2 §A2.1)
+  # the inter-service `scene_control` schema
   # holds Blue→leaf→Prism/probe. Runs on ubuntu, parallel to `lint`, so
   # a contract break fails fast WITHOUT the 30-min Windows build. Owned
   # by Conduit (#59).
@@ -315,11 +303,8 @@ jobs:
         run: python -m pip install --upgrade pip pytest websockets PyYAML
 
       - name: Run scene_control contract test
-        # Blue is not checked out in Pulsar CI: the test binds its
-        # in-test leaf_mapper MIRROR (identical 3-segment rule, ADR
-        # §A2.2) and prints a declared blind-spot note. The mirror is
-        # bound to the REAL Blue leaf_mapper when both repos are present
-        # (developer machine; Blue's own CI cross-checks the fixtures).
+        # CI exercises the three-segment path rule locally. With Blue checked
+        # out alongside Pulsar, the same test also checks the actual mapper.
         run: pytest scripts/contracts/scene_control/ -v
 
       - name: Run offline M10 harness + probe tests
@@ -554,7 +539,7 @@ jobs:
         # --output-on-failure only echoes a test's internal stdout/stderr to
         # this job's console log when that test fails, so a green run leaves
         # no trace of what it actually exercised -- structurally unverifiable
-        # after the fact (Vigil, PR #211 review + ADR-005 Amendment 2 review).
+        # after the fact.
         # CTest's own Testing/Temporary/LastTest.log always captures every
         # test's full output regardless of outcome, and --output-junit above
         # adds a structured per-test index ; archive both instead of

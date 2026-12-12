@@ -1,7 +1,9 @@
 # Production cell
 
 `pulsar-cell --journal NEW_FILE` consumes one private binary stream and
-produces one committed Program response per tick. The C++ worker combines
+returns one Program response per tick. By default the cell flushes its
+journal before replying. In the mapped pipeline, release only confirmed
+frames as described below. The C++ worker combines
 the [Concordia registry](../concordia/frames/README.md), [mixer](../mixer/README.md)
 and [Continuum journal](../continuum/README.md). [Studio](../studio/README.md)
 is the reference host. Use little-endian 64-bit systems and binary pipes.
@@ -112,11 +114,12 @@ the four lowercase hex strings in order and SHA-256 that ASCII result.
 This allows parallel hashing. Digests detect disagreement and do not
 authenticate the sender.
 
-For a complete retained live show, use a binary-safe shell. In cmd.exe,
+For a complete retained live show, use a binary-safe shell.
+Choose a full worker journal beginning at frame zero under `workers/`. In cmd.exe,
 choose fresh output names and check the process exit code.
 
 ```bat
-pulsar-cell.exe --journal rebuilt.journal --restore worker-1-1.journal < inputs.pcf > rebuilt.pgm
+pulsar-cell.exe --journal rebuilt.journal --restore workers/worker-1-1.journal < inputs.pcf > rebuilt.pgm
 continuum_tool.exe verify rebuilt.journal
 ```
 

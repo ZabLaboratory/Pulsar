@@ -1,29 +1,4 @@
-# Pulsar compliance gates -- étage-0 merge-gate conformance.
-#
-# These are the conformance checks required by the org-wide merge gate
-# (docs/rules/git.md §1 + docs/rules/security.md §Détection). The build
-# pipeline (pipeline.yml) proves pulsar.exe builds and broadcasts; this
-# workflow proves the change is mergeable per policy: no leaked secret,
-# no high/critical dependency CVE, a lockfile that is in sync, and a
-# valid CODEOWNERS.
-#
-# Kept in a SEPARATE workflow from pipeline.yml on purpose:
-#   - different concern (governance vs build), different runners (all
-#     ubuntu, cheap + fast -- no MSVC, no Windows),
-#   - independent failure surface : a red secret-scan must not be tangled
-#     with the C++ build graph, and vice versa. Each job is its own check
-#     in `gh pr checks` so the reviewer sees exactly which gate broke.
-#
-# HARD RULE : no error-suppression anywhere (the step-skip toggle is
-# banned per docs/rules/git.md). Every job here is allowed -- and intended
-# -- to turn the PR red and block the merge.
-#
-# Trigger parity with pipeline.yml : pull_request to main fires once per
-# push (the dedup reason pipeline.yml documents), plus push to main and
-# tags so post-merge / release refs are re-checked. paths-ignore mirrors
-# pipeline.yml: a docs-only / changelog / licence change can't introduce
-# a secret-in-code, a dep CVE, a lockfile drift or a CODEOWNERS break.
-
+# Check secrets, dependencies, lockfile consistency and code ownership.
 name: compliance
 
 on:
@@ -34,7 +9,6 @@ on:
     paths-ignore:
       - '**/*.md'
       - 'docs/**'
-      - 'CHANGELOG.md'
       - '.gitignore'
       - 'LICENSE'
   pull_request:
@@ -42,7 +16,6 @@ on:
     paths-ignore:
       - '**/*.md'
       - 'docs/**'
-      - 'CHANGELOG.md'
       - '.gitignore'
       - 'LICENSE'
 

@@ -5,7 +5,8 @@ PCM in memory, then choose one sample for each source at a show timestamp.
 [frames.hpp](frames.hpp) is the C++17 API. [frames.cpp](frames.cpp) owns
 admission, timing, eviction and live cursor state. The [Concordia service](../README.md)
 separately handles encoded access units, persistence and transport.
-See the [source identity contract](../../../docs/trinity/concordia.md).
+Use the source name, epoch and sequence together to identify a sample.
+The [cell](../../cell/README.md) records these cursors in each frame receipt.
 
 ## Feed and read a source
 
@@ -15,13 +16,16 @@ Link the CMake target `concordia_frames` after adding this directory with
 ```cpp
 #include "frames.hpp"
 
-using namespace concordia::frames;
-Registry feeds(4, 256 * 1024 * 1024);
-ClockMap camera{5000000, 1000000000, 1, 1};
-const auto show = camera.to_show(5000000);
-feeds.push({"cam-7", 0, 0, 5000000, show, {24, 16, 8, 255}, {-42, 42}});
-auto live = feeds.select("cam-7", show, 17000000);
-auto same = feeds.seek("cam-7", 0, show, 17000000);
+int main() {
+    using namespace concordia::frames;
+    Registry feeds(4, 256 * 1024 * 1024);
+    ClockMap camera{5000000, 1000000000, 1, 1};
+    const auto show = camera.to_show(5000000);
+    feeds.push({"cam-7", 0, 0, 5000000, show, {24, 16, 8, 255}, {-42, 42}});
+    auto live = feeds.select("cam-7", show, 17000000);
+    auto same = feeds.seek("cam-7", 0, show, 17000000);
+    return live.sample && live.sample == same ? 0 : 1;
+}
 ```
 
 - Supply decoded frames in presentation order. Keep the same source name
@@ -91,8 +95,7 @@ ctest --test-dir build/native/ringtest -C Release --output-on-failure
 randomized comparison with a linear history, concurrent readers and writers,
 mixed-rate selection and synthetic 640×360 payloads. The concurrency test
 pins all eight initial samples, then releases eight reader and eight writer
-threads together. It does not require sixteen available thread-pool slots. The optional `hd` run
-uses 1920×1080 with 1,600 signed PCM values per input per tick. Both load
+threads together. The optional `hd` run uses 1920×1080 with 1,600 signed PCM values per input per tick. Both load
 runs use 240 unpaced ticks at a nominal 60 Hz. Batch percentiles include
 selection and content checks. Elapsed time also includes allocating, filling
 and pushing synthetic frames. These runs exclude capture, compositing,

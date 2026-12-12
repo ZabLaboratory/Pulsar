@@ -27,7 +27,7 @@
 #   etape 2 : configure 8 s ; build 46 s (stub) + 233 s (websocket, PCH) ;
 #   binaire  : <fork>/build_ubuntu/rundir/Debug/bin/pulsar (9,3 Mo)
 #   websocket: <fork>/build_ubuntu/rundir/Debug/lib/x86_64-linux-gnu/obs-plugins/obs-websocket.so
-#   etape 3 : voir docs/linux-port/ETAPE3.md (plugins + tests).
+#   etape 3 : voir docs/linux-port/INSTALL.md (plugins + tests).
 #
 # Notes :
 # - TMPDIR est force hors de /tmp (tmpfs 512 Mo sur cette VM : la PCH

@@ -1,17 +1,8 @@
 # Host-controlled media transitions
 
-Owner: `plugins/pulsar-frontend-stub`. The media resource lives in
-`pulsar-media-transition.{h,cpp}`, with pure wire validation in
-`pulsar-media-transition-config.cpp`; the frontend owns the lane mutex, atomic
-frame-boundary routing, admission and lifecycle. The `pulsar-transitions`
-obs-websocket vendor and `PulsarClient.transitions` expose the capability to
-hosts such as Prism. Pulsar includes no default media or artwork; host UI and
-persistence are owned by the host repository.
+The [frontend](../../plugins/pulsar-frontend-stub/README.md) owns the lane mutex, frame-boundary routing and media lifetime. The [wire validator](../../plugins/pulsar-frontend-stub/src/pulsar-media-transition-config.cpp) checks configuration. The `pulsar-transitions` vendor and `PulsarClient.transitions` expose it to hosts. Supply the asset and persist the selection in the host.
 
-This capability uses Pulsar's existing dual-lane mode
-(`PULSAR_DUAL_LANE_ENABLED=1`). Its existing activation and rollback gates
-remain authoritative: outside that mode, or after a rollback freeze,
-`operational` is false and configuration/switch requests are refused.
+Dual-lane mode is enabled by default. Setting `PULSAR_DUAL_LANE_ENABLED=0` or `PULSAR_DISABLE_DUAL_LANE=1` disables it. Malformed activation flags also disable it. Outside this mode or after a rollback freeze, `operational` is false and the engine refuses configuration and switch requests. The separate `PULSAR_DUAL_LANE_TRANSITIONS=1` flag enables built-in Fade and Stinger for a [scene switch](README.md). It does not configure a media file.
 
 ## Configuration and readiness
 
@@ -247,7 +238,7 @@ await client.transitions.switchLane({
 Run the opt-in probe with a dedicated build and explicit output directory:
 
 ```powershell
-python scripts/probe-configurable-transition.py --exe <isolated-pulsar.exe> --output <repo-evidence-directory>
+python scripts/probe-configurable-transition.py --exe "$PWD/dist/pulsar-windows-x64-full-v5.0.0/bin/64bit/pulsar.exe" --output "$PWD/build/media-transition-check"
 ```
 
 The probe never connects to an existing user runtime, never starts a stream,

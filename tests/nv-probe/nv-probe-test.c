@@ -586,7 +586,7 @@ static void report_transitive_criterion(void)
 		printf("  NOT EXERCISED  no NVIDIA SDK on this machine, so the genuine first-level DLL never\n"
 		       "        loads and the genuine transitive search never happens. This is NOT a pass.\n"
 		       "        The fake-dependency check above proves the FLAG is in force; it does not\n"
-		       "        prove the real CUDA/TensorRT chain. See docs/runbooks/nv-filters-rollback.md.\n");
+		       "        prove the real CUDA/TensorRT chain. See docs/OPERATIONS.md.\n");
 	}
 }
 

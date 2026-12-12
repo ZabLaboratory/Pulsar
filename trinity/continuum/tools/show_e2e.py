@@ -3,7 +3,7 @@
 
 Phase 1 (show): tarball Pulsar engine + pulsar-continuum plugin (in-process
 emitter) -> continuum_writer; Orion harness (contract-faithful, documented
-in docs/trinity/continuum-orion-contract.md — the real Orion is a separate
+in trinity/continuum/README.md — the real Orion is a separate
 repo and is NOT modified) sends intents, drives takes over obs-websocket;
 ISO sidecar recorders record each source feed isolated, in parallel.
 Phase 2 (replay): a fresh engine is DRIVEN by the phase-1 journal (takes

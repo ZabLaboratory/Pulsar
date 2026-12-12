@@ -821,7 +821,7 @@ export function runAllScenarios() {
   return {
     schema: "pulsar.ux-251.evidence.v1",
     issue: "ZabLaboratory/Pulsar#251",
-    adr: "ADR-PULSAR-DUAL-LANE-001@draft-r2-dual-lane-20260828",
+    contract: "pulsar.scene-switch.v1",
     production: false,
     transport: {
       mode: "mock",

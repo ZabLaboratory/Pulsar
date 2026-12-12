@@ -1,5 +1,5 @@
 {
-  "description": "Canonical REJECT corpus for scene_control (ADR 003 Amendment 4 §A4.2 — overlay form). Every payload here MUST be rejected by validate_scene_control; the cut consumer (#72) issues ZERO obs-ws calls and the overlay consumer (#73) renders nothing. `invariant` names which contract guarantee the case proves. `value` is the leaf value unless the case targets the leaf PATH (then `bad_path` is set).",
+  "description": "Reject the payload or bad_path before issuing any command. The invariant field identifies the violated constraint.",
   "cases": [
     {
       "name": "leaf-level-path-field-present",

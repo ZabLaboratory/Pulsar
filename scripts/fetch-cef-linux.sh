@@ -12,7 +12,7 @@
 # binaire officiel CEF (Spotify CDN), distribution "minimal" : memes
 # headers/API Chromium 6533, mais sans CEF_OSR_EXTRA_INFO, donc sans
 # le chemin textures partagees DMA-BUF (rendu logiciel OnPaint ; voir
-# plugins/pulsar-browser/CMakeLists.txt et docs/linux-port/BROWSER.md).
+# plugins/pulsar-browser/CMakeLists.txt et docs/linux-port/INSTALL.md).
 #
 # Destination par defaut : <repo>/.deps/cef_binary_6533_linux_x64
 # (miroir du vendoring Windows upstream/.deps/cef_binary_6533_windows_x64,

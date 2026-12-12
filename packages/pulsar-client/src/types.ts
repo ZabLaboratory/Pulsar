@@ -32,7 +32,7 @@ export interface CreateDestinationInput {
   key?: string;
 }
 
-/** Encoder family short names Pulsar reports (ADR 004 §3.3). */
+/** Encoder family short names Pulsar reports. */
 export type EncoderFamily = "x264" | "nvenc" | "qsv" | "amf";
 
 /** Snapshot returned by GetVideoSettings. */
@@ -44,7 +44,7 @@ export interface VideoSettings {
   videoRateControl: string;
   videoKeyintSec: number;
   audioBitrate: number;
-  /** Active encoder family, boot-fixed via PULSAR_VIDEO_ENCODER (ADR 004 §3.4). */
+  /** Active encoder family, boot-fixed via PULSAR_VIDEO_ENCODER. */
   videoEncoder: string;
   /** Active encoder preset. */
   videoPreset: string;
@@ -53,7 +53,7 @@ export interface VideoSettings {
 }
 
 /**
- * Application regime of a manifest entry (Prism ADR 027 §3.2).
+ * Application regime of a manifest entry.
  *
  * - `live`        — settable on a running Pulsar.
  * - `boot-fixed`  — fixed at boot (env), refused hot.
@@ -66,8 +66,7 @@ export interface VideoSettings {
 export type CapabilityRegime = "live" | "boot-fixed" | "read-only";
 
 /**
- * What one encoder family this build exposes actually offers (ADR 027 §3.3
- * bloc 1). Read from that family's libobs properties, narrowed by Pulsar's own
+ * What one encoder family this build exposes actually offers. Read from that family's libobs properties, narrowed by Pulsar's own
  * boot policy — never a list this package or Pulsar holds as a literal.
  *
  * Every field but `family` is optional and stays *undefined* when Pulsar
@@ -90,7 +89,7 @@ export interface EncoderFamilyCapability {
 }
 
 /**
- * Headphone-monitoring capability (ADR 027 §3.3 bloc 2).
+ * Headphone-monitoring capability.
  *
  * `deviceBound` is the load-bearing field: a Pulsar that exposes no way to bind
  * a monitoring device answers `false` — an explicit, readable "no" rather than
@@ -111,21 +110,20 @@ export interface AudioMonitoringCapability {
   /** Human-readable device name — present only when `deviceBound`. */
   deviceName?: string;
   /**
-   * Whether the monitoring device can be CHOSEN over the wire (#173). Absent
-   * on a pre-#173 Pulsar, which is not a `false`: a consumer must offer the
+   * Whether the monitoring device can be CHOSEN over the wire. Offer the
    * selector only on an explicit `true`.
    */
   deviceSelectable?: boolean;
 }
 
-/** One playback device Pulsar can route monitoring to (#173). */
+/** One playback device Pulsar can route monitoring to. */
 export interface MonitoringDevice {
   /** libobs device id. `"default"` follows the OS default device. */
   id: string;
   name: string;
 }
 
-/** Answer of `GetMonitoringDeviceList` (#173). */
+/** Answer of `GetMonitoringDeviceList`. */
 export interface MonitoringDeviceList {
   /** Whether this build supports audio monitoring at all. */
   available: boolean;
@@ -136,7 +134,7 @@ export interface MonitoringDeviceList {
   activeDeviceName?: string;
 }
 
-/** One consumer-facing output of the common r2 Program audio route (#245). */
+/** One consumer-facing output of the common Program audio route. */
 export interface ProgramAudioOutput {
   /** Stable logical output label, e.g. `stream` or `program-return`. */
   output: string;
@@ -178,7 +176,7 @@ export interface ProgramAudioPts {
   seriesNs: number[];
 }
 
-/** Stable common Program audio route snapshot (ADR dual-lane r2, issue #245). */
+/** Counters and timestamps for one Program audio track. */
 export interface ProgramAudioTrack {
   track: number;
   mixerIndex: number;
@@ -214,7 +212,7 @@ export interface ProgramAudioRoute {
 }
 
 /**
- * Audio block of the manifest (ADR 027 §3.3 bloc 2). Every field is read from
+ * Audio block of the manifest. Every field is read from
  * libobs; a field the server could not read is `undefined` (declared absent),
  * never a fallback constant.
  */
@@ -233,7 +231,7 @@ export interface AudioCapabilities {
 }
 
 /**
- * One graphics adapter the running libobs enumerates (ADR 027 Amendment 1).
+ * One graphics adapter the running libobs enumerates.
  *
  * `index` is the number `obs_video_info.adapter` is expressed in, so
  * `activeGraphicsAdapter` can be matched against this list instead of being
@@ -247,8 +245,7 @@ export interface GraphicsAdapter {
 }
 
 /**
- * One output resolution this Pulsar admits for its current canvas
- * (ADR 027 Amendment 1).
+ * One output resolution this Pulsar admits for its current canvas.
  *
  * The list is what the binary can actually establish, not a ladder of
  * downscale factors: a Pulsar with no downscale path admits exactly its canvas
@@ -261,9 +258,9 @@ export interface OutputScale {
   scale?: number;
 }
 
-/** Capabilities snapshot returned by GetCapabilities (ADR 004 §3.3, ADR 027 §3.2). */
+/** Capabilities snapshot returned by GetCapabilities. */
 export interface PulsarCapabilities {
-  /** Manifest schema version. `0` when talking to a pre-#141 Pulsar. */
+  /** Manifest schema version. `0` when omitted. */
   version: number;
   /** Encoder families this build exposes (always contains "x264"). */
   encoders: string[];
@@ -275,12 +272,11 @@ export interface PulsarCapabilities {
   /** Discrete audio bitrate ladder, in kbps. Empty when declared absent. */
   audioBitrateKbps: number[];
   /**
-   * Filter types registered in this binary (ADR 027 §3.3 block 3).
+   * Filter types registered in this binary.
    *
    * **Presence, not permission.** This is the list of filters that *exist*; it
    * says nothing about which of them may be configured, nor within which
-   * bounds. Those stay owned by the consumer's own closed whitelist
-   * (ADR 023 §3.3). Empty when the manifest declares no inventory — the
+   * bounds. Those stay owned by the consumer's own closed whitelist. Empty when the manifest declares no inventory — the
    * consumer then keeps its own static list.
    */
   filters: string[];
@@ -289,7 +285,7 @@ export interface PulsarCapabilities {
   /** Destination kinds this binary can serve. Presence only: a kind the
    *  consumer does not know stays ignorable, it is never routed. */
   destinationKinds: string[];
-  /** Effective video colorimetry (ADR 027 §3.3 block 4), pinned at
+  /** Effective video colorimetry, pinned at
    *  `obs_reset_video`. Read-only: no request and no env var selects another.
    *  `undefined` when the manifest declares it absent. */
   colorimetry?: {
@@ -300,15 +296,15 @@ export interface PulsarCapabilities {
     /** libobs pixel format name, e.g. `"NV12"`. */
     format: string;
   };
-  /** Per-family encoder detail (ADR 027 §3.3 bloc 1). Empty when the manifest
-   *  carries no encoder block — a pre-#142 Pulsar, whose absence leaves the
+  /** Per-family encoder detail. Empty when the manifest
+   *  carries no encoder block. Absence leaves the
    *  consumer's static assumptions intact. */
   encoderFamilies: EncoderFamilyCapability[];
-  /** Audio block (ADR 027 §3.3 bloc 2). Empty object on a Pulsar that predates
+  /** Audio block. Empty object on a Pulsar that predates
    *  it — its fields are then all absent, so no consumer reads a "no" that was
    *  never said. */
   audio: AudioCapabilities;
-  /** Graphics adapters libobs enumerates (ADR 027 Am.1). Empty when the
+  /** Graphics adapters libobs enumerates. Empty when the
    *  manifest declares none — the consumer keeps its own assumption rather
    *  than reading "this machine has no GPU". */
   graphicsAdapters: GraphicsAdapter[];
@@ -318,18 +314,18 @@ export interface PulsarCapabilities {
   /** Canvas resolution the admitted output scales are relative to.
    *  `undefined` when the manifest declares no scale block. */
   canvas?: { width: number; height: number };
-  /** Output resolutions admitted for that canvas (ADR 027 Am.1). Empty when
+  /** Output resolutions admitted for that canvas. Empty when
    *  the manifest declares none. */
   outputScales: OutputScale[];
-  /** Recording container in effect (issue #166). `"mp4"` or `"mkv"`, chosen
+  /** Recording container in effect. `"mp4"` or `"mkv"`, chosen
    *  once at spawn by `PULSAR_RECORD_CONTAINER`. `undefined` on a Pulsar that
    *  predates the block. */
   recordContainer?: string;
-  /** Containers this build admits for `recordContainer` (issue #166). Empty
+  /** Containers this build admits for `recordContainer`. Empty
    *  when the manifest declares no inventory. */
   recordContainers: string[];
   /** Recording marker support actually available on the bound recording
-   *  output (issue #166, ADR Prism 028 §3.5 B6). `undefined` on a Pulsar that
+   *  output. `undefined` on a Pulsar that
    *  predates the block — never synthesised as `{false, false}`. */
   recordMarkers?: {
     /** Whether `SplitRecordFile` can succeed. */

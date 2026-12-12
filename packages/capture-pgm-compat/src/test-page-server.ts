@@ -53,7 +53,7 @@ const FROZEN_PAGE = `<!doctype html>
   // real spatial detail (a checkerboard of distinct colours), then nothing
   // ever runs again -- no requestAnimationFrame, no interval, no further
   // DOM mutation. This is the "CEF rendered fine once, then JS execution
-  // never updates the page again" failure mode named in #231: a source
+  // never updates the page again" failure mode. a source
   // that is NOT black (real detail, real non-zero spatialStddev/meanLuma)
   // but IS temporally dead (temporalDiff == 0). Spatial-only measures
   // cannot tell this apart from healthy.

@@ -1,31 +1,25 @@
-# pulsar-output-classify
+# Classify an output failure
 
-Header-only classifier for the closed `reason_class` set of ADR-005 §3.4
-(`pulsar:OutputFailed`). No DLL, no OBS dependency -- pure logic over
-`(is_local_output, code, last_error)`, so it can be linked identically into:
+[The classifier](pulsar-output-classify.h) is a header-only CMake interface
+shared by the [frontend](../pulsar-frontend-stub/README.md) and
+[destination registry](../pulsar-multi-stream/README.md). Both call
+`pulsar::classify_output_failure` with the local-output flag, libobs stop code
+and last error. Consumers use `reason_class` on `OutputFailed`.
 
-- `pulsar-frontend-stub` (static lib linked into `pulsar.exe`),
-  from `hookOutputSignals`'s stop-signal handler.
-- `pulsar-multi-stream` (DLL, owns the `"pulsar"` obs-websocket vendor),
-  from `DestinationRegistry::start` / `start_all`.
+Apply these rules in order. A successful stop returns a null pointer.
+A failed local-only output maps to `disconnected_local`. For network
+outputs, a recognized authentication error in the text takes precedence
+over the numeric code and maps to `auth_rejected`.
 
-See `pulsar-output-classify.h` for the seven-class mapping and its rationale.
-Kept in its own `plugins/` entry rather than a stray `include/` because,
-same as `pulsar-nv-secure-load`, its consumers live in different CMake
-targets and an `INTERFACE` target here is what lets both name it identically.
+| Remaining stop codes | Class |
+|---|---|
+| −1, −6, −9 | `config_rejected` |
+| −2 | `ingest_unreachable` |
+| −3, −5 | `ingest_dropped` |
+| −8 | `encoder_failed` |
+| Any other nonzero value | `unknown` |
 
-Regression coverage: `tests/output-classify-probe` (pure-logic CTest, no
-libobs/Qt/OBS runtime needed).
-
-
-## Current protocol role
-
-This classifier does not start/stop outputs and does not make a request
-successful. It keeps failure reasons consistent across frontend and registry
-paths. A failed initial attempt and a later on-air failure have separate
-settlement/event semantics.
-
-Use [PROTOCOL.md](../../docs/PROTOCOL.md) for the complete event fields and
-[failure diagnosis](../../docs/runbooks/diagnose-a-failed-go-live.md) for the
-operator procedure. Do not parse free-form error messages as a replacement
-for the stable reason class.
+The class guides [diagnosis](../../docs/OPERATIONS.md). Keep `unknown` when
+the evidence is ambiguous. A settled start and a later failure can both
+occur for the same output. See the [event contract](../../docs/PROTOCOL.md)
+and [classification tests](../../tests/output-classify-probe/).

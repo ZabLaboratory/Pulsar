@@ -1,8 +1,4 @@
-// @clodocapeo/capture-pgm-compat -- proves Pulsar's capture path and its
-// recorded PGM are compatible: what a real, rendered source produces is what
-// gets recorded, measurably, and a source that reports OK while being
-// visually dead (black or frozen -- the "faux positif CEF" risk named in
-// ZabLaboratory/Pulsar#231) is caught rather than accepted. See README.md.
+// Measure spatial contrast and frame-to-frame motion in recorded Program video.
 
 export {
   measureFrameHealth,

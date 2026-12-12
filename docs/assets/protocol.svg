@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="156" height="24" role="img" aria-label="obs-websocket v5">
+  <rect width="156" height="24" rx="5" fill="#20334a"/>
+  <path d="M118 0H151q5 0 5 5v14q0 5-5 5H118Z" fill="#b4c9ff"/>
+  <g font-family="Verdana,DejaVu Sans,sans-serif" font-size="12" text-anchor="middle">
+    <text x="59" y="16" fill="#f4f8ff">obs-websocket</text>
+    <text x="137" y="16" fill="#101c2e">v5</text>
+  </g>
+</svg>

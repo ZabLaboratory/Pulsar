@@ -1,28 +1,8 @@
 #!/usr/bin/env python3
-"""nv-filters packaging gate -- issue #167, Prism ADR 023 Amendment 3.
+"""Verify that only Full ships nv-filters and neither edition bundles the SDK.
 
-Hardware-free, build-free, seconds long. Two things are checked, and they
-pull in opposite directions on purpose:
-
-  criterion 1  the module IS in the `full` bundle -- the variant Prism
-               embeds. `nv-filters` must be gone from $baseStrippedPlugins
-               and present in $lightOnlyStrippedPlugins: `light` keeps it
-               stripped for sobriety, nothing having named a need for
-               NVIDIA effects there. The header comment must also no longer
-               read as a justification for stripping it outright -- a
-               security rationale left pointing at the opposite decision is
-               worse than no rationale at all, because the next reader
-               trusts it.
-
-  criterion 5  the SDK is NOT in the bundle. No NVIDIA Maxine DLL and no
-               .trtpkg model may be shipped: the SDK stays a dependency of
-               the host machine, which is what keeps Pulsar out of the
-               business of vouching for a TensorRT package. Checked by
-               ABSENCE, both in the packaging sources and -- with --dist --
-               in an actual packaged tree.
-
-Exit 0 when both hold, 1 otherwise. Wired into the `lint` job (sources) and
-the `package` job (built tree).
+Check the packaging script and the loader documentation. Use --dist to
+inspect the actual output tree, including model files and runtime DLLs.
 """
 
 from __future__ import annotations
@@ -57,7 +37,6 @@ SOURCE_ALLOWLIST = (
     "tests/nv-probe/",
     "scripts/check-nv-filters-packaging.py",
     "docs/",
-    "CHANGELOG.md",
     "upstream/",
 )
 
@@ -117,31 +96,13 @@ def check_strip_lists() -> list[str]:
         seen[var] = any("nv-filters" in re.findall(r"'([^']+)'", block) for block in blocks)
 
     if seen.get("baseStrippedPlugins"):
-        errors.append(
-            f"{PACKAGE_SCRIPT.name}: 'nv-filters' is back in $baseStrippedPlugins, which strips it "
-            "from BOTH variants including `full`. ADR 023 Amendment 3 A3.1 has it shipped in `full`; "
-            "if that is being reverted on purpose, follow docs/runbooks/nv-filters-rollback.md "
-            "and update this check."
-        )
+        errors.append(f"{PACKAGE_SCRIPT.name}: Full must retain nv-filters")
     if "lightOnlyStrippedPlugins" in seen and not seen["lightOnlyStrippedPlugins"]:
-        errors.append(
-            f"{PACKAGE_SCRIPT.name}: 'nv-filters' is missing from $lightOnlyStrippedPlugins, so the "
-            "`light` variant would now ship it. `light` carries only what something named a need for, "
-            "and nothing has named NVIDIA effects there (#167)."
-        )
+        errors.append(f"{PACKAGE_SCRIPT.name}: Light must strip nv-filters")
 
-    # The comment must have been rewritten, not merely left behind.
-    if re.search(r"nv-filters\s+--\s+NVIDIA Audio/Video Effects filters\. Same motive", text):
-        errors.append(
-            f"{PACKAGE_SCRIPT.name}: the old NS1 strip rationale for nv-filters is still there. "
-            "It now justifies a decision the script no longer takes (criterion 1)."
-        )
-    if "Amendment 3" not in text or "pulsar-nv-secure-load" not in text:
-        errors.append(
-            f"{PACKAGE_SCRIPT.name}: the nv-filters comment must point at ADR 023 Amendment 3 "
-            "and at plugins/pulsar-nv-secure-load/ -- what protects the module now that "
-            "stripping does not (criterion 1)."
-        )
+    for path in ("docs/DISTRIBUTION.md", "plugins/pulsar-nv-secure-load/"):
+        if path not in text or not (REPO / path).exists():
+            errors.append(f"{PACKAGE_SCRIPT.name}: missing nv-filters reference to {path}")
     return errors
 
 
@@ -201,15 +162,9 @@ def check_dist(dist: Path) -> list[str]:
             found_plugin = True
 
     if is_full and not found_plugin:
-        errors.append(
-            f"{dist.name}: nv-filters.dll is absent from the `full` package. "
-            "ADR 023 Amendment 3 A3.1 has it shipped there (criterion 1)."
-        )
+        errors.append(f"{dist.name}: Full must contain nv-filters.dll")
     if not is_full and found_plugin:
-        errors.append(
-            f"{dist.name}: nv-filters.dll is inside the `light` package. "
-            "`light` carries only what something named a need for (#167)."
-        )
+        errors.append(f"{dist.name}: Light must omit nv-filters.dll")
     return errors
 
 

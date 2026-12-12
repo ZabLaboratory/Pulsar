@@ -1,46 +1,6 @@
-r"""Contract test — `scene_control` round-trip Blue → leaf → Solar/Prism (overlay form).
+r"""Check overlay fixtures against the leaf path and timing contract.
 
-This is the **Conduit deliverable** for ZabLaboratory/Pulsar#74 (re-freeze the
-`scene_control` contract on the Amendment 4 §A4.2 OVERLAY form). It proves the
-cross-service contract holds end-to-end at the *shape* level, independent of
-OBS, Solar's CEF runtime, the network, or a live broadcast — pure logic,
-runnable on a bare ubuntu runner.
-
-It exercises ALL THREE sides of the seam against the SAME shared fixtures
-(`fixtures/valid.json`, `fixtures/malicious.json`):
-
-  PRODUCER (Blue, #71)           LEAF                       CONSUMERS
-  ----------------------         -----------------------    --------------------------------
-  leaf_mapper.map_outputs   →    __inputs.blue.<slug>.  →   Solar #73 reads `overlay`
-  {"scene_control": value}       scene_control              Prism #72 reads `cut_at_ms`
-                                                            + `target_scene`
-                                 ↑ validate_scene_control is the ONE validator both
-                                   consumers agree with — no divergent copy.
-
-Producer half — wiring to Blue's REAL code, no divergent copy:
-  If Blue is checked out as a sibling repo, this test imports its REAL
-  `leaf_mapper` and proves Blue composes EXACTLY the canonical path the
-  consumers match. If Blue is absent (CI runs Pulsar in isolation), a faithful
-  in-test mirror of the two load-bearing `leaf_mapper` rules (`_SEGMENT_RE`,
-  the 3-segment `__inputs.blue.<slug>.<port>` shape) is used and a system note
-  is emitted — the path RULE is identical on both sides by construction (both
-  derive from ADR §A2.2, unchanged by the pivot). The mirror is a DECLARED
-  blind spot when Blue is not inspectable, never a silent pass.
-
-Note on the producer's VALUE builder: Blue's `build_scene_control`
-(`Blue/src/blue/services/scene_control.py`) still emits the OLD OBS-native
-stinger shape on `main` — its rewrite to the overlay value is issue #71
-(Forge), out of this Conduit contract's scope. This test therefore round-trips
-the FIXTURE values (the frozen overlay shape) through the real leaf_mapper PATH
-machinery; it does NOT import `build_scene_control` (which would couple this
-contract to a not-yet-pivoted producer). When #71 lands, Blue's own contract
-test asserts its builder emits these fixtures.
-
-Consumer half — the canonical `validate_scene_control` from this package, the
-SAME validator Solar #73 / Prism #72 / probe #75 agree with. The shared
-fixtures are the drift-catcher (the platform's `canonical.py` convention).
-
-Run:  pytest scripts/contracts/scene_control/test_scene_control_contract.py
+Use the sibling producer when available. Otherwise report the local mirror.
 """
 
 from __future__ import annotations
@@ -139,7 +99,7 @@ def test_producer_provenance_is_declared() -> None:
     if not PRODUCER_IS_REAL_BLUE:
         print(
             "\n[contract] NOTE: Blue sibling repo not importable — producer half "
-            "uses the in-test leaf_mapper MIRROR (same 3-segment rule, ADR §A2.2). "
+            "uses the in-test leaf_mapper MIRROR (same 3-segment rule). "
             "Declared blind spot: re-run with Blue checked out to bind the REAL "
             "leaf_mapper.",
             file=sys.stderr,

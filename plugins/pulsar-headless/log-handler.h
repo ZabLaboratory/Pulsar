@@ -1,5 +1,5 @@
-// ADR-005 (docs/adr/005-go-live-failure-diagnosability.md) §3.1-§3.2:
-// durable, typed, redacted log handler.
+// See docs/OPERATIONS.md for diagnostics.
+// Durable, typed, redacted log handler.
 //
 // This header and its .cpp intentionally never include obs.h or Qt. The
 // formatting/redaction logic and the rotating file sink are host-buildable,

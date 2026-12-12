@@ -113,7 +113,7 @@ describe("PulsarClient", () => {
       expect(dest.url.startsWith("rtmp://")).toBe(false);
     });
 
-    // ADR 010 §3.3 R1: the caller's url is not "overridden" for a named
+    // The caller's url is not "overridden" for a named
     // platform, it is never read. A key handed to `youtube` can therefore
     // not be routed to an attacker-chosen ingest.
     it("youtube ignores a caller-supplied url entirely", async () => {
@@ -171,7 +171,7 @@ describe("PulsarClient", () => {
       ).rejects.toBeInstanceOf(PulsarVendorError);
     });
 
-    it("rejects live encoder / preset / profile mutation (boot-fixed, ADR 004 §3.4)", async () => {
+    it("rejects live encoder / preset / profile mutation (boot-fixed)", async () => {
       await expect(
         client.callVendor("SetVideoSettings", { video_encoder: "nvenc" }),
       ).rejects.toBeInstanceOf(PulsarVendorError);
@@ -263,7 +263,7 @@ describe("PulsarClient", () => {
       });
     });
 
-    // ---- ADR 027 §3.2 / issue #141: manifest shape ------------------------
+    // ---- manifest shape ------------------------
 
     it("carries a version and a regime for every declared entry", async () => {
       const caps = await client.capabilities.get();
@@ -293,7 +293,7 @@ describe("PulsarClient", () => {
       ]);
     });
 
-    // ---- ADR 027 §3.3 bloc 2 / issue #143: audio block --------------------
+    // ---- audio block --------------------
 
     it("declares monitoring availability and the bound device explicitly", async () => {
       // Criteria 1 & 2: the state must be readable, not inferred from a silence.
@@ -303,7 +303,7 @@ describe("PulsarClient", () => {
       expect(caps.audio.monitoring?.deviceId).toBe("default");
     });
 
-    it("declares monitoring live and selectable now that both requests exist (#173)", async () => {
+    it("declares live monitoring device selection", async () => {
       // `live` requires the write AND the read-back to be supported hot:
       // SetMonitoringDevice performs both. `deviceSelectable` is what gates a
       // Prism selector -- without it, the cockpit must not offer one.
@@ -312,7 +312,7 @@ describe("PulsarClient", () => {
       expect(caps.audio.monitoring?.deviceSelectable).toBe(true);
     });
 
-    it("leaves selectability undefined on a pre-#173 Pulsar rather than false", async () => {
+    it("leaves undeclared selectability undefined", async () => {
       // An absence is not a "no": a server that never heard of the selector
       // must not be decoded as one that refuses it.
       server.vendorOverride = (req) =>
@@ -377,7 +377,7 @@ describe("PulsarClient", () => {
     });
 
     it("leaves the audio block absent rather than answering for a silent server", async () => {
-      // A pre-#143 Pulsar says nothing about audio. `undefined` must NOT be
+      // This payload omits audio. `undefined` must NOT be
       // decoded as "monitoring unavailable" -- an absence is not a "no".
       server.vendorOverride = (req) =>
         req === "GetCapabilities"
@@ -456,7 +456,7 @@ describe("PulsarClient", () => {
       expect(caps.encoders).toEqual(["x264"]);
     });
 
-    it("stays backward compatible with a pre-#141 payload (no version, no regimes)", async () => {
+    it("accepts a manifest without version or regimes", async () => {
       server.vendorOverride = (req) =>
         req === "GetCapabilities"
           ? {
@@ -474,7 +474,7 @@ describe("PulsarClient", () => {
 
     it("declares a capability absent rather than inventing a bound", async () => {
       // Pulsar omits the entry when libobs exposes no readable window
-      // (ADR 027 §3.2, "absence positive"). The client must not fabricate one,
+      // in the manifest. The client must not fabricate one,
       // and must not report a regime for something that was never declared.
       server.vendorOverride = (req) =>
         req === "GetCapabilities"
@@ -508,7 +508,7 @@ describe("PulsarClient", () => {
       expect(caps.regimes.videoBitrateKbps).toBeUndefined();
     });
 
-    // ---- ADR 027 §3.3 bloc 1 / issue #142: encoder block ------------------
+    // ---- encoder block ------------------
 
     it("carries the whole encoder block as boot-fixed", async () => {
       const caps = await client.capabilities.get();
@@ -531,7 +531,7 @@ describe("PulsarClient", () => {
       expect(nvenc?.presets).toEqual(["p1", "p5", "p7"]);
     });
 
-    it("keeps the encoder block empty on a pre-#142 payload", async () => {
+    it("keeps the encoder block empty when omitted", async () => {
       server.vendorOverride = (req) =>
         req === "GetCapabilities"
           ? {
@@ -548,7 +548,7 @@ describe("PulsarClient", () => {
       expect(caps.regimes.encoderFamilies).toBeUndefined();
     });
 
-    // ---- ADR 027 §3.3 blocs 3 + 4 / issue #144: inventories + colorimetry --
+    // ---- inventories + colorimetry --
 
     it("unwraps the presence-only inventories with their regime", async () => {
       const caps = await client.capabilities.get();
@@ -561,7 +561,7 @@ describe("PulsarClient", () => {
     });
 
     it("keeps the filter inventory a bare presence list, never a bound", async () => {
-      // ADR 027 §3.1 / ADR 023 §3.3: the manifest says WHICH filters exist. Any
+      // The manifest says which filters exist. Any
       // bound a server tried to smuggle beside them is not surfaced by the
       // typed shape -- the whitelist stays the only source of what is settable.
       server.vendorOverride = (req) =>
@@ -597,7 +597,7 @@ describe("PulsarClient", () => {
     });
 
     it("ignores a destination kind it does not know instead of routing it", async () => {
-      // ADR 010's discriminated union is untouched by the manifest: an unknown
+      // The manifest preserves the discriminated union. An unknown
       // kind travels as a plain string and is the consumer's to drop.
       server.vendorOverride = (req) =>
         req === "GetCapabilities"
@@ -652,7 +652,7 @@ describe("PulsarClient", () => {
       expect(caps.sourceKinds).toEqual([]);
     });
 
-    // ---- ADR 027 Amendment 1 / issue #159: adapters + output scales --------
+    // ---- adapters + output scales --------
 
     it("carries every adapter with its index, and the active one", async () => {
       // Criterion 1: the block exists and carries its regime. The index is what
@@ -684,7 +684,7 @@ describe("PulsarClient", () => {
     });
 
     it("admits no scale beyond what the manifest declares", async () => {
-      // Restrictive by construction (ADR 027 §3.1): a Pulsar that can only
+      // A runtime that can only
       // establish its canvas resolution says exactly that, and the consumer has
       // nothing to widen it with -- no ladder of factors is implied anywhere.
       const caps = await client.capabilities.get();
@@ -748,7 +748,7 @@ describe("PulsarClient", () => {
       expect(caps.activeGraphicsAdapter).toBeUndefined();
     });
 
-    it("stays backward compatible with a pre-#159 payload", async () => {
+    it("accepts a manifest without adapters or output scales", async () => {
       // Criterion 3: a Pulsar that predates the block says nothing about
       // adapters or scales, and everything else still decodes. The consumer
       // keeps its own assumption -- an absence is not an empty machine.
@@ -772,13 +772,13 @@ describe("PulsarClient", () => {
       expect(caps.activeGraphicsAdapter).toBeUndefined();
       expect(caps.regimes.graphicsAdapters).toBeUndefined();
       expect(caps.regimes.outputScales).toBeUndefined();
-      // The blocks that predate #159 are untouched by its arrival.
+      // Other manifest blocks remain available.
       expect(caps.encoders).toEqual(["x264"]);
       expect(caps.videoBitrateKbps).toEqual({ min: 200, max: 50000 });
       expect(caps.regimes.videoBitrateKbps).toBe("live");
     });
 
-    // ---- issue #166: recording container + marker declaration -------------
+    // ---- recording container + marker declaration -------------
 
     it("decodes an mkv-selected container and its inventory (RC5/RC2 mirror)", async () => {
       server.recordContainer = "mkv";
@@ -789,7 +789,7 @@ describe("PulsarClient", () => {
     });
 
     it("RC7: a manifest without the record block leaves it absent, not a decreed false", async () => {
-      // A pre-#166 Pulsar says nothing about record_container / record_markers.
+      // This payload omits record_container and record_markers.
       // The client must report absence, never synthesise {splitFile:false,
       // addChapter:false} for a server that never declared the block.
       server.vendorOverride = (req) =>
@@ -921,7 +921,7 @@ describe("PulsarClient", () => {
       expect(server.inputs.get("Mic/Aux")?.settings["device_id"]).toBe("usb-mic-1");
     });
 
-    // ---- Monitoring device selection (#173) ------------------------------
+    // ---- Monitoring device selection ------------------------------
 
     it("listMonitoringDevices names the devices and the one in force", async () => {
       const list = await client.audio.listMonitoringDevices();

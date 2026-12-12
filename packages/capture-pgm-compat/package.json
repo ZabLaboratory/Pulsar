@@ -2,7 +2,7 @@
   "name": "@clodocapeo/capture-pgm-compat",
   "version": "0.1.0",
   "private": true,
-  "description": "Proves Pulsar's capture path and its recorded PGM are compatible: a spatial+temporal per-frame health measure over a real record, plus a real-Pulsar/CEF integration harness for the healthy/black/frozen scenarios named in ZabLaboratory/Pulsar#231. Not published -- internal test tooling.",
+  "description": "Internal capture and Program recording checks for healthy, black and frozen frames using Pulsar and CEF.",
   "license": "GPL-2.0-or-later",
   "repository": {
     "type": "git",

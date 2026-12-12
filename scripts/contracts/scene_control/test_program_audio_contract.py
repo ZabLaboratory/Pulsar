@@ -84,11 +84,11 @@ def test_route_observer_reads_encoder_mixers_and_pts_and_unhooks() -> None:
     assert "PULSAR_FRONTEND_STUB_HEADERS" in cmake
 
 
-def test_protocol_and_client_document_the_r2_audio_boundary() -> None:
+def test_protocol_and_client_document_the_program_audio_boundary() -> None:
     protocol = _read(_PROTOCOL)
     assert "GetProgramAudioRoute" in protocol
     assert "route_id=program-common" in protocol
-    assert "Preview audio and AFV (audio-follow-video) are unsupported in r2." in protocol
+    assert "Preview audio and AFV (audio-follow-video) are unsupported" in protocol
     assert "audio_matches_route" in protocol
     assert "pts.series_ns" in protocol
 

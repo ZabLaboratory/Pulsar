@@ -91,7 +91,7 @@ describe("spawn()", () => {
     await handle.shutdown();
   });
 
-  // RC4 (ADR-005 §3.3): the fixture now emits "PULSAR_SESSION <id>" as an
+  // The fixture emits "PULSAR_SESSION <id>" as an
   // intercalary line right before the ready marker (matching main.cpp's
   // real ordering). spawn() must reach ready without touching the watchdog
   // -- it only ever inspects the idle/ready line, never this one.

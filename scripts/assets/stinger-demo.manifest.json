@@ -13,5 +13,5 @@
     "license":  "self-made (ffmpeg synthetic filtergraph), royalty-free / public-domain-equivalent",
     "generator":  "scripts/assets/generate-stinger-demo.ps1",
     "note":  "VP9/libvpx is not byte-reproducible; this sha256 pins THIS committed file (verified in default mode), not regeneration output.",
-    "adr":  "docs/adr/003 Amendment 1 A1.1, Amendment 2 A2.1 (R7)"
+    "guide":  "scripts/assets/README.md"
 }

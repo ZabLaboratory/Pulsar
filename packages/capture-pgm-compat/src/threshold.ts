@@ -73,21 +73,9 @@ export function passesThreshold(value: number, t: SeparationThreshold): boolean 
 }
 
 export interface MaterialSeparationOptions {
-  /** Minimum required healthyValue / (degradedMax floored by epsilon)
-   *  ratio. Default 10 -- one order of magnitude. Comfortably below every
-   *  margin actually observed against a real Pulsar/CEF recording
-   *  (spatial: black ~0 vs healthy ~48; temporal: ~4386x, healthy ~4.386
-   *  vs frozen ~0.001 -- see capture-pgm-compat's PR #233 review), so it
-   *  won't flag a healthy CEF encode's normal noise as a failure, while
-   *  still catching the case a bare `separated` boolean or a
-   *  single-sample `deriveSeparationThreshold` midpoint cannot: with one
-   *  sample per population, that midpoint sits between them BY
-   *  CONSTRUCTION, so `passesThreshold(healthyValue, ...)` is
-   *  tautologically true regardless of the healthy sample's absolute
-   *  magnitude -- it would stay green even if the healthy source itself
-   *  degraded (e.g. temporalDiffAvg collapsing from 4.386 to 0.002), as
-   *  long as it stayed marginally above the (equally collapsing)
-   *  threshold. */
+  /** Minimum ratio of the healthy value to the degraded maximum floored
+   *  by epsilon. Default 10. A midpoint alone can separate two nearly
+   *  identical samples even when both have lost most of their motion. */
   minRatio?: number;
   /** Floor added under the degraded population's max before dividing, so
    *  a degraded value of exactly 0 (observed for a real solid-black

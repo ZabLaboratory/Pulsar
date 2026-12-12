@@ -1,199 +1,95 @@
-# pulsar-frontend-stub
+# Headless frontend and production control
 
-The name is historical: in 3.0.0 this is Pulsar's **headless frontend and
-production controller**, not a frozen single-scene mock.
+This static library supplies the libobs frontend callback table inside the
+worker. [The controller](src/pulsar-frontend-stub.cpp) owns scene routing,
+encoders, singleton outputs, return bindings and the two vendors below.
+[Headless](../pulsar-headless/README.md) calls `pulsar_frontend_init` before
+module load and `pulsar_frontend_finished_loading` after factories register.
+Shutdown emits frontend exit events while callbacks are still installed.
+The worker checks `pulsar_frontend_cleanup_succeeded` before libobs teardown.
 
-On a dedicated Windows [Studio](../../trinity/studio/README.md) output,
-`stampStudioPacket` matches the encoder content timestamp to its Studio tick.
-The optional local H.264 marker requires an all-IDR encoder and a shared
-show ID. The dedicated all-IDR NVENC profile runs single pass without
-adaptive quantization, lookahead or B-frames. This trades compression
-efficiency for encoder headroom. Regular Program retains its existing
-profile. See the [runtime settings](../../docs/PROTOCOL.md) for deployment.
+## Take a prepared scene
 
-The host-controlled WebM capability is documented in
-[configurable-transitions](../../docs/contracts/configurable-transitions.md).
-`src/pulsar-media-transition.cpp` owns the private decoder and media-only
-audio settings; `src/pulsar-media-transition-config.cpp` validates the host
-configuration; `pulsar-frontend-stub.cpp` owns its vendor API,
-lane admission and frame-boundary completion. It starts without a media
-resource, can be configured at runtime, and supports Take and same-lane
-replacement without changing the role map for the latter. The historical
-environment-only demo stinger described below remains an explicit opt-in;
-there is no automatically selected demo path.
+Use `CallVendorRequest` with `pulsar-scene-switch` and the
+[scene-switch contract](../../scripts/contracts/scene_switch_v1/README.md).
+The host admits the intent. In a coordinated Prism deployment, Orion
+handles that decision. The frontend owns the effective role map and
+`TakeCommitted`.
 
-`src/pulsar-preview-frame.cpp` owns the single canvas-sized GPU capture used
-while the host prepares a persistent cockpit composite in place. It registers
-its source kind at frontend initialization and renders/captures on the OBS
-graphics thread. The frontend owns the private overlay's lifetime; the media
-owner clones one bounded Preview decoder per operation. Host readiness then
-starts continuous playback, with an incoming-composite reveal at the media
-cut point and native restoration on completion/abort. The decoder isolation
-prevents prior asynchronous stop callbacks from truncating immediate replays.
-`scripts/probe-preview-transition.py` covers that runtime contract.
+1. Read `GetState` and match the runtime and expected revisions. Physical
+   lanes A and B keep their producers active. Program aliases the main
+   canvas and Preview has a separate mix.
+2. `Prepare` stages the candidate on Preview. Wait for `PreviewReady` and
+   check the rendered content. The `Dispatch` adapter also reaches the
+   command handler.
+3. `Take` freezes the candidate and queues the frame-boundary change.
+   Check the committed frame, presentation timestamp and role map. The
+   encoder and return outputs retain their video bindings.
+4. `Abort` or a timeout can cancel a pending swap. Reconcile state if the
+   frame callback may have won. A frozen controller can keep Program live
+   while declining new work.
 
-`libobs` exposes a `frontend-api` layer (`obs-frontend-api.dll`) whose
-function table is filled by whichever frontend is running — the OBS
-Studio Qt UI in upstream, this stub in Pulsar. Without callbacks set,
-every `obs_frontend_*` call logs `"Tried to call X with no callbacks"`
-and returns null. obs-websocket's `EventHandler` registers an event
-callback through this layer; if no frontend is in place its events
-never fire and v5 clients see a frozen state.
-It is a static C++ library linked into `pulsar.exe`, not a loadable OBS
-plugin. It implements `obs_frontend_callbacks` so obs-websocket and other
-modules can use frontend state without the OBS Studio UI.
+Reuse a command ID only for the same normalized payload in the same runtime.
+Conflicting reuse is refused. The cache holds 4,096 outcomes and refuses
+new IDs at capacity. Plan worker rotation before exhaustion.
 
-## Initialization and ownership
+`SetPreviewComposite` requires a boolean `enabled`. When enabled it
+selects the current physical Preview composite. Lane A uses
+`ZabLaneAComposite` and B uses `ZabPreviewComposite`. Omitting
+`scene_name` follows the current Preview lane. An explicit wrong lane,
+a Program alias or a pending Take prevents rebinding. Disabling restores
+the current Preview root. The [routing probe](../../scripts/probe-preview-composite-routing.py)
+checks both directions and Program stability.
 
-| Entry point | Responsibility |
-|---|---|
-| `pulsar_frontend_init()` | Install callbacks/UI-task routing before modules load; do not create plugin-owned factories prematurely. |
-| `pulsar_frontend_finished_loading()` | Create sources, views, encoders, outputs and adapters after factories are registered; emit finished-loading. |
-| `pulsar_frontend_shutdown()` | Stop/release owned state and signal exit after upstream WebSocket/browser barriers have quiesced. |
-| `pulsar_frontend_cleanup_succeeded()` | Expose whether cleanup completed safely before the bootstrap continues to libobs shutdown. |
+## Configure transitions
 
-Shutdown follows the upstream frontend event order: it emits
-`OBS_FRONTEND_EVENT_SCRIPTING_SHUTDOWN`, then `OBS_FRONTEND_EVENT_EXIT` while the
-callback table is live, and only then uninstalls the table before `obs_shutdown()`
-begins module unload. WebSocket event owners run exit cleanup once and detach
-their callbacks during EXIT; later plugin destructors must not call the frontend
-API after the table has been removed.
+Cut is the default. `PULSAR_DUAL_LANE_TRANSITIONS=1` permits Fade and
+Stinger composition before final role exchange. `PULSAR_NATIVE_STINGER`
+controls a separate compatibility path.
 
-The implementation is [src/pulsar-frontend-stub.cpp](src/pulsar-frontend-stub.cpp).
-Public shared headers under `include/` define production, audio, telemetry,
-transition and egress contracts for other targets.
+The [configurable media](../../docs/contracts/configurable-transitions.md)
+vendor `pulsar-transitions` accepts `Configure`, `Clear` and `GetState`.
+[Configuration validation](src/pulsar-media-transition-config.cpp) precedes
+[WebM decoding and media audio](src/pulsar-media-transition.cpp). No media
+asset is selected automatically. `SwitchLane` and `GetResult` cover a
+same-lane change that leaves the role map in place.
 
-## Production video graph
+For in-place Preview preparation, first bind the correct composite and
+check that no Take or prepared switch is pending. `BeginPreview` uses a
+[captured frame](src/pulsar-preview-frame.cpp) to cover the update. Keep
+`runtime_instance_id` and `command_id` consistent across the operation.
+Use `EndPreview` with `abort` false to signal readiness or true to cancel.
+Check `GetPreviewResult` for the outcome. The separate `Abort` request
+targets a lane switch. The [Preview probe](../../scripts/probe-preview-transition.py)
+and [media probe](../../scripts/probe-configurable-transition.py) exercise
+these separate operations.
 
-- Two persistent hot lane roots, A and B, exchange logical On-Air/Preview roles.
-- ProgramView aliases the main canvas; PreviewView is a separate active mix.
-- The video encoder binds once to the stable Program video object.
-- ProgramReturn/PreviewReturn keep their stable media binding across Takes.
-- A queued libobs two-view swap commits at an actual video-frame boundary.
-- Equal-view role exchange preserves show/activation ownership, including
-  shared descendants; it does not restart hot browser/capture producers.
+## Trace the outgoing media
 
-The baseline scene inventory comes from live libobs scenes, not a cached
-single-Default list. Profile/scene-collection compatibility should not be
-confused with a complete OBS Studio profile-management UI.
+- The video encoder family, resolution and frame rate are selected at boot.
+  Check the selected family after fallback. The [registry](../pulsar-multi-stream/README.md)
+  shares compression across destinations and exposes live bitrate controls.
+- `PULSAR_TAKE_IDR_MODE` selects `off`, `patch62` for the
+  [keyframe callback](../../docs/LIBOBS-CHANGES.md), or `reconfigure` for
+  NVENC. With no selector, the default is `off` unless
+  `PULSAR_TAKE_IDR_RECONFIGURE=1` selects reconfiguration. Inspect the
+  encoded picture to establish keyframe alignment.
+- `PULSAR_AUDIO_TRACKS` creates one to six AAC encoders. The stream,
+  recording and replay track lists select output slots. `GetProgramAudioRoute`
+  exposes the common route, source identities and mixer timestamps.
+  Channel 0 carries the mutable video root and is omitted from the common
+  audio inventory. Preview audio and audio-follow-video are unsupported.
+- Program and Preview returns carry video only. The compatibility virtual
+  camera has its own output. Replay needs active encoders. Observe stop
+  completion and decode a file before reporting a usable recording.
+- For a dedicated Windows [Studio input](../pulsar-continuum/README.md),
+  `stampStudioPacket` resolves encoded content time to the Studio tick.
+  For H.264 keyframe markers, set `PULSAR_STUDIO_INTRA=1` and supply a
+  shared show ID of 16 lowercase hexadecimal characters through
+  `PULSAR_STUDIO_CLOCK`. Keep this dedicated profile separate from
+  ordinary Program.
 
-## Deterministic scene-switch vendor
-
-This component owns `pulsar-scene-switch`, reached through v5
-`CallVendorRequest`. It implements Prepare, Take, Abort, GetState and the
-compatibility Dispatch adapter for
-[pulsar.scene-switch.v1](../../scripts/contracts/scene_switch_v1/README.md).
-
-Preparation targets Preview and waits for an observed Preview-mix frame.
-Take freezes the candidate and commits one role swap. Abort/timeout can cancel
-a pending swap; a frame-boundary callback that already won remains the single
-commit. Revisions/server sequence and canonical payload hashes enforce
-ordering/idempotence. The runtime retains 4096 outcomes and refuses new
-command IDs when full rather than evicting earlier results.
-
-Operational rollback freezes new Takes while leaving committed Program live.
-The state API reports that freeze explicitly.
-
-`SetPreviewComposite` accepts an optional nonempty `scene_name`. The requested
-composite must belong to the current physical Preview lane: `ZabLaneAComposite`
-for A, `ZabPreviewComposite` for B. Omitting the name follows that same current
-lane. A pending Take, frozen topology, missing source or Program alias is refused
-before changing PreviewView. The acknowledgement names the actual source;
-it also preserves an active Preview transition cover. Disabling the override
-restores the current native Preview root, whose name can change after Take.
-
-`scripts/probe-preview-composite-routing.py` reuses the private process and
-synthetic transition helpers to verify explicit/implicit binding on B/A/B/A,
-wrong-lane and malformed requests, unchanged Program/revisions during binding,
-inactive stream/record outputs and clean shutdown. It does not operate Prism
-or acquire a capture device.
-
-## Transitions
-
-Cut is the default. `PULSAR_DUAL_LANE_TRANSITIONS=1` enables the optional
-Fade/Stinger controller above the same stable views. It tracks queued,
-running, final-queued and terminal phases with actual frame/PTS observations.
-Missing/invalid local media or start/queue failures have explicit fallback;
-an out-of-contract duration is rejected before mutation.
-
-The older `PULSAR_NATIVE_STINGER` switch is a distinct dormant compatibility
-path. Do not equate it with the dual-lane transition capability or suggest that
-all program-scene changes still use the early direct-rebind implementation.
-Asset selection is local/operator-controlled.
-
-## Encoders and settings
-
-The default is x264 H.264, 1080p60, 6000 kbps, veryfast/high/zerolatency and
-AAC at 160 kbps. Family selection accepts x264, NVENC, QSV, AMF or auto and
-falls back to x264 with a warning when the requested choice is unavailable.
-Read the actual selected encoder; a fallback is a different workload.
-
-Family/resolution/fps are boot-fixed. Video bitrate is mutable live.
-NVENC ULL selection preserves configured compression tools; later ready-drain
-and asynchronous modes are separate off-by-default experiments.
-Current-surface CPU readback is automatic only for the qualified configuration
-and physical adapter documented in [LIBOBS-CHANGES](../../docs/LIBOBS-CHANGES.md).
-
-Audio bitrate can be changed only while affected encoders are idle.
-
-## Common Program audio
-
-The process-wide libobs audio identity is captured once. Frontend audio
-encoders reuse it across video Cuts. Source channel 0 is the mutable video
-root and is omitted from the common-audio source inventory.
-
-| Channel | Source | Boot selection |
-|---|---|---|
-| 1 | Desktop loopback | Default device or `PULSAR_DESKTOP_AUDIO_DEVICE_ID`. |
-| 2 | Process loopback | Opt-in `PULSAR_PROCESS_AUDIO_NAME`; Windows/source availability required. |
-| 3 | Microphone | Opt-in `PULSAR_MIC_DEVICE_ID`; absent means no microphone source. |
-
-`PULSAR_AUDIO_TRACKS` creates 1–6 AAC encoders, one per mixer index.
-Per-track bitrate overrides and stream/record/replay track lists choose the
-actual encoder slots. Slot rank is not track number.
-
-`GetProgramAudioRoute` exposes route/output/source identity and actual
-encoder-fed PTS evidence. ProgramReturn/PreviewReturn are video-only.
-Preview audio and AFV are explicitly unsupported.
-
-## Outputs
-
-- Singleton stream: compatibility v5 output with a configured service.
-- Singleton recorder: auto-generated file under `PULSAR_RECORD_DIR`,
-  MP4/MKV boot choice, split and chapter-marker surfaces where supported.
-- Replay: shared active encoders, bounded time/memory, actual last-saved path;
-  refuses off-air encoder startup.
-- Registry destinations: created by multi-stream and sharing frontend encoders.
-- Program/Preview return outputs: stable production views.
-- Compatibility virtual camera: separate output/source selection, not a
-  synonym for either stable return.
-
-The component emits effective stream/record/replay/virtual-camera events from
-output signals and shares stable failure classification with multi-stream.
-A successful request dispatch is not itself a STARTED state.
-
-## Browser/source lifetime and telemetry
-
-Hot-lane role changes preserve producers. Actual source replacement and
-shutdown release owned references only after relevant callback/task fences.
-The legacy managed browser-source replacement lives in
-`pulsar-scene-source`; it is not the Prepare implementation.
-
-Opt-in telemetry observes Program/Preview, raw/borrowed frames, queue/GPU
-stages, packet enqueue/interleaver and downstream identities. Signal selection
-is defined in `include/pulsar-runtime-telemetry-signals.h`; malformed selector
-lists fail validation. Graphics callbacks do not run filesystem/decode work.
-
-## Validation and references
-
-Native tests cover view activation, queue safety, transition control, shutdown,
-audio/encoder behavior and runtime contracts. Offline probes cover scene truth,
-events, capabilities, multi-track audio, recording and service state.
-Hardware canaries separately cover real WGC/CEF lanes and media observations.
-
-- [Architecture](../../docs/ARCHITECTURE.md)
-- [Protocol and environment](../../docs/PROTOCOL.md)
-- [Dual-lane canary](../../docs/runbooks/pulsar-dual-lane-canary.md)
-- [All libobs changes](../../docs/LIBOBS-CHANGES.md)
-
-License: GPL-2.0-or-later.
+Follow the [audio contract](../../docs/contracts/program-audio.md) and
+use the [Program audio probe](../../scripts/probe-program-audio.py) to
+check route continuity and the [operations guide](../../docs/OPERATIONS.md)
+to distinguish a local commit, encoded output and remote delivery.

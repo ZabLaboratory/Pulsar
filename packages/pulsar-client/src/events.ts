@@ -3,8 +3,7 @@ import type { PulsarEventMap, PulsarEventName } from "./types.js";
 /**
  * Minimal typed event emitter -- on/off/emit, listeners receive a
  * strongly-typed payload per event name. Avoids pulling in node:events
- * so the package stays browser-friendly (Phase 13b only spawns Pulsar in
- * Node, but a hypothetical browser caller could still use this client).
+ * so the package stays browser-friendly.
  */
 type Listener<K extends PulsarEventName> = (payload: PulsarEventMap[K]) => void;
 

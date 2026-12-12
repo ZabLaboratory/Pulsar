@@ -69,7 +69,7 @@
     "requirements": [
       {
         "component": "SDK",
-        "requirement": "NDI SDK 6.4 (Vizrt): download form + e-mailed link + licence acceptance by the licensee; runtime dlopen'ed from the operator install, never bundled (trinity/concordia/ndi.go, docs/trinity/concordia-ndi.md)",
+        "requirement": "NDI SDK 6.4 (Vizrt): download form + e-mailed link + licence acceptance by the licensee; runtime dlopen'ed from the operator install, never bundled (trinity/concordia/ndi.go, trinity/concordia/README.md)",
         "why": "NDI is a proprietary protocol; no interoperable free reimplementation (evaluated 2026-12-11)"
       },
       {
