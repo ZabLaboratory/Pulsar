@@ -1,0 +1,39 @@
+Patch libobs QSV ROI v1 — fork ZabLaboratory/obs-studio, pin bd73b922 (OBS 32.1.2)
+====================================================================================
+Fichier : patches-linux/0067-fix-obs-qsv11-roi-cap-v1.patch
+Origine : branche Anaïs-Recherche-pulsar-roi-qsv (tête ece1fc2f),
+docs/encoder-bench/phase5/qsv-v1/0066-fix-obs-qsv11-roi-cap-v1.patch,
+renommé 0066 -> 0067 le 2026-12-11 selon la file d'allocation
+docs/linux-port/NUMEROTATION-PATCHES.md (0066 = IDR, déjà dans
+patches-linux/). Hunks octet-identiques à l'original Phase 5
+(2 lignes, caps des infos QSV v1 dépréciées) ; seul cet en-tête change.
+Appliqué dans la séquence Linux par scripts/build-linux-fork.sh après
+0066. Preuve matériel QSV : machine Intel requise, non simulée
+(le PC live RTX 3070 n'a pas de QSV ; le chemin v2 déclare déjà le cap).
+
+Objet : déclarer OBS_ENCODER_CAP_ROI sur les deux infos QSV v1 dépréciées
+(obs_qsv11 tex et obs_qsv11_soft), pour que obs_encoder_add_roi() accepte
+la ROI aussi sur le chemin de repli v1 de Pulsar. Sans ROI active, aucun
+changement de comportement (obs_qsv_setup_rois ne tourne que si
+obs_encoder_has_roi()).
+
+--- a/plugins/obs-qsv11/obs-qsv11.c
++++ b/plugins/obs-qsv11/obs-qsv11.c
+@@ -1296,7 +1296,7 @@
+ 	.get_name = obs_qsv_getname_v1,
+ 	.create = obs_qsv_create_tex_h264,
+ 	.destroy = obs_qsv_destroy,
+-	.caps = OBS_ENCODER_CAP_DYN_BITRATE | OBS_ENCODER_CAP_PASS_TEXTURE | OBS_ENCODER_CAP_DEPRECATED,
++	.caps = OBS_ENCODER_CAP_DYN_BITRATE | OBS_ENCODER_CAP_PASS_TEXTURE | OBS_ENCODER_CAP_DEPRECATED | OBS_ENCODER_CAP_ROI,
+ 	.encode_texture2 = obs_qsv_encode_tex,
+ 	.update = obs_qsv_update,
+ 	.get_properties = obs_qsv_props_h264,
+@@ -1320,7 +1320,7 @@
+ 	.get_extra_data = obs_qsv_extra_data,
+ 	.get_sei_data = obs_qsv_sei,
+ 	.get_video_info = obs_qsv_video_info,
+-	.caps = OBS_ENCODER_CAP_DYN_BITRATE | OBS_ENCODER_CAP_INTERNAL | OBS_ENCODER_CAP_DEPRECATED,
++	.caps = OBS_ENCODER_CAP_DYN_BITRATE | OBS_ENCODER_CAP_INTERNAL | OBS_ENCODER_CAP_DEPRECATED | OBS_ENCODER_CAP_ROI,
+ };
+ 
+ struct obs_encoder_info obs_qsv_encoder_tex_v2 = {

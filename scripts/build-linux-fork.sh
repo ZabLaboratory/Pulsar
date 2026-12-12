@@ -173,6 +173,9 @@ done
 # Etape 4 (D5) : patch IDR rebase 0066 (ex-0065 v2, hunk obs-encoder.h
 # rebase apres get_pending_packet de 0051), livre dans patches-linux/.
 apply_one "0066-feat-libobs-encoder-request-keyframe.patch" "$FORK_DIR" "$EXTRACTS_DIR"
+# Encodeur objectif 2 (2026-12-11) : cap ROI QSV v1 0067 (ex-0066 branche
+# roi-qsv, renomme selon NUMEROTATION-PATCHES.md), patches-linux/.
+apply_one "0067-fix-obs-qsv11-roi-cap-v1.patch" "$FORK_DIR" "$EXTRACTS_DIR"
 # Etape 5 (F1) : diagnostics presentation Program OpenGL/EGL 0068 (knob
 # PULSAR_EGL_SWAP_INTERVAL + compteurs present), livre dans patches-linux/.
 apply_one "0068-linux-opengl-program-present-diagnostics.patch" "$FORK_DIR" "$EXTRACTS_DIR"
@@ -187,9 +190,9 @@ apply_one "0071-linux-audio-render-lock-decoupling.patch" "$FORK_DIR" "$EXTRACTS
 echo "--- resume patches ---"
 grep -E '^APPLY' "$PATCH_LOG"
 APPLIED="$(grep -c '^APPLY .* rc=0' "$PATCH_LOG")"
-echo "appliques: $APPLIED / 33 (23 portables + 4 extraits + 1 fix-up + 0066 IDR + 0068 present + 0069 smq POSIX + 0070 VAAPI ROI + 0071 audio/render ; 0067 = ROI QSV, autre branche)"
-if [ "$APPLIED" != "33" ]; then
-  echo "ERREUR: serie de patches incomplete ($APPLIED/33) -- build refuse (voir $PATCH_LOG)" >&2
+echo "appliques: $APPLIED / 34 (23 portables + 4 extraits + 1 fix-up + 0066 IDR + 0067 ROI QSV + 0068 present + 0069 smq POSIX + 0070 VAAPI ROI + 0071 audio/render)"
+if [ "$APPLIED" != "34" ]; then
+  echo "ERREUR: serie de patches incomplete ($APPLIED/34) -- build refuse (voir $PATCH_LOG)" >&2
   exit 1
 fi
 

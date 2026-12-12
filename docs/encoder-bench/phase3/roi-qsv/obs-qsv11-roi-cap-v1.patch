@@ -1,0 +1,53 @@
+Patch libobs QSV ROI v1 — fork ZabLaboratory/obs-studio, pin bd73b922 (OBS 32.1.2)
+====================================================================================
+Objet : déclarer OBS_ENCODER_CAP_ROI sur les deux infos QSV v1 dépréciées
+(obs_qsv11 tex et obs_qsv11_soft), pour que obs_encoder_add_roi() accepte
+la ROI aussi sur le chemin de repli v1 de Pulsar.
+
+Contexte (preuves dans ROI-QSV-CAP-2026-12-09.md) :
+- Les 6 infos courantes (v2 H.264, AV1, HEVC, tex + soft) déclarent DÉJÀ
+  le cap sur le pin — le chemin principal QSV de Pulsar (obs_qsv11_v2,
+  essayé d'abord par resolveEncoderId) accepte donc la ROI aujourd'hui.
+- Seules les 2 infos v1 (DEPRECATED) ne le déclarent pas. Or v1 et v2
+  partagent exactement le même chemin de création (obs_qsv_create_h264
+  pour soft, obs_qsv_create_tex pour tex), le même encode, la même
+  plomberie obs_qsv_setup_rois et le même backend QSV_Encoder_Internal
+  (MFX_EXTBUFF_ENCODER_ROI, m_ctrl -> EncodeFrameAsync). L'absence du
+  cap sur v1 est un oubli amont (upstream master octet-identique au pin),
+  pas une limitation matérielle ou d'API.
+- Sans ROI active, ce patch ne change RIEN : obs_qsv_setup_rois ne tourne
+  que si obs_encoder_has_roi(), et add_roi ne retient rien sans le cap.
+  Aucun changement de comportement d'encodage hors ROI.
+
+Numérotation : patch libobs n° 63 si le patch IDR n° 62 (voie 1,
+take-idr-voie1-patch62-REFINED.patch, phase 2) est appliqué avant ;
+n° 62 sinon. À trancher avec la décision IDR — ne pas appliquer deux
+fois le même numéro. Mettre à jour docs/LIBOBS-CHANGES.md à l'application.
+
+Application (depuis la racine du fork obs-studio, au pin bd73b922) :
+  patch -p1 < obs-qsv11-roi-cap-v1.patch
+Vérification : python3 check_roi_qsv.py --expect patched (8/8).
+Statut : PRÉPARÉ, NON APPLIQUÉ. Compilation Windows (MSVC + MFX) et
+preuve sur matériel QSV impossibles dans cette VM — reste à faire
+sur PC Windows / machine Intel (voir ROI-QSV-CAP-2026-12-09.md §6).
+
+--- a/plugins/obs-qsv11/obs-qsv11.c
++++ b/plugins/obs-qsv11/obs-qsv11.c
+@@ -1296,7 +1296,7 @@
+ 	.get_name = obs_qsv_getname_v1,
+ 	.create = obs_qsv_create_tex_h264,
+ 	.destroy = obs_qsv_destroy,
+-	.caps = OBS_ENCODER_CAP_DYN_BITRATE | OBS_ENCODER_CAP_PASS_TEXTURE | OBS_ENCODER_CAP_DEPRECATED,
++	.caps = OBS_ENCODER_CAP_DYN_BITRATE | OBS_ENCODER_CAP_PASS_TEXTURE | OBS_ENCODER_CAP_DEPRECATED | OBS_ENCODER_CAP_ROI,
+ 	.encode_texture2 = obs_qsv_encode_tex,
+ 	.update = obs_qsv_update,
+ 	.get_properties = obs_qsv_props_h264,
+@@ -1320,7 +1320,7 @@
+ 	.get_extra_data = obs_qsv_extra_data,
+ 	.get_sei_data = obs_qsv_sei,
+ 	.get_video_info = obs_qsv_video_info,
+-	.caps = OBS_ENCODER_CAP_DYN_BITRATE | OBS_ENCODER_CAP_INTERNAL | OBS_ENCODER_CAP_DEPRECATED,
++	.caps = OBS_ENCODER_CAP_DYN_BITRATE | OBS_ENCODER_CAP_INTERNAL | OBS_ENCODER_CAP_DEPRECATED | OBS_ENCODER_CAP_ROI,
+ };
+ 
+ struct obs_encoder_info obs_qsv_encoder_tex_v2 = {

@@ -35,7 +35,8 @@ fait appliquer les 8 portables en échec à l'étape 1 :
 0056-linux-unused-var-fixup,
 0057, 0058, 0059,
 0066 (IDR, itération 4),
-0068 (présentation OpenGL, itération 5 ; 0067 = ROI QSV, autre branche),
+0067 (ROI QSV v1, encodeur objectif 2, 2026-12-11),
+0068 (présentation OpenGL, itération 5),
 0069 (shared-memory-queue POSIX + orphelins, itération 7 + continuation),
 0070 (ROI VAAPI, continuation),
 0071 (découplage audio/render, fix RTMP 2026-12-11)
