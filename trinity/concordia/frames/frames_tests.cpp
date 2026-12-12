@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <exception>
 #include <future>
 #include <iostream>
 #include <limits>
@@ -195,40 +196,63 @@ void concurrent()
     constexpr int count = 8;
     constexpr int iterations = 4096;
     Registry r(4, count * 4 * 4);
-    std::vector<std::future<void>> workers;
-    std::atomic<int> ready{0};
-    for (int i = 0; i < count; ++i) {
-        const auto source = std::to_string(i);
-        r.push(pixel(source, 0, 0));
-        workers.push_back(std::async(std::launch::async, [&, source] {
-            while (ready.load() < count)
-                std::this_thread::yield();
-            for (int n = 1; n <= iterations; ++n)
-                r.push(pixel(source, n, n));
-        }));
-        workers.push_back(std::async(std::launch::async, [&, source] {
-            auto pick = r.select(source, iterations, iterations);
-            ++ready;
-            CHECK(pick.sample && pick.sample->sequence == 0);
-            const auto pinned = pick.sample;
-            std::uint64_t sum = 0;
-            while (pick.sample->sequence < iterations) {
-                const auto prior = pick.sample->sequence;
-                pick = r.select(source, iterations, iterations);
-                CHECK(pick.sample && pick.sample->source == source);
-                CHECK(pick.sample->sequence >= prior);
-                CHECK(pick.sample->bgra.at(0) == static_cast<std::uint8_t>(pick.sample->sequence));
-                CHECK(pick.repeated == (prior == pick.sample->sequence));
-                if (!pick.repeated)
-                    sum += 1 + pick.skipped;
-                else
-                    std::this_thread::yield();
+    // A finite std::async pool can fill with readers before their writers
+    // are scheduled. Give every participant its own thread and pin each
+    // initial sample before releasing the entire group.
+    std::promise<void> start;
+    const auto gate = start.get_future().share();
+    std::vector<std::thread> workers;
+    workers.reserve(count * 2);
+    std::atomic<bool> failed{false};
+    std::exception_ptr error;
+    auto launch = [&](auto work) {
+        workers.emplace_back([&, work = std::move(work)]() mutable {
+            gate.wait();
+            try {
+                work();
+            } catch (...) {
+                if (!failed.exchange(true))
+                    error = std::current_exception();
             }
-            CHECK(sum == iterations && pinned->bgra.at(0) == 0);
-        }));
+        });
+    };
+    try {
+        for (int i = 0; i < count; ++i) {
+            const auto source = std::to_string(i);
+            r.push(pixel(source, 0, 0));
+            auto initial = r.select(source, iterations, iterations);
+            CHECK(initial.sample && initial.sample->sequence == 0);
+            launch([&, source] {
+                for (int n = 1; n <= iterations && !failed.load(); ++n)
+                    r.push(pixel(source, n, n));
+            });
+            launch([&, source, pick = std::move(initial)]() mutable {
+                const auto pinned = pick.sample;
+                std::uint64_t sum = 0;
+                while (pick.sample->sequence < iterations && !failed.load()) {
+                    const auto prior = pick.sample->sequence;
+                    pick = r.select(source, iterations, iterations);
+                    CHECK(pick.sample && pick.sample->source == source);
+                    CHECK(pick.sample->sequence >= prior);
+                    CHECK(pick.sample->bgra.at(0) == static_cast<std::uint8_t>(pick.sample->sequence));
+                    CHECK(pick.repeated == (prior == pick.sample->sequence));
+                    if (!pick.repeated)
+                        sum += 1 + pick.skipped;
+                    else
+                        std::this_thread::yield();
+                }
+                CHECK(sum == iterations && pinned->bgra.at(0) == 0);
+            });
+        }
+    } catch (...) {
+        failed = true;
+        error = std::current_exception();
     }
+    start.set_value();
     for (auto& worker : workers)
-        worker.get();
+        worker.join();
+    if (error)
+        std::rethrow_exception(error);
     CHECK(r.stats().samples == count * 4);
     CHECK(r.stats().evicted == count * (iterations + 1 - 4));
 }

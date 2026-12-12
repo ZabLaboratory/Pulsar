@@ -482,7 +482,7 @@ jobs:
     name: offline probe suite (CTest)
     needs: build
     runs-on: windows-2022
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -542,7 +542,9 @@ jobs:
           PULSAR_SKIP_ACCELERATED_CEF_PROBE: ${{ steps.hardware-gpu.outputs.available == 'true' && '0' || '1' }}
         uses: nick-fields/retry@v3
         with:
-          timeout_minutes: 5
+          # The 41 tests share this outer watchdog. Allow time for cold Go
+          # builds and reporting after the independent per-test deadlines.
+          timeout_minutes: 8
           max_attempts: 2
           retry_wait_seconds: 10
           shell: pwsh

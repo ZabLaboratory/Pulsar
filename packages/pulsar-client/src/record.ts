@@ -25,8 +25,21 @@ export class RecordNamespace {
    */
   async stop(timeoutMs = 10_000): Promise<string> {
     return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => {
+      let ended = false;
+      let outputPath: string | undefined;
+      let result: "waiting" | "landed" | "pending" = "waiting";
+      let poll: ReturnType<typeof setTimeout> | undefined;
+      const finish = (error?: unknown) => {
+        if (ended) return;
+        ended = true;
+        clearTimeout(timer);
+        clearTimeout(poll);
         this.client.off("recordStateChanged", listener);
+        if (error !== undefined) reject(error);
+        else if (outputPath) resolve(outputPath);
+        else reject(new Error("RecordStateChanged STOPPED without outputPath"));
+      };
+      const timer = setTimeout(() => {
         this.client.reportPrism({
           severity: "error",
           domain: "broadcast",
@@ -36,15 +49,27 @@ export class RecordNamespace {
           context: { action: "StopRecord" },
           details: { timeoutMs },
         });
-        reject(new Error(`RecordNamespace.stop timed out after ${timeoutMs}ms`));
+        finish(new Error("RecordNamespace.stop timed out after " + timeoutMs + "ms"));
       }, timeoutMs);
 
+      // STOPPED can precede the request reply. Never issue another stop on
+      // 702. Require a terminal path and an inactive readback in that case.
+      const settle = async (): Promise<void> => {
+        if (ended || !outputPath || result === "waiting") return;
+        if (result === "landed") return finish();
+        try {
+          const status = await this.client.call<{ outputActive: boolean }>("GetRecordStatus");
+          if (ended) return;
+          if (status.outputActive === false) return finish();
+          poll = setTimeout(settle, 50);
+        } catch (error) {
+          finish(error);
+        }
+      };
       const listener = (e: { state: OutputState; outputPath?: string }) => {
         if (e.state !== "STOPPED") return;
-        clearTimeout(timer);
         this.client.off("recordStateChanged", listener);
-        if (e.outputPath) resolve(e.outputPath);
-        else {
+        if (!e.outputPath) {
           this.client.reportPrism({
             severity: "error",
             domain: "broadcast",
@@ -54,16 +79,23 @@ export class RecordNamespace {
             context: { action: "StopRecord" },
             details: {},
           });
-          reject(new Error("RecordStateChanged STOPPED without outputPath"));
+          return finish(new Error("RecordStateChanged STOPPED without outputPath"));
         }
+        outputPath = e.outputPath;
+        void settle();
       };
       this.client.on("recordStateChanged", listener);
-
-      this.client.call("StopRecord").catch((err) => {
-        clearTimeout(timer);
-        this.client.off("recordStateChanged", listener);
-        reject(err);
-      });
+      this.client.call("StopRecord").then(
+        () => {
+          result = "landed";
+          void settle();
+        },
+        (error: unknown) => {
+          if (!isPendingRecordStop(error)) return finish(error);
+          result = "pending";
+          void settle();
+        },
+      );
     });
   }
 
@@ -79,4 +111,11 @@ export class RecordNamespace {
     const resp = await this.client.call("GetRecordStatus");
     return Boolean((resp as { outputActive: boolean }).outputActive);
   }
+}
+
+// 702 also covers unrelated processing failures. Only this handler's
+// accepted-but-flushing response permits waiting for a later event.
+export function isPendingRecordStop(error: unknown): boolean {
+  return error instanceof Error && "code" in error && error.code === 702 &&
+    error.message.includes("The record output accepted the stop, but it did not settle within");
 }

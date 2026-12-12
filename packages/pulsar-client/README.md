@@ -372,8 +372,9 @@ class RecordNamespace {
 
 `stop()` waits for the `RecordStateChanged` event reporting
 `STOPPED` (with `outputPath`) before resolving. Default timeout is
-10 s — adjust if your trailer-write needs longer (high-bitrate, slow
-disk).
+10 s. When the muxer reports an accepted stop still flushing (702),
+the client also verifies that the output became inactive within this same
+timeout. It never retries the stop. Other processing failures still reject.
 
 ### `stream` namespace
 

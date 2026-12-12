@@ -172,7 +172,7 @@ Three things to keep in mind when driving the baseline against Pulsar:
      thread, an `ffmpeg_muxer` flush);
    - **error** — `OutputNotRunning` (501) for a start, `OutputRunning`
      (500) for a refused stop, or `RequestProcessingFailed` (702) for an
-     accepted `StopRecord` that remains active after its bounded 2.5 s flush
+     accepted `StopRecord` that remains active after its bounded 2 s flush
      window. `StopRecord` includes `outputPath`, so it returns success only
      after the output is inactive and never returns a stale path on the
      pending branch. On a 702 response, the client must consume the later
@@ -180,8 +180,9 @@ Three things to keep in mind when driving the baseline against Pulsar:
      reusing the process; that event carries the final output path. The
      `comment` carries the observed cause or state.
 
-   These requests stay bounded: generic actions use the short verification
-   window, while `StopRecord` uses the dedicated 2.5 s muxer-flush bound. The
+   Generic actions use the short verification window. The 2 s monotonic
+   flush deadline leaves 500 ms of the 2.5 s request budget for scheduling
+   and transport. A pending stop never triggers a second stop request. The
    request signatures and status enum are unchanged. `GetRecordStatus` also
    exposes the additive `outputTotalFrames` readiness counter.
 

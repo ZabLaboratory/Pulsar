@@ -89,7 +89,9 @@ ctest --test-dir build/native/ringtest -C Release --output-on-failure
 
 [frames_tests.cpp](frames_tests.cpp) exercises admission and lifetime,
 randomized comparison with a linear history, concurrent readers and writers,
-mixed-rate selection and synthetic 640×360 payloads. The optional `hd` run
+mixed-rate selection and synthetic 640×360 payloads. The concurrency test
+pins all eight initial samples, then releases eight reader and eight writer
+threads together. It does not require sixteen available thread-pool slots. The optional `hd` run
 uses 1920×1080 with 1,600 signed PCM values per input per tick. Both load
 runs use 240 unpaced ticks at a nominal 60 Hz. Batch percentiles include
 selection and content checks. Elapsed time also includes allocating, filling

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { PulsarClient, PulsarVendorError } from "../src/index.js";
 import { MockObsWebSocket } from "./mock-server.js";
@@ -16,6 +16,38 @@ describe("PulsarClient", () => {
   afterEach(async () => {
     await client.disconnect();
     await server.close();
+  });
+
+  describe("record stop", () => {
+    const pending = () => Object.assign(
+      new Error("The record output accepted the stop, but it did not settle within 2000 ms"),
+      { code: 702 },
+    );
+
+    it.each(["event-first", "reply-first"])("drains one pending stop, %s", async (order) => {
+      const call = vi.spyOn(client.obs, "call")
+        .mockRejectedValueOnce(pending())
+        .mockResolvedValueOnce({ outputActive: true } as never)
+        .mockResolvedValueOnce({ outputActive: false } as never);
+      const stop = client.record.stop(2000);
+      if (order === "reply-first") await new Promise(resolve => setTimeout(resolve, 5));
+      client.emit("recordStateChanged", { state: "STOPPED", outputPath: "done.mp4" });
+      await expect(stop).resolves.toBe("done.mp4");
+      expect(call.mock.calls.map(args => args[0])).toEqual(["StopRecord", "GetRecordStatus", "GetRecordStatus"]);
+    });
+
+    it("does not accept an unrelated 702", async () => {
+      const error = Object.assign(new Error("disk fault"), { code: 702 });
+      vi.spyOn(client.obs, "call").mockRejectedValueOnce(error);
+      await expect(client.record.stop()).rejects.toBe(error);
+    });
+
+    it("times out without a terminal event and never repeats StopRecord", async () => {
+      const call = vi.spyOn(client.obs, "call").mockRejectedValueOnce(pending());
+      await expect(client.record.stop(40)).rejects.toThrow("timed out");
+      client.emit("recordStateChanged", { state: "STOPPED", outputPath: "late.mp4" });
+      expect(call).toHaveBeenCalledTimes(1);
+    });
   });
 
   describe("destinations", () => {
