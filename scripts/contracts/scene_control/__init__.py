@@ -1,70 +1,7 @@
-r"""Canonical `scene_control` cross-service contract (M10, ADR 003 Amendment 4 §A4.2).
+r"""Validate the overlay payload, leaf path and JSON string transport.
 
-This package is the **single source of truth** for the `scene_control`
-contract that travels Blue (producer, #71) → an Orion leaf
-(`__inputs.blue.<slug>.scene_control`) → **two** consumers:
-
-  - **Solar** (overlay animation, #73) reads the ``overlay`` sub-object as
-    an M9 reactive render input and animates an opaque cover in-DOM.
-  - **Prism** (cut-only executor, #72) reads ``cut_at_ms`` + ``target_scene``
-    and fires the **hard-cut** (`SetCurrentProgramScene` / `SetSceneItemEnabled`)
-    on the loopback obs-ws at that offset — never an OBS-native transition.
-
-It is owned by **Conduit** (integration / contracts tier) and formalises —
-it does **not** re-open — the schema frozen by **ADR 003 Amendment 4 §A4.2**
-(the PIVOT-FINALISED leaf shape; §A4.2 is the authority).
-
-THE PIVOT (why this shape, not the old one).  The transition is no longer an
-OBS-native media transition.  Our engine (Solar/CEF) animates a full-screen
-**opaque overlay** layered *over* two `monitor_capture` captures, and the
-screen-1→screen-2 change of the content underneath is an **instantaneous
-hard-cut** hidden under the overlay's opaque plateau.  So the leaf
-co-specifies the **overlay animation** (Solar reads) AND the **`cut_at_ms`**
-(Prism executes).  Gone: the OBS-native transition, the media `asset_id`, any
-`path`, and any OBS action verb (`action` / `switch_program_scene`).  Those
-constructs (and the prior stinger contract) belong to the superseded
-Amendment 1/2 OBS-native approach, now **dormant behind a flag** (Q4) and OFF
-the live contract.
-
-Why the contract lives **here** (Pulsar/scripts/contracts):
-- Pulsar owns the M10 ADR, the `m10_setup` harness (#74) and the
-  end-to-end probe (#75) — the *first* real consumer that round-trips this
-  shape.  The contract test ships next to the code that exercises it.
-- Zab has **no central schema package** (the platform's cross-service
-  convention is "vendored model + shared fixtures + a drift-catching
-  contract test" — see `blue.models.canonical`).  This package follows that
-  exact convention: the validator + the JSON fixtures in `fixtures/` are the
-  shared artefact Blue #71 and Prism #72 reference; neither side hand-rolls a
-  divergent copy.
-- The leaf path rule it encodes is **imposed by Blue's real `leaf_mapper`**
-  (`Blue/src/blue/services/leaf_mapper.py:31,46,168`): 3 segments
-  `__inputs.blue.<slug>.scene_control`, no `.` inside a segment, ``\Z``
-  anchored.  F1 (the 2-segment bug, ADR §A2.2) is asserted-against here.
-
-The **security/coherence invariants** are encoded as hard rejects in
-`validate_scene_control`.  They are NOT reopened by this module — a security
-invariant is Bastion's (#80) to set; Conduit only formalises and proves them.
-The cut-window invariant (`reveal_ms <= cut_at_ms <= reveal_ms + hold_ms`,
-§A4.2 / §A4.7) is the visual-safety core: a cut outside the opaque plateau is
-*seen* on air, so a payload violating it is rejected here, not at the antenna.
-
-LSDP LEAF TRANSPORT (M10 amendment).  The VALUE this contract validates is an
-OBJECT, but the LSDP/1 wire (`@lumencast/protocol` `codec.ts::assertLeafValue`)
-**forbids objects as leaf values** — only `string | number | boolean | null |
-LeafValue[]` are admitted; a plain object raises `INVALID_VALUE` at the
-consumer's decode (in both `delta.patches[].value` and `snapshot.state[path]`),
-so an object leaf would be rejected on the wire and the overlay would never
-paint.  The object therefore travels **serialised as a JSON string** in the
-SAME single scalar leaf `__inputs.blue.<slug>.scene_control`:
-:func:`encode_scene_control_leaf` (producer) validates then JSON-encodes;
-:func:`decode_scene_control_leaf` (consumers) JSON-parses then runs the
-UNCHANGED :func:`validate_scene_control`.  One leaf, one delivery, atomic — and
-every frozen invariant is preserved (only the transport envelope is added).
-See the long note above the encode/decode helpers for the proof.
-
-No third-party imports, no network, no OBS, no Pydantic — pure stdlib so the
-contract test runs on a bare ubuntu runner without the Windows OBS build (it
-is *logic*, not a probe).
+This test helper checks the shape of the external scene_control signal.
+The runtime accepts media switch commands through pulsar.scene-switch.v1.
 """
 
 from __future__ import annotations
@@ -112,7 +49,7 @@ CUT_AT_MS_MIN = 0
 CUT_AT_MS_MAX = TIMING_MS_MAX
 
 # ---------------------------------------------------------------------------
-# Canonical leaf path (C-PATHREAL, ADR §A2.2 / F1) — UNCHANGED by the pivot.
+# Match one producer slug and the scene_control port.
 # §A4.2 keeps the leaf at `__inputs.blue.<slug>.scene_control` (3 segments).
 # ---------------------------------------------------------------------------
 
@@ -214,7 +151,7 @@ def validate_scene_control(
     raises ``SceneControlContractError``; the cut consumer MUST then issue
     **zero** obs-ws calls and the overlay consumer MUST render nothing.
 
-    Encodes ADR §A4.2 invariants verbatim:
+    Reject invalid overlay payloads before dispatch.
       1. (no-OBS-native) — NO ``path`` ANYWHERE; NO ``asset_id`` (no OBS
                     media); NO ``action`` / OBS verb. Reject-unknown-fields
                     at BOTH levels catches any of them structurally.
@@ -341,8 +278,7 @@ def validate_scene_control(
 
 
 # ---------------------------------------------------------------------------
-# LSDP LEAF-TRANSPORT ENVELOPE (M10 — leaf-string-JSON, ADR 003 §A4.2 / the
-# transport amendment this Conduit re-freeze adds).
+# JSON string transport for scalar leaves.
 #
 # THE TRANSPORT TENSION (proven in source, not deduced).  The `scene_control`
 # VALUE is an OBJECT (`{target_scene, overlay{...}, cut_at_ms}`).  But the

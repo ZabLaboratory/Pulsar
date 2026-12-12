@@ -30,10 +30,8 @@ EXPECTED_HELPER_SHA256 = "f83277e677f6ecb28b12f5efc5234ed21176cfb4eb519cc1ce99e1
 EXPECTED_UPSTREAM_HEAD = "6328ff8b3c29f10f29b7e1fad75f170efc41e198"
 EXPECTED_BUILD_SOURCE_HEAD = "70a58302435308e609e0b1114efe3ef402f810b7"
 EXPECTED_OBS_LIB_SHA256 = "b11eee9ea91c6bcff2d9fe62cfe6edba2fbcff57036c8cfb9d8f3f1b5a0729e4"
-MUTEX_OWNER_PROBE = (ROOT.parent /
-                     "eleven-local-20261017-native-reset-stability" /
-                     "evidence" / "local-20261017-native-reset-stability" /
-                     "eleven" / "20261017T163849Z-mutex-owner-stack-probe.py")
+FIXTURES = ROOT / "tests" / "fixtures" / "composition"
+MUTEX_OWNER_PROBE = FIXTURES / "mutex-owner-stack-probe.py"
 WINDOW_SECONDS = 20
 VIEWPORT = (1920, 1080)
 
@@ -1297,7 +1295,7 @@ def main() -> int:
     parser.add_argument("--translation-repeats", type=int, default=4,
                         help="even number of additional (+/-11,+/-7) retained-tree translations")
     parser.add_argument("--translation-baseline-image", type=pathlib.Path,
-                        default=EVIDENCE / "20261018T143423Z-translation-final-1920x1080.png",
+                        default=FIXTURES / "translation-1920x1080.png",
                         help="full-rebuild 1920x1080 PNG used for exact pixel comparison")
     parser.add_argument("--capture-freeze-dump", action="store_true",
                         help="write one private Windows minidump after a 2s render-frame stall and read the exact live mutex fields")

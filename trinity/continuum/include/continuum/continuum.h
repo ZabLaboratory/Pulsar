@@ -150,7 +150,7 @@ class Journal {
 };
 
 // --- Retention / compaction ------------------------------------------------
-// Policy (docs/trinity/continuum-complet.md): rotate the active segment at
+// Suggested policy (trinity/continuum/README.md): rotate the active segment at
 // kRotateBytes or kRotateMediaNs of show time, keep the newest
 // kKeepSegments segments on disk; older segments may be pruned only after
 // their anchor (seq range, head hash, file sha256) is fsynced into the

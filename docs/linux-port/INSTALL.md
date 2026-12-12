@@ -1,8 +1,6 @@
-# Install Pulsar on Linux
+# Linux source build
 
-The original headless target was Ubuntu 24.04 x86_64 with OpenGL/EGL.
-Use a real display server or Xvfb. The local tarball is unsigned. Keep
-the executable, shared libraries, plugins, assets and manifest together.
+**Qualification pending.** GitHub distributes Windows binaries for 5.0.0. These instructions target Ubuntu 24.04 x86_64 with OpenGL/EGL and a real display server or Xvfb. The local tarball is unsigned. Keep its executable, libraries, modules, data and manifest together.
 
 ## Install the runtime dependencies
 
@@ -24,45 +22,16 @@ Check the critical-module error before debugging WebSocket authentication.
 The required set includes `obs-x264` and `rtmp-services`. NVENC requires the
 driver library. VAAPI and QSV require device access. Start with x264 on a VM.
 
-## Build from a dedicated checkout
+## Build and exercise the staged runtime
 
-Allow roughly 10 GB of disk and access to the pinned OBS fork. The script
-can install build dependencies. It defaults to Debug. Use the same build
-type for all stages. Optional `patchelf` removes build-host RUNPATH entries.
+Use a dedicated source checkout with Git access to the pinned OBS fork. The script can install build dependencies. Pass `--skip-apt` on a prepared machine. Add `--with-browser` for the optional CEF build. The packager needs Python 3 to stage the guides. If available, `patchelf` removes build-host RUNPATH entries.
 
 ```bash
-scripts/build-linux.sh --build-type RelWithDebInfo --package
+bash scripts/build-linux.sh --build-type RelWithDebInfo --package
+ctest --test-dir ../pulsar-build-relwithdebinfo --output-on-failure
+bash scripts/run-probes.sh --exe "$PWD/dist/pulsar-linux-x64-v5.0.0/bin/pulsar"
 ```
 
-See the [patch order](../../patches-linux/README.md) and [optional CEF build](BROWSER.md).
-For the original 3.0.3 archive layout, run the following in a fresh directory
-after providing `PULSAR_PASSWORD` through the local session environment.
-Skip Xvfb when an appropriate display is already available.
+Check the probe results for loopback binding, authentication, refusal of duplicate leases, module registration, encoder inventory and shutdown. Test GPU presentation, hardware encoders, virtual cameras and accelerated CEF separately on the target machine. A software display can only cover part of that path.
 
-```bash
-tar -xzf pulsar-linux-x64-v3.0.3.tar.gz
-cd pulsar-linux-x64-v3.0.3
-Xvfb :99 -screen 0 1280x1024x24 -nolisten tcp &
-DISPLAY=:99 PULSAR_PORT=4455 PULSAR_PASSWORD="$PULSAR_PASSWORD" PULSAR_RUNTIME_ROOT="$PWD/state" ./bin/pulsar
-```
-
-Wait for `PULSAR_READY`, authenticate and inspect actual modules. Shut down
-with SIGTERM and check exit code 0. From the repository, verify a Debug
-build or point the probe runner at an extracted executable.
-
-```bash
-ctest --test-dir ../pulsar-build --output-on-failure
-scripts/run-probes.sh --exe /absolute/path/to/bin/pulsar
-```
-
-Verify loopback binding, authentication, duplicate lease refusal, module
-registration, encoder inventory and shutdown. Test GPU presentation,
-hardware encoding, virtual camera and accelerated CEF on suitable systems.
-The [compatibility module](../../plugins/pulsar-linux-compat/README.md)
-documents the differences from Windows.
-
-## Port history
-
-[OBS](ETAPE1.md) · [Bootstrap](ETAPE2.md) · [Plugins](ETAPE3.md) ·
-[Encoders](ETAPE4.md) · [EGL](ETAPE5.md) · [Filters](ETAPE6-7.md) ·
-[Packaging](ETAPE7-8.md) · [Follow-up](CONTINUATION-1-4.md)
+See `patches-linux/README.md` and `plugins/pulsar-linux-compat/README.md` in the [source repository](https://github.com/ZabLaboratory/Pulsar) for patch order and platform differences.

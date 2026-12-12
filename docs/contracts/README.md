@@ -1,18 +1,15 @@
-# Contracts and ownership
+# Which interface should I use?
 
-| Contract | Authority | Host responsibility |
-|---|---|---|
-| [Scene-switch v1](../../scripts/contracts/scene_switch_v1/README.md) | The frontend registers `pulsar-scene-switch`. It owns frame commits and role mapping. | Call `Prepare`, then `Take` or `Abort` through `CallVendorRequest`. Preserve command IDs, intent IDs and expected revisions on retry. |
-| [Embedding](../PRISM-EMBEDDING.md) | The host owns the child process, private directories, release verification and credentials. | Verify SHA-256 and executable version. Never mix revisions, flatten the bundle, load upstream `obs-browser.dll` alongside Pulsar or embed native code in `app.asar`. |
-| [Scene authoring](../../scripts/contracts/scene_control/README.md) | The host describes the desired scene. | Keep baseline edits separate from a transactional Take. |
-| [Configurable transitions](configurable-transitions.md) | The transition contract governs accepted parameters. | Discover support before opting in. |
-| [Trinity](../trinity/README.md) | The journal, media timeline and publisher have separate responsibilities. | Correlate actual inputs, commit and output. |
+| Task | Entry point | Success condition |
+| --- | --- | --- |
+| Start or stop the engine | [Host lifecycle](../PRISM-EMBEDDING.md) | The expected process authenticates, then releases its own runtime directory on shutdown. |
+| Discover inputs, encoders and outputs | [WebSocket reference](../PROTOCOL.md) · [coverage list](../../scripts/contracts/capability-coverage.json) | The requested feature is available and a readback or a recording confirms its effect. |
+| Switch Preview to Program | [Scene switch v1](../../scripts/contracts/scene_switch_v1/README.md) · [schema](../../scripts/contracts/scene_switch_v1/schema.json) | `TakeCommitted` identifies the new frame and lane mapping. |
+| Configure a clip or replace a scene within a lane | [Media transitions](configurable-transitions.md) | The media is ready and the completion event matches the operation. |
+| Check the mix across a cut | [Program audio](program-audio.md) | The encoder stays on the expected bus and decoded audio is continuous. |
+| Feed a clocked mix, journal it or publish it | [Trinity](../trinity/README.md) | Verify source time, applied changes, encoded output and receiver observations separately. |
+| Validate an external overlay signal | [Overlay fixture](../../scripts/contracts/scene_control/README.md) | The consumer accepts a bounded payload. A host still has to request a switch. |
 
-Orion owns `orion.scene-control.v1` and `orion.lane-commit.v1`. Its decision
-precedes the [Pulsar media commit](../architecture/switch-authority.md).
-Solar and Vision render Lumencast scenes. Pulsar consumes media and does
-not parse LSML. For the wire format, read the [runtime protocol](../PROTOCOL.md).
+## Changes that cross a process boundary
 
-Pulsar follows SemVer. Record changes in the [changelog](../../CHANGELOG.md).
-A change to the versioned scene-switch contract requires an ADR and a contract
-version change.
+Keep the wire schema, native handler, [typed client](../../packages/pulsar-client/README.md) and fixtures in sync. Use a new contract version for incompatible shapes or semantics. Test stale revisions, retries and disconnects alongside a successful command. The [switching guide](../architecture/switch-authority.md) defines who can report each result.

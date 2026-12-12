@@ -1,24 +1,6 @@
-// pulsar-output-classify -- header-only, no DLL of its own.
-//
-// Single source of truth for the closed `reason_class` set of ADR-005 §3.4
-// (`pulsar:OutputFailed`). Header-only for the same reason as
-// pulsar-nv-secure-load: its two consumers live in two different binaries --
-// pulsar-frontend-stub (a static lib linked into pulsar-headless.exe, no
-// obs-websocket-api dependency) and pulsar-multi-stream (the DLL that owns
-// the "pulsar" obs-websocket vendor) -- and an INTERFACE target is the only
-// way to give both an identical classifier without either depending on the
-// other's translation unit. R4 (ADR-005 §5) is exactly the risk this file
-// exists to close: two hand-copies of this logic would drift, and a drifted
-// class is worse than none -- it reintroduces the log-scraping the ADR is
-// meant to end.
-//
-// The mapping from (is_local_output, code, last_error) to a class is a
-// deliberate reading of libobs' obs-outputs/rtmp-stream.c signal_stop paths
-// (see docs/adr/005-go-live-failure-diagnosability.md §3.4 and the
-// correspondence table in the issue #182 PR description) -- not a guarantee
-// upstream never changes. `unknown` is the explicit, legitimate fallback:
-// approximating a class here is the failure mode R4 warns against.
-
+// The frontend and multi-stream modules share this output failure classifier.
+// Map libobs signals to the reason_class values in docs/OPERATIONS.md.
+// Return unknown when the available observations cannot distinguish causes.
 #pragma once
 
 #include <cctype>

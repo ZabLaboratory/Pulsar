@@ -28,7 +28,7 @@ class NativeCacheTests(unittest.TestCase):
                 self.assertNotEqual(before, cache.fingerprint([], {}))
 
     def test_reviewed_runtime_and_docs_changes_reuse_native_outputs(self):
-        for path in (*cache.RUNTIME_ONLY, "docs/releases/3.0.0.md", "evidence/build/report.md", "README.md"):
+        for path in (*cache.RUNTIME_ONLY, "docs/STATUS.md", "evidence/build/report.md", "README.md"):
             with self.subTest(path=path):
                 self.assertEqual(cache.fingerprint([("blob", "old", path)], {}),
                                  cache.fingerprint([("blob", "new", path)], {}))

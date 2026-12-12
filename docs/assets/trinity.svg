@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="153" height="24" role="img" aria-label="Trinity included">
+  <rect width="153" height="24" rx="5" fill="#20334a"/>
+  <path d="M73 0H148q5 0 5 5v14q0 5-5 5H73Z" fill="#edc58b"/>
+  <g font-family="Verdana,DejaVu Sans,sans-serif" font-size="12" text-anchor="middle">
+    <text x="36.5" y="16" fill="#f4f8ff">Trinity</text>
+    <text x="113" y="16" fill="#101c2e">included</text>
+  </g>
+</svg>

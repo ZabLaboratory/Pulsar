@@ -21,7 +21,7 @@
 # Chromium 127.0.6533.120, same as the Windows vendored build).
 # The Windows path below is unchanged; every Windows-only item
 # (/MT, d3d11/dxgi/Ws2_32, w32-pthreads, WIN32 helper, .lib/.dll
-# staging) is guarded by if(WIN32). See docs/linux-port/BROWSER.md.
+# staging) is guarded by if(WIN32). See docs/linux-port/INSTALL.md.
 
 cmake_minimum_required(VERSION 3.28)
 project(pulsar-browser LANGUAGES CXX)

@@ -1,7 +1,7 @@
 {
   "name": "@clodocapeo/pgm-correlator",
   "version": "0.1.0",
-  "description": "Observes Orion's LSDP identity stream and Pulsar's actual recorded output, and correlates them by time -- proves what went to the antenna, not what Orion successfully sent over the wire.",
+  "description": "Correlates Orion identity events with recorded Program frames by time.",
   "license": "MIT",
   "repository": {
     "type": "git",

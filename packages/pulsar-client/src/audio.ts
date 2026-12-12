@@ -86,7 +86,7 @@ export class AudioNamespace {
 
   /**
    * Playback devices monitoring can be routed to, read from the machine at
-   * call time (#173). `"default"` follows the OS default device.
+   * call time. `"default"` follows the OS default device.
    *
    * Offer these in a selector only when the manifest declares
    * `audio.monitoring.deviceSelectable === true`: on a build without a
@@ -115,7 +115,7 @@ export class AudioNamespace {
   }
 
   /**
-   * Reads the explicit common Program audio route (#245). The route is
+   * Reads the explicit common Program audio route. The route is
    * independent of the dual-lane video Cut; the snapshot includes output and
    * source identities plus the bounded recent PTS evidence from the actual
    * mixer indexes consumed by the encoders.

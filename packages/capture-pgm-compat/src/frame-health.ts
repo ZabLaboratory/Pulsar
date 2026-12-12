@@ -6,7 +6,7 @@ export interface FrameStats {
   /** Mean pixel value across the frame, 0-255 -- "niveaux de luma". */
   meanLuma: number;
   /** Population standard deviation of pixel values WITHIN this single
-   *  frame -- "spatial stddev" per live-testing.md's golden rule. Near 0
+   *  frame. Near 0
    *  for a flat/solid-colour frame (black, or any uniform colour); high
    *  for a frame with real visual detail. This is a within-frame measure:
    *  it says nothing about whether the frame differs from its neighbours

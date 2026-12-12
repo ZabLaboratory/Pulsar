@@ -1,7 +1,7 @@
 {
   "name": "@clodocapeo/pulsar-bundle-full",
   "version": "5.0.0",
-  "description": "Full Pulsar bundle: pulsar.exe + DLLs + browser sources (CEF) + text + VLC. Same Node spawn() API as @clodocapeo/pulsar-bundle.",
+  "description": "Node launcher and Windows Full runtime downloader for Pulsar with CEF, text and VLC support.",
   "license": "GPL-2.0-or-later",
   "repository": {
     "type": "git",

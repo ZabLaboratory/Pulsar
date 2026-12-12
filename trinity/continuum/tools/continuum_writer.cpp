@@ -14,7 +14,7 @@
 //    "token":"..."}                       (token only if writer requires it)
 //   -> {"ok":true,"seq":N,"hash":"..."}  or  {"ok":false,"error":"..."}
 //
-// Frontier enforced here (docs/trinity/continuum-orion-contract.md):
+// Frontier enforced here (trinity/continuum/README.md):
 //   controller  : intent, abort, marker        (decides, never claims execution)
 //   engine : take, mutation, output_start, output_end, discontinuity, marker
 //   iso    : marker, discontinuity        (references media, never decides)

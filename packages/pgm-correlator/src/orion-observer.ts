@@ -42,7 +42,7 @@ function extractIdentity(frame: Record<string, unknown>): ProjectionIdentity | u
 }
 
 /**
- * Passive LSDP viewer (ADR-BLUE-012 R6 §16.1). Opens exactly the
+ * Passive LSDP viewer. Opens exactly the
  * connection any show-token holder can open today -- subprotocol
  * `lsdp.v1.1`, read-only. Never writes to Orion; never sends an `input`
  * frame. Emits a `StateEvent` for every `delta`/`snapshot` frame that

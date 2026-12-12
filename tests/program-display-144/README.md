@@ -47,5 +47,5 @@ changes the draw trace retains the original process run ID.
 | `PULSAR_QUAL_PRESENT_SNAPSHOT` and `PULSAR_QUAL_PRESENT_TRACE_PATH` | JSON and CSV destinations. Read swap-chain state under the graphics lock after disabling the display and removing callbacks. Serialize outside the lock. |
 
 Keep raw HRESULTs and counts. A failed DXGI query provides no presentation
-observation. See [patch 0065](../../docs/LIBOBS-CHANGES.md#0065--opt-in-program-swap-chain-queue)
+observation. See [patch 0065](../../docs/LIBOBS-CHANGES.md)
 for the difference between submission, presentation and physical scanout.

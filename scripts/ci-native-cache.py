@@ -59,7 +59,7 @@ RUNTIME_ONLY = frozenset((
 def is_build_input(path):
     return not (
         path in RUNTIME_ONLY
-        or path in {"README.md", "CHANGELOG.md", "CONSUMER-AUDIT.md"}
+        or path == "README.md"
         or path.startswith(("docs/", "evidence/"))
     )
 

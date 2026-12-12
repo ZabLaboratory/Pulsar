@@ -7,7 +7,7 @@ export class CapabilitiesNamespace {
 
   /**
    * Enumerate the encoder families this Pulsar build exposes plus the
-   * bitrate windows. Detection is off-air / boot-fixed (ADR 004 §3.3):
+   * bitrate windows. Detection is off-air / boot-fixed:
    * the reported `activeEncoder` is the family currently bound to the
    * streaming output, and encoder identity cannot change at runtime.
    */

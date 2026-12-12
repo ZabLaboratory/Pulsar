@@ -1,26 +1,5 @@
-// The real integration proof: a REAL full Pulsar (pulsar.exe + CEF) is
-// spawned, a REAL browser_source captures a REAL rendered page, a REAL
-// x264 recording is produced for each of the three named scenarios
-// (healthy / black / frozen), and the result is measured with the SAME
-// measureFrameHealth used by frame-health.test.ts's ffmpeg-fixture proof.
-// It also cross-checks pgm-correlator's (#230) extractVisualEvents verdict
-// against these same three real recordings -- concordance is the
-// capture<->PGM compatibility proof this unit exists to produce; a
-// divergence is a real #230 finding to report, not something this unit
-// corrects (#230 is merged, out of this unit's repo-scoped authority).
-//
-// Opt-in only -- see README.md "CI gap" for why: no CI job in this repo
-// runs on a Windows runner capable of executing a CEF binary, and adding
-// one is Keeper's call, not Probe's. Enable locally with:
-//
-//   PULSAR_LIVE_CAPTURE_COMPAT=1 npm test -w @clodocapeo/capture-pgm-compat
-//
-// Optionally override the binaries directory (useful when this package's
-// own postinstall hasn't downloaded the ~150MB full bundle, e.g. a
-// worktree checkout that reuses an already-downloaded sibling checkout):
-//
-//   PULSAR_BUNDLE_FULL_BINARIES_PATH=D:/path/to/pulsar-bundle-full/binaries
-
+// Opt in with PULSAR_LIVE_CAPTURE_COMPAT=1 on a Windows host with Full.
+// Compare recorded frame health with independent scene-change detection.
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -68,10 +47,7 @@ describe.skipIf(!ENABLED)("real Pulsar/CEF capture <-> PGM compatibility (opt-in
             `temporalDiffAvg=${m.temporalDiffAvg.toFixed(3)}`,
         );
 
-        // recordingStartMs=0 -- only relative ptsSeconds matter for this
-        // presence check, not wall-clock anchoring (no Orion state stream
-        // in this unit's scope; see #230's record-session.ts for the real
-        // anchor derivation this unit deliberately doesn't reimplement).
+        // Only relative timestamps matter for this presence check.
         const { visualEvents, ffmpegStderrRaw } = await extractVisualEvents(rec.path, 0);
         visualEventCounts.set(rec.scenario, visualEvents.length);
         // eslint-disable-next-line no-console
@@ -114,7 +90,7 @@ describe.skipIf(!ENABLED)("real Pulsar/CEF capture <-> PGM compatibility (opt-in
       // be tautologically true even if the healthy source itself
       // degraded, as long as it stayed marginally above the (equally
       // collapsing) threshold -- the CEF false-positive reintroduced at
-      // the oracle level (PR #233 review). Assert it explicitly rather
+      // the oracle level. Assert it explicitly rather
       // than only computing it.
       expect(spatialThreshold.separated).toBe(true);
       expect(temporalThreshold.separated).toBe(true);
@@ -144,13 +120,7 @@ describe.skipIf(!ENABLED)("real Pulsar/CEF capture <-> PGM compatibility (opt-in
       expect(isHealthy(black)).toBe(false);
       expect(isHealthy(frozen)).toBe(false);
 
-      // --- Axis 2: capture <-> PGM compatibility via #230's own verdict.
-      // A steady-state (post-settle) recording of a genuinely static scene
-      // (black OR frozen) SHOULD show ~0 scene-change events; the animated
-      // healthy scene SHOULD show real ones. If this diverges -- in
-      // particular if pgm-extractor claims visual presence on black or
-      // frozen -- that is a real #230 finding, reported as-is (see
-      // README.md), not weakened here to force a pass. ---
+      // Only the animated page should yield scene changes after settling.
       expect(visualEventCounts.get("healthy")).toBeGreaterThan(0);
       expect(visualEventCounts.get("black")).toBe(0);
       expect(visualEventCounts.get("frozen")).toBe(0);

@@ -3,7 +3,7 @@
 // compiles with MSVC, g++ and clang on either OS. There is NO
 // implementation behind the hardware factories: they return nullptr
 // with an explicit requirement string. Hardware media is never
-// simulated. See docs/trinity/concordia-hardware.md.
+// simulated. See trinity/concordia/README.md.
 #pragma once
 
 #include <cstdint>
@@ -139,22 +139,22 @@ struct IPtpClock {
 
 inline ISdiGateway* CreateSdiGateway(std::string& error) {
   error = "SDI gateway not implemented: requires DeckLink/AJA card + "
-          "vendor SDK + genlock reference (see concordia-hardware.md)";
+          "vendor SDK + genlock reference (see trinity/concordia/README.md)";
   return nullptr;
 }
 inline INdiGateway* CreateNdiGateway(std::string& error) {
   error = "NDI gateway not implemented: requires NDI SDK + gigabit LAN "
-          "+ real NDI sender (see concordia-hardware.md)";
+          "+ real NDI sender (see trinity/concordia/README.md)";
   return nullptr;
 }
 inline ISt2110Gateway* CreateSt2110Gateway(std::string& error) {
   error = "ST 2110 gateway not implemented: requires PTP NIC + ST 2059-2 "
-          "grandmaster + NMOS control (see concordia-hardware.md)";
+          "grandmaster + NMOS control (see trinity/concordia/README.md)";
   return nullptr;
 }
 inline IPtpClock* CreatePtpClock(std::string& error) {
   error = "PTP clock not implemented: requires grandmaster + PHC NIC/"
-          "driver + offset measurement (see concordia-hardware.md)";
+          "driver + offset measurement (see trinity/concordia/README.md)";
   return nullptr;
 }
 

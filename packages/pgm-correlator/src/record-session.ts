@@ -9,9 +9,7 @@ import type { CorrelationArtifact, StateEvent } from "./types.js";
 export interface RecordCorrelatedSessionOptions {
   /** Already-connected PulsarClient (packages/pulsar-client). */
   pulsar: PulsarClient;
-  /** Passive LSDP viewer connection options. Read-only per this unit's
-   *  bail: never touches Orion beyond opening the same connection any
-   *  show-token holder can already open. */
+  /** Passive LSDP viewer connection. */
   orion: OrionObserverOptions;
   outputBaseDir: string;
   sessionId?: string;
@@ -26,23 +24,8 @@ export interface RecordCorrelatedSessionResult {
 }
 
 /**
- * Ties the three real pieces together for one live session:
- *
- *  1. `pulsar.record.start()/stop()` (pulsar-client `RecordNamespace`) --
- *     a real `StartRecord`/`StopRecord` against a running Pulsar.
- *  2. `OrionObserver` -- a real, passive, read-only LSDP viewer connection.
- *  3. `correlate()` -- pairs (1)'s post-hoc ffprobe/ffmpeg extraction
- *     against (2)'s captured identity stream.
- *
- * This function performs real I/O end to end (WS connect, StartRecord, a
- * live wait, StopRecord, ffprobe/ffmpeg) and has no test that exercises
- * this exact wiring, because doing so requires a live Orion instance
- * emitting a real `correlation_id` -- unavailable in the sandbox this unit
- * was built in (see the PR description / AGENT_CHECKPOINT on
- * ZabLaboratory/Pulsar#230). Each of its three dependencies IS tested in
- * isolation against real transports/binaries where the mandate requires it
- * (orion-observer.test.ts uses a real local WS server; pgm-extractor.test.ts
- * runs real ffmpeg/ffprobe against a real generated fixture file).
+ * Record Program while observing Orion, then pair decoded visual changes
+ * with the observed timeline. Requires a live viewer and an idle recorder.
  */
 export async function recordCorrelatedSession(
   opts: RecordCorrelatedSessionOptions,

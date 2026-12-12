@@ -1,20 +1,23 @@
-# Native camera effects
+# Apply a source vignette
 
-`camera-effects.cpp` registers `pulsar_vignette_filter`: a GPU vignette applied to
-the native source, shared by Preview and Program. It darkens RGB towards the
-edges and preserves source alpha. This is a graphic effect, without an AI model.
+[camera-effects.cpp](camera-effects.cpp) registers `pulsar_vignette_filter`.
+It darkens RGB toward the edges of the source and preserves alpha.
+Preview and Program share the change when they share the source. For paint
+limited to one scene, use [capture effects](../pulsar-capture-effects/README.md).
 
-Settings: `amount` 0–1, `radius` 0.1–1.5, `softness` 0.01–1. Defaults are
-0.35, 0.65 and 0.5. Amount zero and native disable bypass the effect. Parameters
-are finite/clamped in native code; Prism validates before sending them.
-The shader is embedded. No file/shader path, CPU readback or additional capture
-producer is introduced. Effect allocation/destruction stays on the graphics thread.
+1. Confirm the filter with `GetSourceFilterKindList` on the target worker.
+2. Attach the filter to the selected source through the
+   [filter API](../../docs/PROTOCOL.md). The native implementation bounds
+   the values and embeds the GPU shader in the module.
+3. Compare the center and corners on a known image, then disable the filter
+   or set `amount` to zero to check bypass.
 
-The top-level CMake build includes this module in both distribution variants.
-Standalone builds accept libobs source-header and build-directory paths. Packaging
-uses the existing plugin-directory staging. The capability inventory reports the
-registration; hosts must gate the controls on that inventory.
+| Setting | Range | Default |
+|---|---|---|
+| `amount` | 0–1 | 0.35 |
+| `radius` | 0.1–1.5 | 0.65 |
+| `softness` | 0.01–1 | 0.5 |
 
-Regression: `scripts/probe-camera-effects.py` exercises actual native pixels,
-transparency, parameter updates, stack/bypass/removal and graceful shutdown without
-physical camera, broadcasting or recording.
+The [camera effects probe](../../scripts/probe-camera-effects.py) exercises
+pixel values, transparency, updates, stacking, removal and shutdown with
+synthetic inputs. Check physical camera availability separately.

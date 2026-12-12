@@ -1,6 +1,6 @@
 # `pulsar.scene-switch.v1`
 
-## Runtime integration in Pulsar 3.0.0
+## Runtime integration
 
 The native frontend implements this contract under obs-websocket vendor
 `pulsar-scene-switch`, via `CallVendorRequest`. GetState supplies actual
@@ -42,7 +42,7 @@ Prepare command
 `TakeAccepted` is not a commit. Between `TakeAccepted` and either
 `TakeCommitted` or `TakeAborted`, a new Prepare targeting Preview is rejected
 with `PREVIEW_FROZEN`. The current role map and all revisions remain unchanged
-until the commit. This is the observable form of ADR r2 invariant I9.
+until the commit.
 
 At `TakeCommitted`, `target_lane_id` (the ready Preview lane) becomes
 `role_map.on_air`; the former `role_map.on_air` becomes `role_map.preview`.
@@ -194,22 +194,10 @@ machine emits `TakeAborted(reason=timeout)`. Explicit abort uses
 route revisions remain unchanged; a later commit callback cannot create a
 commit.
 
-The safe rollback sequence is: stop accepting new Takes, let the current
-Program frame drain, abort/expire pending Takes, preserve the current role map,
-disable the feature flag, and return to the compatibility path at a frame
-boundary. The contract does not authorize a `video_t` rebind during rollback.
+## Recovery after a lost reply
 
-## Cross-service rollout
-
-1. Ship the schema and validator in shadow mode. Producers and consumers must
-   reject unknown schema versions rather than guessing.
-2. Add server-side command handling and event emission using this schema;
-   retain the existing scene path behind the dual-lane feature flag.
-3. Enable `Prepare`/`PreviewReady`/`Take` for a canary runtime and verify
-   event sequence, revisions, frame/PTS and the no-mutation freeze tests.
-4. Expand only after Probe has verified duplicate, stale, conflict, abort,
-   timeout, and concurrent command behavior.
-
-Rollback is additive: disable new command acceptance, abort pending commands,
-and keep the old route. The schema, event log, and sequence remain useful for
-diagnosis. No existing obs-websocket v5 request is changed by this contract.
+Read GetState before another Take. Compare the runtime instance, command and intent IDs,
+role map, sequence and revisions. A new process has its own outcome cache. Do not
+replay a previous command into that process. Keep the existing Program route on
+screen until the new observation is consistent. Validate the output separately
+using the [qualification procedure](../../../docs/QUALIFICATION.md).

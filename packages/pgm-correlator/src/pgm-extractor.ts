@@ -5,14 +5,7 @@ import type { VisualEvent } from "./types.js";
 export interface PgmExtractorOptions {
   ffmpegPath?: string;
   ffprobePath?: string;
-  /** ffmpeg `scene` filter score cutoff in [0,1] above which a frame-to-
-   *  frame transition is treated as a visual change. Empirically checked
-   *  against a real synthetic fixture (see tests/pgm-extractor.test.ts):
-   *  0.1 correctly isolated a hard cut from a slowly-animating `testsrc`
-   *  without false positives on this one fixture. It has NOT been tuned
-   *  against real Blue-rendered content -- that requires the live
-   *  environment this unit's report declares unavailable here. Treat as a
-   *  documented starting point, not a validated constant. */
+  /** FFmpeg scene score cutoff in [0,1]. Validate the default 0.1 against representative media. */
   sceneThreshold?: number;
 }
 
@@ -36,9 +29,7 @@ function runCapture(cmd: string, args: string[]): Promise<CaptureResult> {
   });
 }
 
-/** Runs `ffprobe -show_format -show_streams` and returns both the raw text
- *  (paste this verbatim into a report -- it's the standard of proof this
- *  unit's bail requires) and the parsed JSON. */
+/** Return raw and parsed stream and container metadata. */
 export async function probeFile(
   filePath: string,
   opts: PgmExtractorOptions = {},

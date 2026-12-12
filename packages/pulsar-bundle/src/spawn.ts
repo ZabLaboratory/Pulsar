@@ -57,7 +57,7 @@ export interface SpawnedPulsar {
 
   /** Underlying child process. Most callers should use shutdown() instead
    *  of touching this directly, but it's exposed for advanced use cases
-   *  (sending custom signals, reading stdio, etc.). */
+   *  such as verifying exit. Raw stdio can disclose credentials. */
   child: ChildProcess;
 
   /** WebSocket port the obs-websocket server is bound to. */
@@ -73,8 +73,8 @@ export interface SpawnedPulsar {
   /** Process-local cwd/config/log/recording namespace. */
   runtimeDir: string;
 
-  /** Disconnect the WS client and terminate pulsar.exe. Resolves once
-   *  the process has exited. Idempotent. */
+  /** Disconnect the WS client and terminate pulsar.exe. Idempotent.
+   *  A bounded fallback can resolve before exit is confirmed. */
   shutdown(): Promise<void>;
 }
 
@@ -95,11 +95,9 @@ const IDLE_MARKER = "ready, idling";
  * config, logs, recordings and namespaced DirectShow mappings.
  *
  * @example
- *   const pulsar = await spawn({
- *     env: { PULSAR_CAPTURE_WINDOW: "Untitled - Notepad:Notepad:notepad.exe" },
- *   });
- *   await pulsar.client.destinations.create({ kind: "twitch", key });
- *   await pulsar.shutdown();
+ *   const pulsar = await spawn()
+ *   try { await pulsar.client.capabilities.get() }
+ *   finally { await pulsar.shutdown() }
  */
 export async function spawn(opts: SpawnOptions = {}): Promise<SpawnedPulsar> {
   const emitRuntimeError = (code: string, message: string, details: Record<string, unknown> = {}): void => {
@@ -117,7 +115,7 @@ export async function spawn(opts: SpawnOptions = {}): Promise<SpawnedPulsar> {
   const binariesPath = opts.binariesPath ?? DEFAULT_BINARIES;
   const binaryCwd = join(binariesPath, "bin", "64bit");
 
-  // #243: every child gets an explicit identity and a private cwd.  The
+  // Every child gets an explicit identity and a private cwd.  The
   // native bootstrap validates the same identifier and holds an instance
   // lock before touching config, logs, recordings or DirectShow mappings.
   const requestedRuntimeId = opts.env?.PULSAR_RUNTIME_INSTANCE_ID;

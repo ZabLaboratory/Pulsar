@@ -1,13 +1,5 @@
-// Shared types for the PGM correlator (ZabLaboratory/Pulsar#230,
-// ADR-BLUE-012 R6 §16.1). Correlation is by TIME, never by pixel: no
-// correlation_id is ever recoverable from the recorded frames themselves
-// (confirmed impossible short of a Solar burn-in, out of scope here --
-// see Orion#334 / the Conduit audit this unit's bail cites).
-
-/** The six optional, non-semantic identity fields Orion's LSDP kit stamps
- *  on a Delta or Snapshot frame (lumencast-go protocol.ProjectionMetadata,
- *  pinned at ZabLaboratory/Orion go.mod `0c7cfc65c694`). All optional on
- *  the wire; a frame carrying none of them carries no correlatable identity. */
+/** Optional projection identity fields on LSDP delta and snapshot frames.
+ * A frame without these fields provides no identity for time correlation. */
 export interface ProjectionIdentity {
   schemaVersion?: string;
   sceneDigest?: string;

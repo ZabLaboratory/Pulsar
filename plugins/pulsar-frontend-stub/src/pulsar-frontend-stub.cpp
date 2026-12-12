@@ -4293,7 +4293,7 @@ private:
     obs_service_t *streamService = nullptr;
 
     obs_encoder_t *videoEncoder = nullptr;
-    // Phase 5, chantier 1 - unification IDR (docs/encoder-bench/phase5/idr-unified/).
+    // Keyframe request validation lives in scripts/encoder-validation/.
     // Le mode (PULSAR_TAKE_IDR_MODE, boot-fixed) choisit UN mecanisme par Take :
     // patch62 (API fork 0066) ou reconfigure (detour NVENC, voie 3) ; off = voie 0.
     // videoEncoderIsNvenc / videoEncoderIsCqp / takeIdrReconfigureEnabled sont le
@@ -6403,7 +6403,7 @@ bool PulsarFrontendAPI::queueDualLaneCut(obs_source_t *scene)
     return true;
 }
 
-// Voie 3 - detour reconfigure NVENC (docs/encoder-bench/phase3/reconfigure/).
+// Compare NVENC reconfiguration with the direct keyframe request path.
 // Au Take : obs_encoder_update() avec des settings vides. libobs fusionne
 // (obs_data_apply, rien ne change) puis, l'encodeur etant actif, pose
 // reconfigure_requested ; do_encode() le consomme au prochain encode et

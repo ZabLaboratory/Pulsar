@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
 # build-linux-fork.sh — Build amont Linux du fork OBS (socle Pulsar, etape 1+2).
 #
-# Reproduit la procedure validee le 2026-12-11 (rapports docs/linux-port/ETAPE1.md
-# et ETAPE2.md) :
+# Build steps and prerequisites are documented in docs/linux-port/INSTALL.md.
 #   1. dependances apt (Ubuntu 24.04 noble, avec les 2 renommages constates)
 #   2. clone du fork ZabLaboratory/obs-studio au pin bd73b922
 #   3. application des 23 patches LF portables (etape 0) + des 4 extraits

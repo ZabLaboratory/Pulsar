@@ -1,0 +1,67 @@
+{
+  "scope": "Pulsar 5.0.0 handbook and Windows installation checks",
+  "date": "2026-12-12",
+  "source": "https://github.com/ZabLaboratory/Pulsar/commit/02f7a4220ea93b2962e7fa8ee16d8dd5741f99ff",
+  "release": "https://github.com/ZabLaboratory/Pulsar/releases/tag/v5.0.0",
+  "distribution": {
+    "inventory": "docs/SHA256SUMS",
+    "files_verified": 6,
+    "extracted_full_version": "5.0.0",
+    "manifest_matches_full": true,
+    "host": "Node with an isolated resources directory and the two Full integration tarballs. No changes to Prism.",
+    "client_version": "5.0.0",
+    "launcher_version": "5.0.0",
+    "authenticated": true,
+    "browser_input_registered": true,
+    "shutdown_observed": true,
+    "staging": "Light and Full restaged from published Full binaries. Ten guides per edition. Source telemetry and NVIDIA module inventory checked. No ZIP replaced."
+  },
+  "checks": {
+    "trinity_ctest": {
+      "passed": 15,
+      "failed": 0
+    },
+    "workspace_tests": {
+      "passed": 134,
+      "opt_in_run_separately": 1
+    },
+    "capture_compatibility": {
+      "passed": 11,
+      "includes": "Full runtime and real CEF recordings of animated, black and frozen pages. Ten unit cases overlap with the workspace suite."
+    },
+    "configured_transitions": "Synthetic alpha, audio, Preview isolation, Take, replacement, cancellation, replay, mute, gain, clear and invalid media passed.",
+    "fixture_consumer": {
+      "passed": 13
+    },
+    "contract_and_probe_tests": {
+      "passed": 446,
+      "skipped": 1,
+      "reason": "Windows symbolic link creation unavailable, WinError 1314."
+    },
+    "cef_dependency_helper": {
+      "passed": 3,
+      "requires": "OBS helper with patch 0058 applied."
+    }
+  },
+  "studio_rehearsal": {
+    "width": 640,
+    "height": 360,
+    "fps": 30,
+    "frames": 150,
+    "worker_journals_verified": 2,
+    "matched_reconstruction_sha256": [
+      "program",
+      "audio",
+      "multiview"
+    ],
+    "frame_budget_ms": 33.333,
+    "first_frame_ms": 35.9969,
+    "missed_deadlines": 1,
+    "strict_timing": false
+  },
+  "limits": [
+    "No real-time 1080p60 qualification from this exercise.",
+    "No venue endurance, external ingest, optical display or independent host failover test.",
+    "Linux qualification deferred."
+  ]
+}

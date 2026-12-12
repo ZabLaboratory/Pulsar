@@ -89,15 +89,40 @@ and verify the manifest before pruning. Anchored segments require the
 previous hash, first sequence and lower media bound. See
 `tools/continuum_tool.cpp` for the command signatures.
 
-## Integration and tests
+## Connect the engine or a POSIX writer
 
-The engine module supports a direct journal on Windows and POSIX. The
+Set `PULSAR_CONTINUUM_JOURNAL` for direct capture by the [engine
+module](../../plugins/pulsar-continuum/README.md) on Windows or POSIX. The
 optional POSIX `continuum_writer` accepts newline-delimited JSON over a
 Unix socket. Set `CONTINUUM_WRITER_TOKEN` on the writer and the matching
 `PULSAR_CONTINUUM_TOKEN` on the emitter in a private environment.
-The controller role may send intent, abort and marker events. The shared
-token grants socket access and cannot authenticate individual roles.
-Use a private parent directory and trusted local clients.
+Use `PULSAR_CONTINUUM_SOCKET` instead of the direct journal path on the
+engine. Use a private parent directory and trusted local clients. The
+shared token cannot establish who claims an emitter role.
+
+| Emitter | Accepted events |
+| --- | --- |
+| `controller` or `orion` | `intent`, `abort`, `marker` |
+| `engine` | `take`, `mutation`, `output_start`, `output_end`, `discontinuity`, `marker` |
+| `iso` | `marker`, `discontinuity` |
+| `replay` | `marker` |
+
+The [writer](tools/continuum_writer.cpp) acknowledges a successful
+append with `ok`, `seq` and `hash`. Bound each identifier to 128 bytes,
+the stored payload including annotations to 8,192 bytes and a line to
+16 KiB. Supply an explicit `intent_id`. With no ID on a Take, the writer
+can associate the oldest pending intent matching source and output.
+Pending intents expire against wall time as events arrive, after 30
+seconds by default. Inspect `correlated=writer`, `media_estimated=writer`
+and `media_clamped_from` before relying on timing or correlation.
+A writer acknowledgement records an event. Consult the [Trinity
+handbook](../../docs/trinity/README.md) for the separate Program checks.
+
+Automatic writer rotation is off unless `--rotate-bytes` is positive.
+Set `--keep-segments` to control retained segments (default 24). Keep
+the manifest and remaining segments together for verification.
+
+## Test the library from the repository root
 
 ```sh
 cmake -S trinity/continuum -B build/continuum

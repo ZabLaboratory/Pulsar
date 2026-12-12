@@ -8,7 +8,8 @@ The CLI is independent of any desktop, account or identity provider.
 
 Use a private working directory and a new output directory for each run.
 The following example uses FFmpeg only to create two short rehearsal clips.
-Run from the directory containing the executables, or add it to PATH.
+Run from a private copy of the standalone build's `bin` directory.
+Allow about 280 MB for the raw outputs. The visual check uses ffplay.
 
 ```powershell
 ffmpeg -v error -f lavfi -i "color=red:s=640x360:r=30" -frames:v 1 -pix_fmt bgra -f rawvideo red.bgra
@@ -36,11 +37,41 @@ Save this manifest as `show.json` beside the clips. Indices start at zero.
 
 ```powershell
 .\pulsar-studio.exe --show show.json --out run001 --twin --switch-at 90 --pace
+.\continuum_tool.exe verify run001/workers/worker-0-1.journal
 .\continuum_tool.exe verify run001/workers/worker-1-1.journal
 ffplay -f rawvideo -video_size 640x360 -pixel_format bgra -framerate 30 run001/program.bgra
 ```
 
-Paths are relative to the manifest. Each file provides tightly packed BGRA
+Check each exit status. Both journals should report `count=150` and
+`torn_tail=0`. Expect red through frame 59, a half mix at 60 and green
+from 61 through 149. Twin reports `switched` at 90. The route stays
+green through that promotion. Check the 150 lines of `frames.ndjson`
+and the 960,000 bytes of `audio.s16le`. For a paced run, inspect
+`over_budget`, `missed_playout`, `underruns`, `unexpected_missing`
+and `cursor_errors` even on exit zero. This example leaves strict
+timing enforcement off.
+
+To check reconstruction, save a copy of the manifest as
+`rebuild-show.json` beside the original. Remove the entire `Cues` property
+and its preceding comma. Keep the two sources and the original media.
+
+```powershell
+.\pulsar-studio.exe --show rebuild-show.json --out rebuild --restore run001/workers/worker-1-1.journal
+.\continuum_tool.exe verify rebuild/studio.journal
+foreach ($file in 'program.bgra', 'audio.s16le', 'multiview.bgra') {
+    if ((Get-FileHash "run001/$file").Hash -ne (Get-FileHash "rebuild/$file").Hash) {
+        throw "$file differs after reconstruction"
+    }
+}
+```
+
+Check for 150 complete journal records and identical media hashes.
+Journal hashes may differ because each run records its own wall time.
+This single-cell replay runs without pacing.
+
+## Prepare files and cues
+
+Source paths are relative to the manifest. Each file provides tightly packed BGRA
 or interleaved stereo signed 16-bit little-endian samples at 48 kHz. Looping
 rewinds each file separately at a complete block boundary. A partial block
 fails the run. Set `Epoch` and nonnegative `OffsetNS` per source as needed.
@@ -128,8 +159,8 @@ python -B trinity/probe_gateways.py <bin> <packed-dir> --sources 8 --wire-rows
 
 Add `--bands 1080 --commit-lead 2` to the packed test to force every
 line of each source to be literal. The default chart has only two
-literal rows. The reported density describes this chart, not camera
-complexity. For large inputs Studio selects the tick on the show thread,
+literal rows. The reported density describes this chart. Measure camera
+content separately. For large inputs Studio selects the tick on the show thread,
 copies independently owned packets of at least 1 MiB concurrently and
 joins all copies before handing the input to Twin. No late source can
 retroactively replace a missing sample. Qualify against the highest
@@ -165,7 +196,7 @@ Slow storage beyond the available lead still fails the test.
 ## File playout at 1080p60
 
 Use a 1920 × 1080 canvas, 60 fps and 800 stereo pairs per frame. Run
-the [Windows qualification](../README.md) with two matching encoders.
+the [Windows rehearsal](../README.md#rehearse-on-windows) with two matching encoders.
 The small manifest above illustrates syntax only.
 
 - `--preload-mib 192` snapshots complete looping video files in manifest

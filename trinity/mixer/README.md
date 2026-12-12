@@ -1,8 +1,9 @@
 # Trinity mixer
 
 The C++17 target `pulsar_mixer` renders one mix/effects bank from eight
-synchronized, in-memory sources. Link the target and include
-[`mixer.hpp`](mixer.hpp). A worker owns the clock, input selection,
+synchronized, in-memory slots. The [cell](../cell/README.md) supplies
+media for the active inputs and leaves unused slots empty. Link the target
+and include [`mixer.hpp`](mixer.hpp). A worker owns the clock, input selection,
 transition duration and frame-boundary commits. The mixer keeps no route
 history and performs no I/O. Large frames can render multiview concurrently
 and split compositing across four stripes. All jobs complete before return.
@@ -14,7 +15,7 @@ The [scanline path](../scanlines/README.md) uses `render_rows` in
 The mixer runs the same SIMD kernel when the selected literal rows change.
 It reuses the same monitor sampling, borders, tally and PCM operations.
 The previous row can be referenced only within one immutable picture.
-See `compare_rows` in `../cell/prove.py` for the byte comparison.
+See `compare_rows` in [the cell test](../cell/prove.py) for the byte comparison.
 
 ## Frame contract
 

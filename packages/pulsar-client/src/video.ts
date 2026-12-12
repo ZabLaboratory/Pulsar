@@ -18,7 +18,7 @@ export class VideoNamespace {
   }
 
   /**
-   * Mutate encoder bitrates live. Phase 12a only accepts video_bitrate
+   * Mutate encoder bitrates live. The server accepts video_bitrate
    * and (when the audio encoder is idle) audio_bitrate. Setting fps /
    * width / height is rejected by the server with a typed error pointing
    * at the boot env vars (PULSAR_FPS, PULSAR_RESOLUTION).

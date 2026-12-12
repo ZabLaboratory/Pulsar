@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="312" viewBox="0 0 1200 312" role="img" aria-labelledby="name detail">
+  <title id="name">Pulsar 5.0 · Headless broadcast engine</title>
+  <desc id="detail">A wide shot in Preview and a close-up on Program share a continuous stereo mix.</desc>
+  <defs>
+    <linearGradient id="desk" x2="1" y2=".3">
+      <stop stop-color="#081120"/><stop offset="1" stop-color="#192e43"/>
+    </linearGradient>
+    <linearGradient id="dusk" x2="0" y2="1">
+      <stop stop-color="#465395"/><stop offset=".62" stop-color="#f38a8e"/><stop offset="1" stop-color="#ffce88"/>
+    </linearGradient>
+    <pattern id="grid" width="30" height="30" patternUnits="userSpaceOnUse">
+      <path d="M30 0H0V30" fill="none" stroke="#90bfe5" opacity=".09"/>
+    </pattern>
+    <pattern id="meter" width="8" height="8" patternUnits="userSpaceOnUse">
+      <rect width="6" height="8" rx="1" fill="#58e1c0"/>
+    </pattern>
+    <clipPath id="screen"><rect width="232" height="130" rx="3"/></clipPath>
+    <g id="scene">
+      <rect width="232" height="130" fill="url(#dusk)"/>
+      <circle cx="142" cy="59" r="26" fill="#ffe5ae"/>
+      <path d="M0 70L39 49 76 72 106 64 145 79 183 55 232 69V130H0" fill="#945c87"/>
+      <path d="M0 55L27 64 70 88 117 78 150 88 194 65 232 43V130H0" fill="#4a4878"/>
+      <path d="M0 95H232V130H0" fill="#c08097"/>
+      <path d="M116 98H166M130 102H155M122 106H158M133 111H148M137 116H146" stroke="#ffdaaa" stroke-width="2"/>
+      <path d="M0 68L48 83 92 105 53 110 107 130H0M232 72L192 93 161 100 205 105 164 119 153 130H232" fill="#182c4e"/>
+    </g>
+  </defs>
+  <rect width="1200" height="312" rx="16" fill="url(#desk)"/>
+  <rect width="1200" height="312" rx="16" fill="url(#grid)"/>
+  <g font-family="Segoe UI,DejaVu Sans,sans-serif" fill="#f3f8ff">
+    <g transform="translate(60 0)">
+      <path d="M0 75H15L20 65 27 88 35 50 42 79 47 70 52 75H69" stroke="#58e1c0" stroke-linejoin="round" stroke-linecap="round" stroke-width="4" fill="none"/>
+      <text x="88" y="80" fill="#8debd9" font-size="16" letter-spacing="3.5" font-weight="600">ZAB LABORATORY</text>
+      <text x="-5" y="181" font-weight="700" font-size="98" letter-spacing="-4">Pulsar</text>
+      <text x="351" y="179" fill="#8debd9" font-weight="500" font-size="54">5.0</text>
+      <text y="236" fill="#ccdaed" font-size="28">Headless broadcast engine</text>
+    </g>
+    <g transform="translate(605 29)">
+      <rect width="542" height="254" rx="12" stroke="#445a72" fill="#0b1626"/>
+      <g font-size="13" letter-spacing="2" font-weight="700">
+        <circle cx="31" cy="28" r="5" fill="#58e1c0"/><text x="46" y="33">PREVIEW</text>
+        <circle cx="287" cy="28" r="5" fill="#ff767f"/><text x="302" y="33">PROGRAM</text>
+      </g>
+      <g transform="translate(27 49)">
+        <use href="#scene" clip-path="url(#screen)"/>
+        <rect width="232" height="130" fill="none" stroke="#58e1c0" stroke-width="2" rx="3"/>
+      </g>
+      <g transform="translate(283 49)">
+        <g clip-path="url(#screen)"><use href="#scene" transform="translate(-124 -50) scale(1.7)"/></g>
+        <rect width="232" height="130" fill="none" stroke="#ff767f" stroke-width="2" rx="3"/>
+      </g>
+      <path d="M27 212H515M27 226H515" stroke="#233a51" stroke-width="7"/>
+      <path d="M27 208H409V216H27ZM27 222H385V230H27Z" fill="url(#meter)"/>
+      <path d="M417 207V217M393 221V231" stroke="#ffcc7c" stroke-width="3"/>
+    </g>
+  </g>
+</svg>

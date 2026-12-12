@@ -1,31 +1,32 @@
-# Linux media compatibility
+# Linux filters and video outputs
 
-The Linux build uses this module alongside stock OBS filters and V4L2.
-Windows continues to use its own capture and device modules.
+[plugin-main.c](src/plugin-main.c) registers the Linux filters and outputs.
+[linux-compat-core.c](src/linux-compat-core.c) implements the underlying
+processing. After the [Linux build](../../docs/linux-port/INSTALL.md),
+inspect the worker's filter and output registrations.
 
-| Windows feature | Linux path | Qualification boundary |
-|---|---|---|
-| Voice denoising | Stock `noise_suppress_filter` or `pulsar_linux_denoise_filter` using RNNoise | Check real speech, latency and noise floors. No Maxine intensity control. |
-| Virtual background | Stock `chroma_key_filter` or CPU `pulsar_linux_greenscreen_filter` | Requires a uniform physical backdrop. |
-| Background blur | `pulsar_linux_background_blur_filter` using FFmpeg gblur on BGRA | Full-frame CPU blur. Subject segmentation requires separate composition. |
-| Video denoise, automatic framing, eye contact | No equivalent in this module | Do not infer availability from installed FFmpeg filters. |
-| Virtual camera | `virtualcam_output` through V4L2 | Requires a working v4l2loopback device. Test with an actual receiving application. |
-| Program and Preview returns | `program_return_output` and `preview_return_output` | Named POSIX queues carry NV12 and extended metadata, including frame ID and timestamps. |
+| Registration | What to check |
+|---|---|
+| `pulsar_linux_denoise_filter` | RNNoise audio. The compatibility noise-reduction setting has no effect on RNNoise. Check intelligibility on representative speech. |
+| `pulsar_linux_background_blur_filter` | FFmpeg CPU blur of the whole BGRA frame. Subject isolation requires separate composition. |
+| `pulsar_linux_greenscreen_filter` | CPU chroma key. Test edges and alpha with the actual backdrop. |
+| `virtualcam_output` | V4L2 output. A working loopback device and receiving application are required. |
+| `program_return_output` and `preview_return_output` | Named POSIX queues with NV12 frames, identity and timing metadata. |
 
-Read `OBSPulsarProgramReturnVideo` and `OBSPulsarPreviewReturnVideo`
-through `video_queue_open_named`. Unix permissions protect access. See
-[0069](../../patches-linux/README.md) for writer exclusion and recovery.
+The module supplies no NVIDIA video denoising, automatic framing or
+eye-contact correction. Use the actual registered capabilities when
+choosing controls.
 
-## Test
+## Read the correct return
 
-After the [Linux build](../../docs/linux-port/INSTALL.md), run
+The default names are `OBSPulsarProgramReturnVideo` and
+`OBSPulsarPreviewReturnVideo`. Check any `queue_name` override before
+opening the matching queue with `video_queue_open_named`. Inspect the
+frame ID, timestamps and visible content independently on both lanes.
+See the [Linux queue patch](../../patches-linux/README.md) for writer
+exclusion and recovery.
 
-```bash
-ctest --test-dir ../pulsar-build -R linux-compat-probe --output-on-failure
-scripts/run-probes.sh
-```
-
-Check RNNoise with noise and a retained tone, frame variance after blur,
-chromakey alpha, YUY2 packing, interprocess return transport and actual
-module registration. The VM trial could not establish GPU filter behavior,
-speech quality or virtual-camera startup with the kernel module.
+The [compatibility probe](../../tests/linux-compat-probe/) and
+[Linux probe runner](../../scripts/run-probes.sh) cover different layers.
+Check registration, frame conversion, interprocess transfer and device
+playback separately. A software renderer cannot establish GPU behavior.

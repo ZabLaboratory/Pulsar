@@ -2,7 +2,7 @@
 //
 // Downloads the matching pulsar-windows-x64-v<VERSION>.zip from the
 // Pulsar GitHub Releases and extracts it into ./binaries/. Idempotent:
-// a stamp file under binaries/.version records what's already on disk
+// a stamp file under binaries/.version-stamp records what's already on disk
 // so re-running npm install on an unchanged version is a no-op.
 //
 // Skip with `PULSAR_BUNDLE_SKIP_POSTINSTALL=1` (useful for CI matrix

@@ -1,6 +1,6 @@
 # Pulsar Twin
 
-`pulsar-twin` runs two deterministic engines on one Windows host. It accepts
+`pulsar-twin` runs two deterministic engines on one host. It accepts
 one packet at a time, sends it to both engines concurrently and compares their
 complete replies byte for byte before publishing the selected reply. A worker
 must confine its effects to its private journal, pipe and designated Studio
@@ -16,7 +16,10 @@ one common deadline. A missed response cannot grant extra time to its peer.
 
 Build from the Trinity directory with Go 1.24 or newer. The example uses an
 existing parent directory and a new journal directory. The caller must open
-binary pipes and continuously drain both output streams.
+binary pipes and continuously drain both output streams. For an interactive
+rehearsal, use [Studio](../studio/README.md#rehearse-a-show). Twin expects
+framed bytes on stdin and writes the selected reply to its caller.
+[Theseus](../theseus/README.md) handles downstream RTMP publication.
 
 ```powershell
 go build -mod=readonly -trimpath -buildvcs=false -o ..\build\native\pulsar-twin.exe ./twin

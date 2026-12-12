@@ -3,8 +3,8 @@
 Theseus is an optional standalone Go service. Authenticated local H.264/AAC
 producers can come and go while one downstream RTMP or RTMPS publication
 remains open by default. An optional second destination receives the same
-media over its own connection. The service has no built-in identity provider and uses the Go
-standard library. It does not start with the renderer.
+media over its own connection. Launch the service separately from the
+renderer. See the [handoff tests](../README.md) for a loopback rehearsal.
 
 ## Start a circuit
 
@@ -164,8 +164,8 @@ operators can diagnose the fault without terminating publication.
 Check `alignment=studio-tick`, `intra_rewind_ms` and
 `standby_lag_frames` in the handoff event. An absent, unrelated or
 out-of-window stamp falls back to estimated timing. Decode the output
-to verify picture continuity. The clock applies to a dedicated Studio
-Program, not arbitrary composited scenes.
+to verify picture continuity. Use the clock only with a dedicated [Studio](../studio/README.md)
+Program. Arbitrary composites can break the tick association.
 
 ### Reordered AVC at a cut
 

@@ -81,7 +81,7 @@ export class MockObsWebSocket {
   /** Encoder families the mock advertises via GetCapabilities. */
   capabilityEncoders: string[] = ["x264", "nvenc"];
 
-  /** Recording container the mock advertises via GetCapabilities (issue #166). */
+  /** Recording container the mock advertises via GetCapabilities. */
   recordContainer: string = "mp4";
 
   adaptive: AdaptiveState = {
@@ -96,7 +96,7 @@ export class MockObsWebSocket {
     last_drop_ratio: 0,
   };
 
-  /** Playback devices the mock machine enumerates (#173). "default" first,
+  /** Playback devices the mock machine enumerates. "default" first,
    *  the way libobs-plus-Pulsar answers: the OS-default follower is a real
    *  choice, not a placeholder. */
   readonly monitoringDevices: Array<{ id: string; name: string }> = [
@@ -434,7 +434,7 @@ export class MockObsWebSocket {
           active_encoder: this.video.video_encoder,
           video_bitrate: { min: 200, max: 50000 },
           audio_bitrate: audioLadder.map((value) => ({ value })),
-          // ADR 027 §3.2 (#141): values + regime, side by side.
+          // Each entry declares its application regime.
           capabilities: {
             encoders: {
               applicability: "boot-fixed",
@@ -449,8 +449,7 @@ export class MockObsWebSocket {
               step: 32,
               values: audioLadder.map((value) => ({ value })),
             },
-            // ADR 027 §3.3 blocks 3 + 4 (#144): presence-only inventories and
-            // the effective colorimetry. No filter property bound appears here
+            // Presence-only inventories and effective colorimetry. No filter property bound appears here
             // -- that is the point of the block.
             filters: {
               applicability: "live",
@@ -475,7 +474,7 @@ export class MockObsWebSocket {
               range: "Partial",
               format: "NV12",
             },
-            // ADR 027 §3.3 bloc 1 (#142): per-family detail, boot-fixed. Only
+            // Per-family detail, boot-fixed. Only
             // the families this "build" enumerates appear, and nvenc omits the
             // keyint window to stand for a value libobs did not advertise.
             encoder_families: {
@@ -499,8 +498,7 @@ export class MockObsWebSocket {
                     },
               ),
             },
-            // ADR 027 §3.3 bloc 2 (#143), updated by #173. Mirrors what a real
-            // headless Pulsar answers today: pulsar-headless binds
+            // The runtime binds
             // "Default"/"default" at boot, and the vendor pair
             // GetMonitoringDeviceList / SetMonitoringDevice lets an operator
             // choose another one hot -- hence `live` and `device_selectable`.
@@ -519,7 +517,7 @@ export class MockObsWebSocket {
               layout: "stereo",
               channels: 2,
             },
-            // ADR 027 Amendment 1 (#159). Adapters are read-only (nothing
+            // Adapters are read-only (nothing
             // selects one), scales boot-fixed (PULSAR_RESOLUTION selects the
             // resolution at spawn, SetVideoSettings refuses it hot). The
             // single admitted scale mirrors a real headless Pulsar, whose
@@ -537,7 +535,7 @@ export class MockObsWebSocket {
               canvas: { width: 1920, height: 1080 },
               values: [{ value: "1920x1080", width: 1920, height: 1080, scale: 1 }],
             },
-            // Issue #166: recording container (boot-fixed, PULSAR_RECORD_CONTAINER)
+            // Recording container (boot-fixed, PULSAR_RECORD_CONTAINER)
             // and marker support (read-only, derived from the ffmpeg_muxer
             // recording output every headless Pulsar actually runs today --
             // split_file yes, add_chapter no, mp4_output/Hybrid MP4 out of scope).

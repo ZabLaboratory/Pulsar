@@ -1,78 +1,76 @@
-# Pulsar
+<p align="center">
+  <img src="docs/assets/pulsar.svg" width="100%" alt="Pulsar 5.0. Two live video lanes feed Preview and Program. A Take puts the next camera on air while the audio mix continues.">
+</p>
 
-[![Release](https://img.shields.io/github/v/release/ZabLaboratory/Pulsar?logo=github)](https://github.com/ZabLaboratory/Pulsar/releases/latest)
-[![Windows x64](https://img.shields.io/badge/runtime-Windows%20x64-0078d4)](#install)
-[![Client MIT](https://img.shields.io/badge/client-MIT-2ea44f)](packages/pulsar-client/LICENSE)
-[![Runtime GPL](https://img.shields.io/badge/runtime-GPL--2.0--or--later-blue)](LICENSE)
+<p align="center">
+  <a href="https://github.com/ZabLaboratory/Pulsar/releases/tag/v5.0.0"><img src="docs/assets/release.svg" alt="Release v5.0.0"></a>
+  <a href="docs/DISTRIBUTION.md"><img src="docs/assets/windows.svg" alt="Windows x64"></a>
+  <a href="docs/PROTOCOL.md"><img src="docs/assets/protocol.svg" alt="obs-websocket v5"></a>
+  <a href="docs/trinity/README.md"><img src="docs/assets/trinity.svg" alt="Trinity included"></a>
+  <a href="LICENSE"><img src="docs/assets/license.svg" alt="Runtime GPL-2.0-or-later"></a>
+</p>
 
-Pulsar is a headless live production engine built on OBS. A host application
-controls capture, GPU composition, encoding, recording, replay and RTMP/RTMPS
-destinations over authenticated obs-websocket v5. The host owns the interface,
-scene authoring and automation. Pulsar runs in its own process.
+<p align="center">
+  <a href="#get-pulsar"><strong>Downloads</strong></a> ·
+  <a href="#check-the-runtime">Quick start</a> ·
+  <a href="docs/README.md">Handbook</a> ·
+  <a href="docs/STATUS.md">Status</a> ·
+  <a href="docs/ARCHITECTURE.md">Architecture</a> ·
+  <a href="docs/contracts/README.md">API</a> ·
+  <a href="docs/DEVELOPMENT.md">Build</a>
+</p>
 
-| Target | Where to start | Qualification boundary |
-|---|---|---|
-| Windows x64 | [Install the 5.0.0 release](#install) or [build from source](docs/DEVELOPMENT.md) | The full bundle includes CEF. Check actual device and encoder availability at startup. |
-| Linux x86_64 | [Build and install the headless runtime](docs/linux-port/INSTALL.md) | The original Ubuntu proof used software rendering, x264 and local RTMP. The tarball has no release signature. |
-| Host integration | [TypeScript client](packages/pulsar-client/README.md) and [embedding guide](docs/PRISM-EMBEDDING.md) | Verify the extracted executable and manifest for each installation. |
-| Local development | [Trinity](docs/trinity/README.md) and [encoder validation](docs/encoder-bench/SYNTHESE-OBJECTIF-2.md) | The Windows archives include Trinity. Enable the Studio input explicitly and rehearse the planned workload before a show. |
+# Pulsar 5.0
 
-## Pulsar 5.0
+Pulsar is a headless live production engine built on OBS. Run it beside your application to capture sources, mix scenes, encode video, record a show and send Program to multiple destinations. Your application owns the controls. Pulsar owns the media clock and runs in a separate process.
 
-The [Studio rehearsal](trinity/studio/README.md) drives one or two native
-production cells. Eight clocked inputs feed a mix/effects bank, two
-straight-alpha keys, stereo audio, multiview and tally. Continuum can
-check a reconstructed show against retained input. The opt-in Windows
-Program input connects the mix to Pulsar encoders and Theseus. See the [Windows qualification and limits](docs/releases/5.0.0.md) before deployment.
+Imagine a director preparing a close-up while a wide shot is on air. Both sources stay live. The director checks Preview and presses **Take**. Pulsar switches the video roles at a frame boundary, keeps the Program audio mix connected and reports the frame where the change happened. The host can now update its on-air indicator.
 
-## Switch a scene
+## Get Pulsar
 
-1. Prepare the desired Preview on the inactive lane. Keep both A/B producers
-   alive and check the admitted revision.
-2. Submit `Take` for that preparation. The default Cut swaps the Program and
-   Preview roles at a video-frame boundary. The stable views, encoder, outputs
-   and common Program audio route remain attached.
-3. Match `TakeCommitted` to the intent, revision, frame identity and `role_map`.
-   If a reply is lost, reconcile with `GetState` before issuing another command.
+Choose one **Windows x64** archive from the [5.0.0 release](https://github.com/ZabLaboratory/Pulsar/releases/tag/v5.0.0). Both contain the runtime and Trinity tools.
 
-In the integrated workflow, Prism passes the operator's intent to Orion.
-Orion decides which scene can go live. Solar and Vision prepare its rendering.
-Pulsar owns the media commit. Read the [authority rules](docs/architecture/switch-authority.md),
-[wire contract](scripts/contracts/scene_switch_v1/README.md) and
-[protocol](docs/PROTOCOL.md) before implementing a controller.
+| Download | Choose it for |
+| --- | --- |
+| [Full · 188 MB](https://github.com/ZabLaboratory/Pulsar/releases/download/v5.0.0/pulsar-windows-x64-full-v5.0.0.zip) | Browser overlays, native text, VLC inputs or NVIDIA effects. Use this archive with the [runtime manifest](https://github.com/ZabLaboratory/Pulsar/releases/download/v5.0.0/prism-pulsar-runtime-manifest.json). |
+| [Light · 59 MB](https://github.com/ZabLaboratory/Pulsar/releases/download/v5.0.0/pulsar-windows-x64-v5.0.0.zip) | Capture, mixing, recording and streaming without the browser runtime. |
+| [Client and launchers](docs/DISTRIBUTION.md#host-packages) | Embed either edition in a Node or Electron host. Install the matching tarballs from GitHub. Version 5.0.0 is unavailable on the npm registry. |
 
-Fade and Stinger require `PULSAR_DUAL_LANE_TRANSITIONS=1`. Preview audio and
-audio-follow-video remain outside the supported dual-lane contract. Use the
-[capture guide](docs/architecture/capture-paths.md) before changing scene items.
-Upstream support for a device, plugin or transport alone says nothing about
-its availability in a Pulsar distribution.
+## Check the runtime
 
-## Install
-
-Download `pulsar-windows-x64-full-v5.0.0.zip` and
-`prism-pulsar-runtime-manifest.json` from the [Windows 5.0.0 release](https://github.com/ZabLaboratory/Pulsar/releases/tag/v5.0.0).
-Use the light archive only for hosts that do not need browser sources.
-Run this example from the directory containing the two downloaded files.
+Download **Full**. Open PowerShell in your download directory. This example verifies the archive, extracts it into a new directory and prints the version. It starts no stream.
 
 ```powershell
-$manifest = Get-Content -Raw -LiteralPath 'prism-pulsar-runtime-manifest.json' | ConvertFrom-Json
-$archive = 'pulsar-windows-x64-full-v5.0.0.zip'
-$hash = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash
-if ($manifest.version -ne '5.0.0' -or $manifest.artifact_name -ne $archive -or "sha256:$hash" -ne $manifest.artifact_sha256) {
-    throw 'Archive does not match the release manifest'
+$ErrorActionPreference = 'Stop'
+$zip = 'pulsar-windows-x64-full-v5.0.0.zip'
+$sha256 = '53e85641ac1cafc6915f4d5113a71fe4267524f1caabae745dba35a7e09a785b'
+if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ne $sha256) {
+    throw 'Unexpected Pulsar archive'
 }
-Expand-Archive -LiteralPath $archive -DestinationPath '.\pulsar-5.0.0'
-& '.\pulsar-5.0.0\bin\64bit\pulsar.exe' --version | Out-String
+$destination = './pulsar-5.0.0'
+if (Test-Path -LiteralPath $destination) { throw 'Choose a new directory' }
+Expand-Archive -LiteralPath $zip -DestinationPath $destination
+& "$destination/bin/64bit/pulsar.exe" --version | Out-String
 ```
 
-Expect `5.0.0`. Keep the directory layout intact. Give each running child a
-private runtime directory, authenticate over loopback and inspect capabilities.
-A ready listener alone cannot establish that the scene renders or the stream
-reaches its destination.
+Expect `5.0.0`. Leave the runtime tree intact. For Light or an automated install, see [all six checksums](docs/SHA256SUMS) and [distribution](docs/DISTRIBUTION.md).
 
-## Further reading
+## Run a first show
 
-- [Documentation index](docs/README.md) and [system architecture](docs/ARCHITECTURE.md)
-- [Operational runbooks](docs/runbooks/README.md) and [open checks](docs/WORK-ITEMS.md)
-- [OBS patch inventory](docs/LIBOBS-CHANGES.md) and [release history](CHANGELOG.md)
-- [Native runtime license](LICENSE), [client license](packages/pulsar-client/LICENSE) and [distribution policy](LICENSE-INVARIANTS.md)
+- **From a host**, [launch a private child](docs/PRISM-EMBEDDING.md), authenticate on loopback and inspect capabilities. Follow [one switch](docs/architecture/switch-authority.md) and check the recorded picture and sound.
+- **From the command line**, run the [two-input Studio exercise](trinity/studio/README.md#rehearse-a-show). It produces a mix, a handoff and two journals you can verify locally.
+- **Before going live**, review [release status](docs/STATUS.md) and [the operating checklist](docs/OPERATIONS.md). The target is 1920 × 1080 at 60 fps. Budget the actual sources, effects, encoders and receiving path.
+
+## Inside Trinity
+
+| Component | Role in a show |
+| --- | --- |
+| [Concordia](trinity/concordia/README.md) | Share a timestamped feed between independent readers and detect missing samples. |
+| [Continuum](trinity/continuum/README.md) | Journal applied changes, verify integrity and reconstruct a show from retained media. |
+| [Theseus](trinity/theseus/README.md) | Publish encoded media and manage handoffs across compatible inputs. |
+
+[Studio and Twin](docs/trinity/README.md) connect the mix, supervised cells and renderer. A host can use these tools without an account service or a specific desktop application.
+
+## Develop and distribute
+
+Start with the [build guide](docs/DEVELOPMENT.md), [plugin map](plugins/README.md) and [OBS patch inventory](docs/LIBOBS-CHANGES.md). The native runtime uses [GPL-2.0-or-later](LICENSE). The [TypeScript client](packages/pulsar-client/LICENSE) has its own MIT license. Keep the [host boundary](LICENSE-INVARIANTS.md) intact.

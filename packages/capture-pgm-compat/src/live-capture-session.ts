@@ -8,9 +8,7 @@ export type Scenario = "healthy" | "black" | "frozen";
 
 export interface LiveCaptureRecording {
   scenario: Scenario;
-  /** Real .mp4 path written by pulsar.exe's own recorder (RecordNamespace,
-   *  the real StartRecord/StopRecord path -- same code #230's
-   *  record-session.ts drives). */
+  /** Recording path returned by the singleton recorder. */
   path: string;
 }
 

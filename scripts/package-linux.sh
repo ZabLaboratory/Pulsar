@@ -95,12 +95,7 @@ if [ -e "$LIBDIR/obs-plugins/pulsar-browser.so" ]; then
   echo "payload CEF inclus (pulsar-browser + runtime)"
 fi
 cp -a --no-preserve=ownership "$RUNDIR/share/obs/libobs" "$RUNDIR/share/obs/obs-plugins" "$STAGE/share/obs/"
-mkdir -p "$STAGE/trinity"
-cp "$REPO_ROOT/trinity/README.md" "$STAGE/trinity/"
-for component in concordia continuum theseus twin cell studio scanlines mixer concordia/frames; do
-  mkdir -p "$STAGE/trinity/$component"
-  cp "$REPO_ROOT/trinity/$component/README.md" "$STAGE/trinity/$component/"
-done
+python3 "$REPO_ROOT/scripts/handbook.py" stage "$STAGE"
 cp "$REPO_ROOT/docs/linux-port/INSTALL.md" "$STAGE/INSTALL.md"
 
 if [ "$STRIP" = 1 ]; then

@@ -1,29 +1,5 @@
-# generate-stinger-demo.ps1 -- deterministic, license-clean demo stinger asset.
-#
-# ADR 003 Amendment 1 §A1.1 / Amendment 2 §A2.1 ; issues #64 (asset) + #57
-# (fork stinger source). Produces `stinger-demo.webm`: a short VP9-with-alpha
-# wipe used as the M10 program-scene transition media.
-#
-# WHY a generator script (not a checked-in binary as the only artefact):
-#   The org rule (`docs/rules/git.md` -- "pas de binaire lourd dans git") caps
-#   what we drop into history. This stinger is generated 100% from ffmpeg
-#   filtergraph primitives -- no third-party footage -- so it is *trivially
-#   license-clean* (self-made) AND deterministic: the same ffmpeg + the same
-#   args reproduce a byte-identical file. We pin the resulting sha256 in
-#   `stinger-demo.manifest.json`. The asset is small (< ~80 KB), so the .webm
-#   is also committed for offline/CI use; this script lets anyone regenerate
-#   and re-verify it against the manifest (C-PATH / R7 hash-pinning, #64).
-#
-# DETERMINISM: VP9 (libvpx-vp9) with a fixed -deadline/-cpu-used, no dithering
-# source, a pure synthetic filtergraph (color + geq alpha mask), and a pinned
-# duration/fps/size. ffmpeg writes some container metadata (encoder string),
-# which is the one variability source -- pinned by forcing the version below.
-# If your ffmpeg differs, regenerate and re-pin the manifest hash via -Repin.
-#
-# USAGE:
-#   pwsh scripts/assets/generate-stinger-demo.ps1            # generate + verify against manifest
-#   pwsh scripts/assets/generate-stinger-demo.ps1 -Repin     # regenerate + rewrite manifest hash
-#
+# Verify the committed VP9 clip by default. -Repin regenerates the clip
+# and its manifest together. Encoders can produce different bytes.
 # The transition geometry: a 1280x720 opaque sweep bar moves left->right.
 #   t in [0, 0.3s]  : bar enters, covers the whole frame by t=0.3s (alpha=1)
 #   t = 0.3s        : full opaque cover  == the transition_point (300 ms)
@@ -187,7 +163,7 @@ $manifest = [ordered]@{
     license             = 'self-made (ffmpeg synthetic filtergraph), royalty-free / public-domain-equivalent'
     generator           = 'scripts/assets/generate-stinger-demo.ps1'
     note                = 'VP9/libvpx is not byte-reproducible; this sha256 pins THIS committed file (verified in default mode), not regeneration output.'
-    adr                 = 'docs/adr/003 Amendment 1 A1.1, Amendment 2 A2.1 (R7)'
+    guide               = 'scripts/assets/README.md'
 }
 # ASCII-only JSON, no BOM -- portable + trufflehog/scan-clean.
 $json = $manifest | ConvertTo-Json -Depth 4

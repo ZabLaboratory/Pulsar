@@ -2,15 +2,9 @@ import type { PulsarClient } from "./client.js";
 import type { OutputState } from "./types.js";
 
 /**
- * Wraps the legacy frontend-stub recording output (frontend-stub's
- * "PulsarRecord" ffmpeg_muxer). This is the singleton, env-driven
- * recording used for "always-on local capture" -- distinct from the
- * multi-stream destinations API where vod_local destinations are also
- * MP4 files but client-named.
- *
- * The path is auto-resolved to <recordDir>/pulsar-<YYYYMMDD-HHMMSS>.mp4
- * by the server. recordDir defaults to <cwd>/recordings; override at
- * boot via PULSAR_RECORD_DIR.
+ * Control the singleton PulsarRecord output. PULSAR_RECORD_DIR and
+ * PULSAR_RECORD_CONTAINER select its directory and MP4 or MKV format.
+ * Named vod_local destinations have their own output paths.
  */
 export class RecordNamespace {
   constructor(private readonly client: PulsarClient) {}

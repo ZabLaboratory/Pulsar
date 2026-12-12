@@ -1,48 +1,35 @@
-# Linux OBS patch stack
+# Apply the Linux OBS patches
 
-[build-linux-fork.sh](../scripts/build-linux-fork.sh) defines the order.
-The stack applies 23 portable changes, four libobs extracts, one warning
-fix and six platform extensions. Count successful applications and check
-the pin before reusing a build tree.
+[build-linux-fork.sh](../scripts/build-linux-fork.sh) pins a separate OBS
+checkout and applies **34 files** with `git apply`. It resets and cleans
+the build copy and the nested browser. Use a disposable fork directory
+and follow the [Linux installation guide](../docs/linux-port/INSTALL.md).
+Check that any reused `patches-lf` directory matches the current sources.
 
-| Extract | Retained behavior |
+## Review the selection
+
+The [complete inventory](../docs/LIBOBS-CHANGES.md) lists the exact paths
+and effects. The script selects 23 shared files from [patches](../patches/README.md)
+and 11 from this directory. The nested browser patch goes first. The remaining
+changes target the OBS root in script order.
+
+| Linux file | Position and purpose |
 |---|---|
-| 0009 | Atomic view swap with floor, cancellation and main-view access |
-| 0017 | Borrowed video callback registration and removal |
-| 0019 | Pipelined Program and Preview readback |
-| 0050 | Content timestamp propagation through video and encoding |
-| 0056 fixup | Guard variables used only by the Windows hardware readback path |
+| [0009](0009-libobs.patch) | Introduce the frame-boundary view swap before the video changes. |
+| [0017](0017-libobs.patch) | Register and remove borrowed frame callbacks before stage accounting. |
+| [0019](0019-libobs.patch) | Pipeline readback without the Windows DirectShow implementation. |
+| [0050](0050-libobs.patch) | Propagate content timestamps separately from output cadence. |
+| [0056 fixup](0056-linux-unused-var-fixup.patch) | Guard Windows-only variables after the shared adapter check. |
+| [0066](0066-feat-libobs-encoder-request-keyframe.patch) and [0067](0067-fix-obs-qsv11-roi-cap-v1.patch) | Use these Linux copies for optional keyframe requests and QSV region support. |
+| [0068](0068-linux-opengl-program-present-diagnostics.patch) | Inspect EGL submissions and `PULSAR_EGL_SWAP_INTERVAL`. Values are 0 by default or 1. Compositor and scanout timing need independent observation. |
+| [0069](0069-linux-shared-memory-queue-posix.patch) | Supply POSIX queues with writer exclusion and recovery. Check live-writer exclusion, abrupt exit and reattachment. |
+| [0070](0070-linux-ffmpeg-vaapi-roi.patch) | Feed FFmpeg region side data to VAAPI H.264 and HEVC. Check the actual driver and encoded result. |
+| [0071](0071-linux-audio-render-lock-decoupling.patch) | Snapshot references under lock and render outside the contested locks. Test concurrent scene changes, source removal, audio continuity and teardown. |
 
-These extracts omit Windows DirectShow sections. Do not copy the full
-Windows series into a Linux build. The [inventory](../docs/LIBOBS-CHANGES.md#platform-extensions)
-describes the IDR and QSV counterparts. Reserve new identifiers in the
-[allocation register](../docs/linux-port/NUMEROTATION-PATCHES.md).
+## Decide whether to proceed
 
-## Presentation and return
-
-0068 allows `PULSAR_EGL_SWAP_INTERVAL=0` (default) or `1`. Read
-`pulsar_opengl_program_present_snapshot` for submission diagnostics. EGL
-scheduling belongs to the compositor. These counters cannot prove scanout.
-
-0069 uses `shm_open`, read-only consumer mappings and an exclusive writer
-semaphore. The three-slot layout reserves fields for magic, metadata
-version and header size. Named returns use a sequence lock and 576-byte
-metadata. The legacy virtual camera keeps its 32-byte header. The writer
-holds an exclusive file lock and records PID, process start time and
-protocol version. Recovery requires a free lock and a demonstrably dead
-or reused writer, or a stopped queue. Unstamped legacy queues use STOPPING
-or the 300-second age rule. Exercise both live-writer exclusion and recovery
-after an abrupt exit.
-
-## Encoding and audio
-
-0070 attaches `AV_FRAME_DATA_REGIONS_OF_INTEREST` with `qoffset = -priority`
-on copy and texture paths for H.264/HEVC. AV1 remains excluded. Without
-regions the encoder receives no side data. Driver support still matters.
-
-0071 targets contention between the 21 ms audio tick and slow software
-rendering. The initial local 35-second trial reported audio PTS through
-35.03 s, a maximum video gap of 34 ms and zero dropped frames. Software
-composition still lagged at 720p30. These historical figures cannot validate
-later synchronization changes. Inspect the active patch and run concurrency
-tests alongside a fresh audio/video capture.
+Read `patches-apply.log` and inspect the first `rc=1`. The script refuses
+to build unless all 34 applications report `rc=0`. When changing the
+selection, update the expected count and review dependency order.
+After compilation, check the [compatibility module](../plugins/pulsar-linux-compat/README.md)
+and measure audio and video on the actual rendering backend.
