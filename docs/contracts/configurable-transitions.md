@@ -238,7 +238,7 @@ await client.transitions.switchLane({
 Run the opt-in probe with a dedicated build and explicit output directory:
 
 ```powershell
-python scripts/probe-configurable-transition.py --exe "$PWD/dist/pulsar-windows-x64-full-v5.0.0/bin/64bit/pulsar.exe" --output "$PWD/build/media-transition-check"
+python scripts/probe-configurable-transition.py --exe "$PWD/dist/pulsar-windows-x64-full-v5.0.1/bin/64bit/pulsar.exe" --output "$PWD/build/media-transition-check"
 ```
 
 The probe never connects to an existing user runtime, never starts a stream,

@@ -1,6 +1,6 @@
 # Linux source build
 
-**Qualification pending.** GitHub distributes Windows binaries for 5.0.0. These instructions target Ubuntu 24.04 x86_64 with OpenGL/EGL and a real display server or Xvfb. The local tarball is unsigned. Keep its executable, libraries, modules, data and manifest together.
+**Qualification pending.** GitHub distributes Windows binaries for 5.0.1. These instructions target Ubuntu 24.04 x86_64 with OpenGL/EGL and a real display server or Xvfb. The local tarball is unsigned. Keep its executable, libraries, modules, data and manifest together.
 
 ## Install the runtime dependencies
 
@@ -29,7 +29,7 @@ Use a dedicated source checkout with Git access to the pinned OBS fork. The scri
 ```bash
 bash scripts/build-linux.sh --build-type RelWithDebInfo --package
 ctest --test-dir ../pulsar-build-relwithdebinfo --output-on-failure
-bash scripts/run-probes.sh --exe "$PWD/dist/pulsar-linux-x64-v5.0.0/bin/pulsar"
+bash scripts/run-probes.sh --exe "$PWD/dist/pulsar-linux-x64-v5.0.1/bin/pulsar"
 ```
 
 Check the probe results for loopback binding, authentication, refusal of duplicate leases, module registration, encoder inventory and shutdown. Test GPU presentation, hardware encoders, virtual cameras and accelerated CEF separately on the target machine. A software display can only cover part of that path.

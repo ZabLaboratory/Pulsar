@@ -67,8 +67,8 @@ After a fresh Full build in the default runtime directory, run the following fro
 ```powershell
 .\scripts\package-win.ps1 -Variant light -SkipBuild -Zip
 .\scripts\package-win.ps1 -Variant full -SkipBuild -Zip
-python scripts/check-nv-filters-packaging.py --dist dist/pulsar-windows-x64-full-v5.0.0
-python scripts/check-source-telemetry-bundle.py --bundle dist/pulsar-windows-x64-full-v5.0.0 --out build/telemetry.json
+python scripts/check-nv-filters-packaging.py --dist dist/pulsar-windows-x64-full-v5.0.1
+python scripts/check-source-telemetry-bundle.py --bundle dist/pulsar-windows-x64-full-v5.0.1 --out build/telemetry.json
 ```
 
 [The telemetry checker](../scripts/check-source-telemetry-bundle.py) inspects PE imports, exports and required capture modules. Check live source samples separately with [the telemetry probe](../scripts/probe-source-telemetry.py). Exercise the [installed runtime](OPERATIONS.md) after extracting each archive.

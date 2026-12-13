@@ -8,9 +8,8 @@ the renderer needs.
 
 ## Stage a matching release
 
-Use the [GitHub v5.0.0 assets](https://github.com/ZabLaboratory/Pulsar/releases/tag/v5.0.0).
-The release supplies local npm tarballs. Version 5.0.0 is unavailable from
-the public npm registry. The [distribution guide](DISTRIBUTION.md) covers
+Use the [GitHub v5.0.1 assets](https://github.com/ZabLaboratory/Pulsar/releases/tag/v5.0.1).
+Use the tarballs from this release. The [distribution guide](DISTRIBUTION.md) covers
 the six assets and their checksums.
 
 1. For Prism, download `prism-pulsar-runtime-manifest.json`, the Full ZIP,
@@ -22,7 +21,7 @@ the six assets and their checksums.
    locally. Keep the tarballs available to future lockfile installs. Other
    dependencies still need a configured registry or an npm cache.
 3. Extract the ZIP to a fresh directory. Ship its entire tree under an
-   unpacked resource directory such as `resources/pulsar/5.0.0`. Keep
+   unpacked resource directory such as `resources/pulsar/5.0.1`. Keep
    `bin/64bit`, `obs-plugins/64bit`, `data` and the browser helper and
    resource files together. Never overlay a running installation.
 
@@ -32,14 +31,14 @@ subsequent installs that also use a staged archive.
 
 ```powershell
 $env:PULSAR_BUNDLE_SKIP_POSTINSTALL = '1'
-npm install --save-exact ./vendor/clodocapeo-pulsar-client-5.0.0.tgz ./vendor/clodocapeo-pulsar-bundle-full-5.0.0.tgz
+npm install --save-exact ./vendor/clodocapeo-pulsar-client-5.0.1.tgz ./vendor/clodocapeo-pulsar-bundle-full-5.0.1.tgz
 if ($LASTEXITCODE -ne 0) { throw 'Launcher installation failed' }
-$archive = './vendor/pulsar-windows-x64-full-v5.0.0.zip'
-$expected = '53e85641ac1cafc6915f4d5113a71fe4267524f1caabae745dba35a7e09a785b'
+$archive = './vendor/pulsar-windows-x64-full-v5.0.1.zip'
+$expected = 'e43af3917693c099b9be6a7358a6b88ec72bf95d702d8e52c2aa19bf234153dc'
 if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash -ne $expected) {
     throw 'Unexpected Full archive'
 }
-$stage = './resources/pulsar/5.0.0'
+$stage = './resources/pulsar/5.0.1'
 if (Test-Path -LiteralPath $stage) { throw 'Choose an empty release location' }
 Expand-Archive -LiteralPath $archive -DestinationPath $stage
 if (!(Test-Path -LiteralPath "$stage/bin/64bit/pulsar.exe" -PathType Leaf)) {
@@ -64,7 +63,7 @@ import { join } from "node:path"
 import { spawn } from "@clodocapeo/pulsar-bundle-full"
 
 const runtime = await spawn({
-  binariesPath: join(process.resourcesPath, "pulsar", "5.0.0"),
+  binariesPath: join(process.resourcesPath, "pulsar", "5.0.1"),
   readyTimeoutMs: 60_000,
   env: { PULSAR_LEGACY_ALIAS: "dedicated" },
   onPrismLog: ({ severity, code }) => console.info(severity, code)

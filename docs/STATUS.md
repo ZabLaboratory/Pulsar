@@ -1,6 +1,6 @@
-# Pulsar 5.0.0 status
+# Pulsar 5.0.1 status
 
-**Windows x64 · 12 December 2026** · [Signed tag](https://github.com/ZabLaboratory/Pulsar/releases/tag/v5.0.0) · [Source](https://github.com/ZabLaboratory/Pulsar/commit/02f7a4220ea93b2962e7fa8ee16d8dd5741f99ff) · [Download verification](DISTRIBUTION.md)
+**Windows x64 · 13 December 2026** · [Signed tag](https://github.com/ZabLaboratory/Pulsar/releases/tag/v5.0.1) · [Source](https://github.com/ZabLaboratory/Pulsar/commit/516855ab58858eeba6f0c673ca6e65c336a6c4f2) · [Download verification](DISTRIBUTION.md)
 
 ## Deployment decision
 
@@ -9,20 +9,28 @@
 | Supervised Windows workstation | Suitable for a rehearsed local profile with an operator and a fallback. | Run the [preflight](OPERATIONS.md#before-the-show) on the installed build. Keep the previous runtime usable. |
 | Professional event | Full-event endurance and venue delivery remain open. | Use the actual cameras, graphics, audio interfaces and ingest. Verify both ends continuously for the expected show duration. |
 | High availability | Local component handoffs exercised. Independent host loss and network partition remain open. | Validate independent power and network paths, single-publisher authority, takeover and recovery on separate machines. |
-| Linux | Source build available. Qualification deferred. | See [developer notes](linux-port/INSTALL.md). GitHub ships no Linux 5.0.0 binary. |
+| Linux | Source build available. Qualification deferred. | See [developer notes](linux-port/INSTALL.md). GitHub ships no Linux 5.0.1 binary. |
 | macOS | No supported build or release. | Use the Windows distribution. |
 
 ## What ships
 
 Both Windows editions include the headless engine, the local WebSocket interface, dual-lane scene control, recording, replay and the [Trinity tools](trinity/README.md). Full adds the browser runtime. Device access, drivers and optional SDKs determine which features a particular installation can use.
 
-The [release workflow](https://github.com/ZabLaboratory/Pulsar/actions/runs/49011637472) reports a failed npm publication after attaching all six GitHub assets. Use [the GitHub tarballs](DISTRIBUTION.md#host-packages) for manual updates. The signed tag identifies the source. Verify each downloaded file separately.
+The [5.0.1 workflow](https://github.com/ZabLaboratory/Pulsar/actions/runs/49112469305) attaches six files on GitHub. Both Windows editions support [interactive Continuum replay](trinity/continuum-replay.md). Each extracted `continuum_tool.exe` passed all eight timeline tests, including rejection of invalid input and replay after editing a branch. Both `pulsar.exe` binaries reported `5.0.1`. The three host packages use the same release version. npm registry publication requires a separate manual action.
+
+After download, the two ZIPs and three host tarballs matched the artifacts built by the tag workflow. The release manifest matched the Full ZIP. An isolated Node host started each edition with its matching launcher, authenticated over loopback, read the version and capabilities and shut down the process. These checks cover installation and interactive replay. They do not measure broadcast performance.
+
+## Previous release
+
+The [5.0.0 release](https://github.com/ZabLaboratory/Pulsar/releases/tag/v5.0.0) is still available for rollback. Its [workflow](https://github.com/ZabLaboratory/Pulsar/actions/runs/49011637472) attached all six files to GitHub before registry publication failed. Its Continuum tool predates interactive input replay.
 
 ## Checks on the installation instructions
 
-The [Windows verification record](../evidence/local-20261212-pulsar-handbook/jarvis/20261212T193200Z-qualification.json) covers the six published files, a standalone Node host using the GitHub tarballs, real browser capture, media transitions and the Studio reconstruction example. The Studio example is a functional check at 640 × 360 and 30 fps. Its first frame missed the deadline. Use the separate timing results below when sizing a show.
+The [5.0.0 Windows verification record](../evidence/local-20261212-pulsar-handbook/jarvis/20261212T193200Z-qualification.json) covers the six published files, a standalone Node host using the GitHub tarballs, real browser capture, media transitions and the Studio reconstruction example. The Studio example is a functional check at 640 × 360 and 30 fps. Its first frame missed the deadline. Use the separate timing results below when sizing a show.
 
 ## What was measured
+
+The measurements below apply to 5.0.0 and its rehearsals. The 5.0.1 replay checks do not establish end-to-end video timing.
 
 | Test boundary | Observation | Limit |
 | --- | --- | --- |

@@ -23,7 +23,7 @@ dedicated PowerShell session on Windows x64 with the verified
 `bin/64bit/pulsar.exe`. The test reads the path and passes it to `spawn`.
 
 ```powershell
-$env:PULSAR_BUNDLE_FULL_BINARIES_PATH = 'C:\Broadcast\Pulsar\5.0.0\full'
+$env:PULSAR_BUNDLE_FULL_BINARIES_PATH = 'C:\Broadcast\Pulsar\5.0.1\full'
 $env:PULSAR_LIVE_CAPTURE_COMPAT = '1'
 npm test -w @clodocapeo/capture-pgm-compat
 ```
