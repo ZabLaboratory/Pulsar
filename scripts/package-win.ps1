@@ -280,6 +280,11 @@ if (Test-Path $dataPluginsSrc) {
     }
 }
 
+# Exercise the packaged tool in both editions. A pre-replay binary has the
+# same filename but cannot handle the sealed input track or timeline.
+python -B (Join-Path $root 'trinity/continuum/tests/timeline.py') (Join-Path $binDst 'continuum_tool.exe')
+if ($LASTEXITCODE -ne 0) { throw 'Packaged Continuum replay contract failed' }
+
 # A protocol module can advertise GetSourceStats while an older core lacks its
 # profiling lease. Refuse mixed native binaries before stamping/zipping a bundle.
 & python (Join-Path $PSScriptRoot 'check-source-telemetry-bundle.py') --bundle $dist
