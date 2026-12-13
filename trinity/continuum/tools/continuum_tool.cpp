@@ -10,6 +10,9 @@
 //   verify-manifest <dir> <manifest>
 //   prune <dir> <manifest> <keep_segments>
 //   verify-anchored <journal> <first_seq> <prev_hash> <min_media_ns>
+//   inputs-v1 NEW PROFILE BASIS_SHA256      (stdin input orders)
+//   timeline-v1 BASE [--load PLAN] [--save NEW_PLAN] (private pipes)
+#include "timeline.h"
 #include "continuum/continuum.h"
 #include <algorithm>
 #include <chrono>
@@ -90,7 +93,9 @@ int main(int argc, char** argv) {
             if (value <= 0 || value > 99) throw std::runtime_error("EDL fps must be in 1..99");
             return int(value);
         };
-        if (cmd == "salvage") {
+        if (cmd == "inputs-v1" || cmd == "timeline-v1") {
+            timeline::run(argc, argv);
+        } else if (cmd == "salvage") {
             if (argc != 5 && !(argc == 7 && std::string(argv[5]) == "--frames")) {
                 std::fprintf(stderr, "usage: salvage INPUTS JOURNAL NEW_DIR [--frames N]\n");
                 return 2;

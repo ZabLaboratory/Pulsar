@@ -13,6 +13,7 @@ control](../PROTOCOL.md). Media travels separately.
 | --- | --- | --- |
 | Share one encoded feed | [Concordia](../../trinity/concordia/README.md) records access units in SQLite and serves independent loopback MPEG-TS readers. | Match source ID, epoch, essence and sequence. Inspect gaps and each reader's drain status. |
 | Mix a show | [Studio](../../trinity/studio/README.md) feeds one [cell](../../trinity/cell/README.md) or a pair supervised by [Twin](../../trinity/twin/README.md). | Compare each receipt with the selected source cursors, tally, Program image and audio. |
+| Rehearse a different input | [Continuum interactive replay](continuum-replay.md) forks a sealed control track. | Match the controller profile and verify the parent, state and frame digests. |
 | Trace a scene change | The [Continuum module](../../plugins/pulsar-continuum/README.md) records engine events. The [journal tool](../../trinity/continuum/README.md) verifies closed chains. | Match the command and intent to the committed scene, frame and presentation time. Check dropped events. |
 | Replace an encoder | [Theseus](../../trinity/theseus/README.md) accepts local H.264/AAC contributions and publishes to one or two RTMP(S) destinations. | Check the promoted epoch and decode each receiver across the cut. |
 
