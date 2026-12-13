@@ -69,7 +69,13 @@ Expect `5.0.1`. Leave the runtime tree intact. For Light or an automated install
 | [Continuum](trinity/continuum/README.md) | Record changes, verify journals and [replay an editable input track](docs/trinity/continuum-replay.md) with a host controller. |
 | [Theseus](trinity/theseus/README.md) | Publish encoded media and manage handoffs across compatible inputs. |
 
-[Studio and Twin](docs/trinity/README.md) connect the mix, supervised cells and renderer. A host can use these tools without an account service or a specific desktop application.
+[Studio and Twin](docs/trinity/README.md) connect the mix, supervised cells
+and renderer. Any host can launch the Trinity tools using their local
+interfaces. In [Vector Cup](https://github.com/ZabLaboratory/Orion/tree/main/cmd/vector-cup),
+Orion connects Continuum replay to Blue 5 physics, a private native LSDP
+receiver and Solar/Vision rendering. Change a driving input and replay
+the new race outcome. See [the architecture](docs/ARCHITECTURE.md#trinity-media-paths)
+for the media paths and connector responsibilities.
 
 ## Develop and distribute
 

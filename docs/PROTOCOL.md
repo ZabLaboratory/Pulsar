@@ -250,6 +250,11 @@ or using `ToggleReplayBuffer`. Use `SaveReplayBuffer` and check
 `GetLastReplayBufferReplay.savedReplayPath` against the expected new file.
 Call `StopReplayBuffer` before shutting down the source encoders.
 
+To edit past input orders and recompute a variant, launch the separate
+[Continuum replay tool](trinity/continuum-replay.md). The host exchanges
+timeline commands and connector callbacks over that child's standard
+streams. The OBS replay buffer requests above save encoded media.
+
 ## Inspect audio
 
 `GetProgramAudioRoute` exposes `route_id=program-common`,

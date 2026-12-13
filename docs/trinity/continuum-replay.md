@@ -1,7 +1,8 @@
 # Interactive replay of input orders
 
-Continuum is part of Pulsar. It owns the input clock, verifies the journal,
-keeps the original read-only and records a separate branch. The controller
+Continuum's interactive replay tool ships in both Pulsar 5.0.1 Windows
+editions. It owns the input clock, verifies the sealed track, keeps the
+original read-only and records a separate branch. The controller
 owns the simulation and picture. It can supply both, supply simulation only,
 or work with the orders offline. The handoff uses a separate
 `continuum_tool` process and private standard streams. There is no new
@@ -12,6 +13,12 @@ Keep engine observations, on-air receipts, retained media and the original
 control log intact. A change to a scoreboard does not change car physics.
 A replay requires controls, initial conditions, assets and the same simulation
 rules. An MP4 alone cannot supply them.
+
+See the [three Continuum data flows](../ARCHITECTURE.md#continuum-data-flows)
+to choose between tracing an engine event, reconstructing a Studio mix
+and changing an input. Start with the small example below or use the
+[Vector Cup player in Orion](https://github.com/ZabLaboratory/Orion/tree/main/cmd/vector-cup)
+for a 3D LSML scene.
 
 ## Try a decision at eight seconds
 
@@ -64,7 +71,13 @@ correlation only. The profile basis commits to the scene version, initial
 state hash, fps and adapter. For other scenes, use an LSML-aware importer
 and pin all required external versions and resources.
 
-A production connector should use a private, isolated replay target. For
+The [Orion replay connector](https://github.com/ZabLaboratory/Orion/blob/main/docs/development/continuum-replay.md)
+implements the profile for Vector Cup. It passes race state and inputs to
+Blue 5, publishes the selected state to a private volatile LSDP receiver
+and checks the resulting Solar/Vision composite. The introductory adapter
+above remains a separate import example.
+
+Use a private, isolated replay target for a connector. For
 each step, restore the requested state, apply controls and recalculate any
 dependent values. Allocate new transaction IDs, compute fresh before and
 after hashes, and check acceptance before acknowledging the new state.

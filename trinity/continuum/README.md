@@ -1,9 +1,14 @@
 # Continuum
 
-The C++17 library in `include/continuum/continuum.h` and `src/continuum.cpp`
-records ordered events. A controller chooses intent. Pulsar observes what
-the engine executed. The journal stores metadata, including source names,
-and contains no recorded media. Protect the directory as show data.
+Continuum is Pulsar's journal, recovery and replay component. The
+[C++17 library](include/continuum/continuum.h) records ordered events.
+A controller chooses intent. Pulsar observes what the engine executed.
+Engine journals contain show metadata, including source names. Store
+recorded media and any retained input packets separately.
+
+The standalone `continuum_tool` also handles sealed input tracks and
+sparse variants for interactive replay. See the [data flows](../../docs/ARCHITECTURE.md#continuum-data-flows)
+for the inputs and ownership of each path.
 
 ## Rehearse a different decision
 
