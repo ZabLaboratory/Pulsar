@@ -8,15 +8,14 @@ Pulsar, connect with the client alone.
 ## Install from release files
 
 Download the client tarball, Light launcher tarball and
-`pulsar-windows-x64-v5.0.0.zip` from [GitHub](https://github.com/ZabLaboratory/Pulsar/releases/tag/v5.0.0).
-The public npm registry lacks version 5.0.0. Check the
-[release digests](../../docs/DISTRIBUTION.md) before installation. Put the
+`pulsar-windows-x64-v5.0.1.zip` from [GitHub](https://github.com/ZabLaboratory/Pulsar/releases/tag/v5.0.1).
+Check the [release digests](https://github.com/ZabLaboratory/Pulsar/blob/main/docs/DISTRIBUTION.md) before installation. Put the
 tarballs under `vendor` in the host project and extract the verified ZIP
 to a fresh directory. In a dedicated PowerShell session run
 
 ```powershell
 $env:PULSAR_BUNDLE_SKIP_POSTINSTALL = '1'
-npm install --save-exact ./vendor/clodocapeo-pulsar-client-5.0.0.tgz ./vendor/clodocapeo-pulsar-bundle-5.0.0.tgz
+npm install --save-exact ./vendor/clodocapeo-pulsar-client-5.0.1.tgz ./vendor/clodocapeo-pulsar-bundle-5.0.1.tgz
 ```
 
 Pass the extraction root as `binariesPath`. It must contain
@@ -29,7 +28,7 @@ files without the CEF payload required to run them.
 import { spawn } from "@clodocapeo/pulsar-bundle"
 
 const runtime = await spawn({
-  binariesPath: "C:/Broadcast/Pulsar/5.0.0/light",
+  binariesPath: "C:/Broadcast/Pulsar/5.0.1/light",
   env: { PULSAR_LEGACY_ALIAS: "dedicated" }
 })
 try {

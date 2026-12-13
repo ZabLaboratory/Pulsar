@@ -8,13 +8,13 @@ and own a process, use the [Light](../pulsar-bundle/README.md) or
 
 ## Connect to an existing runtime
 
-Download `clodocapeo-pulsar-client-5.0.0.tgz` from
-[GitHub v5.0.0](https://github.com/ZabLaboratory/Pulsar/releases/tag/v5.0.0),
-verify its [checksum](../../docs/DISTRIBUTION.md) and place it in the
-host's `vendor` directory. The public npm registry lacks version 5.0.0.
+Download `clodocapeo-pulsar-client-5.0.1.tgz` from
+[GitHub v5.0.1](https://github.com/ZabLaboratory/Pulsar/releases/tag/v5.0.1),
+verify its [checksum](https://github.com/ZabLaboratory/Pulsar/blob/main/docs/DISTRIBUTION.md) and place it in the
+host's `vendor` directory.
 
 ```powershell
-npm install --save-exact ./vendor/clodocapeo-pulsar-client-5.0.0.tgz
+npm install --save-exact ./vendor/clodocapeo-pulsar-client-5.0.1.tgz
 ```
 
 Supply the actual authenticated endpoint and password through private
