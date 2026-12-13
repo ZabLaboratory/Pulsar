@@ -1,6 +1,6 @@
 # Pulsar host protocol
 
-Pulsar 5.0.0 exposes obs-websocket v5 with RPC version 1. Start with
+Pulsar 5.0.1 exposes obs-websocket v5 with RPC version 1. Start with
 [embedding](PRISM-EMBEDDING.md) to own a process or the
 [TypeScript client](../packages/pulsar-client/README.md) to control one.
 Use [operations](OPERATIONS.md) to verify actual media and output.

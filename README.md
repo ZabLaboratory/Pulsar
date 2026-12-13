@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/ZabLaboratory/Pulsar/releases/tag/v5.0.0"><img src="docs/assets/release.svg" alt="Release v5.0.0"></a>
+  <a href="https://github.com/ZabLaboratory/Pulsar/releases/tag/v5.0.1"><img src="docs/assets/release.svg" alt="Release v5.0.1"></a>
   <a href="docs/DISTRIBUTION.md"><img src="docs/assets/windows.svg" alt="Windows x64"></a>
   <a href="docs/PROTOCOL.md"><img src="docs/assets/protocol.svg" alt="obs-websocket v5"></a>
   <a href="docs/trinity/README.md"><img src="docs/assets/trinity.svg" alt="Trinity included"></a>
@@ -28,13 +28,13 @@ Imagine a director preparing a close-up while a wide shot is on air. Both source
 
 ## Get Pulsar
 
-Choose one **Windows x64** archive from the [5.0.0 release](https://github.com/ZabLaboratory/Pulsar/releases/tag/v5.0.0). Both contain the runtime and Trinity tools.
+Choose one **Windows x64** archive from the [5.0.1 release](https://github.com/ZabLaboratory/Pulsar/releases/tag/v5.0.1). Both contain the runtime and Trinity tools.
 
 | Download | Choose it for |
 | --- | --- |
-| [Full · 188 MB](https://github.com/ZabLaboratory/Pulsar/releases/download/v5.0.0/pulsar-windows-x64-full-v5.0.0.zip) | Browser overlays, native text, VLC inputs or NVIDIA effects. Use this archive with the [runtime manifest](https://github.com/ZabLaboratory/Pulsar/releases/download/v5.0.0/prism-pulsar-runtime-manifest.json). |
-| [Light · 59 MB](https://github.com/ZabLaboratory/Pulsar/releases/download/v5.0.0/pulsar-windows-x64-v5.0.0.zip) | Capture, mixing, recording and streaming without the browser runtime. |
-| [Client and launchers](docs/DISTRIBUTION.md#host-packages) | Embed either edition in a Node or Electron host. Install the matching tarballs from GitHub. Version 5.0.0 is unavailable on the npm registry. |
+| [Full · 188 MB](https://github.com/ZabLaboratory/Pulsar/releases/download/v5.0.1/pulsar-windows-x64-full-v5.0.1.zip) | Browser overlays, native text, VLC inputs or NVIDIA effects. Use this archive with the [runtime manifest](https://github.com/ZabLaboratory/Pulsar/releases/download/v5.0.1/prism-pulsar-runtime-manifest.json). |
+| [Light · 60 MB](https://github.com/ZabLaboratory/Pulsar/releases/download/v5.0.1/pulsar-windows-x64-v5.0.1.zip) | Capture, mixing, recording and streaming without the browser runtime. |
+| [Client and launchers](docs/DISTRIBUTION.md#host-packages) | Embed either edition in a Node or Electron host. Install the matching tarballs from GitHub. |
 
 ## Check the runtime
 
@@ -42,18 +42,18 @@ Download **Full**. Open PowerShell in your download directory. This example veri
 
 ```powershell
 $ErrorActionPreference = 'Stop'
-$zip = 'pulsar-windows-x64-full-v5.0.0.zip'
-$sha256 = '53e85641ac1cafc6915f4d5113a71fe4267524f1caabae745dba35a7e09a785b'
+$zip = 'pulsar-windows-x64-full-v5.0.1.zip'
+$sha256 = 'e43af3917693c099b9be6a7358a6b88ec72bf95d702d8e52c2aa19bf234153dc'
 if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ne $sha256) {
     throw 'Unexpected Pulsar archive'
 }
-$destination = './pulsar-5.0.0'
+$destination = './pulsar-5.0.1'
 if (Test-Path -LiteralPath $destination) { throw 'Choose a new directory' }
 Expand-Archive -LiteralPath $zip -DestinationPath $destination
 & "$destination/bin/64bit/pulsar.exe" --version | Out-String
 ```
 
-Expect `5.0.0`. Leave the runtime tree intact. For Light or an automated install, see [all six checksums](docs/SHA256SUMS) and [distribution](docs/DISTRIBUTION.md).
+Expect `5.0.1`. Leave the runtime tree intact. For Light or an automated install, see [all six checksums](docs/SHA256SUMS) and [distribution](docs/DISTRIBUTION.md).
 
 ## Run a first show
 
@@ -66,7 +66,7 @@ Expect `5.0.0`. Leave the runtime tree intact. For Light or an automated install
 | Component | Role in a show |
 | --- | --- |
 | [Concordia](trinity/concordia/README.md) | Share a timestamped feed between independent readers and detect missing samples. |
-| [Continuum](trinity/continuum/README.md) | Journal applied changes, verify integrity and reconstruct a show from retained media. |
+| [Continuum](trinity/continuum/README.md) | Record changes, verify journals and [replay an editable input track](docs/trinity/continuum-replay.md) with a host controller. |
 | [Theseus](trinity/theseus/README.md) | Publish encoded media and manage handoffs across compatible inputs. |
 
 [Studio and Twin](docs/trinity/README.md) connect the mix, supervised cells and renderer. A host can use these tools without an account service or a specific desktop application.
