@@ -40,13 +40,25 @@ def anchors(text):
 
 
 def check_release():
-    version = read("VERSION").strip()
+    # Published hashes stay on the last verified release until the next
+    # tag has produced real archives. Allow at most one patch in flight.
+    build = read("VERSION").strip()
+    version = read("docs/RELEASE_VERSION").strip()
+    if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
+        raise ValueError("Invalid published version")
+    series, patch = version.rsplit(".", 1)
+    if build not in (version, f"{series}.{int(patch) + 1}"):
+        raise ValueError("Archive inventory out of sync with VERSION")
+    locked = json.loads(read("package-lock.json"))["packages"]
     assets = {f"pulsar-windows-x64{variant}-v{version}.zip" for variant in ("", "-full")}
     assets.add("prism-pulsar-runtime-manifest.json")
     for package in ("pulsar-client", "pulsar-bundle", "pulsar-bundle-full"):
         manifest = json.loads(read(f"packages/{package}/package.json"))
-        if manifest["version"] != version:
-            raise ValueError(f"{package} differs from VERSION")
+        for entry in (manifest, locked[f"packages/{package}"]):
+            if entry["version"] != build:
+                raise ValueError(f"{package} differs from VERSION")
+            if package != "pulsar-client" and entry["dependencies"]["@clodocapeo/pulsar-client"] != build:
+                raise ValueError(f"{package} must pin the matching client")
         assets.add(f"clodocapeo-{package}-{version}.tgz")
 
     hashes = {}

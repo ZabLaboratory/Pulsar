@@ -7,16 +7,15 @@ as Light and re-exports the [TypeScript client](../pulsar-client/README.md).
 ## Install the Full runtime
 
 Use Node 18+ with ESM. Get the two tarballs below and
-`pulsar-windows-x64-full-v5.0.0.zip` from [GitHub v5.0.0](https://github.com/ZabLaboratory/Pulsar/releases/tag/v5.0.0).
-Version 5.0.0 is unavailable on the public npm registry. Verify the
-[release hashes](../../docs/DISTRIBUTION.md), put both tarballs in the
+`pulsar-windows-x64-full-v5.0.1.zip` from [GitHub v5.0.1](https://github.com/ZabLaboratory/Pulsar/releases/tag/v5.0.1).
+Verify the [release hashes](https://github.com/ZabLaboratory/Pulsar/blob/main/docs/DISTRIBUTION.md), put both tarballs in the
 host's `vendor` directory and extract the Full ZIP into a new directory.
 The [Prism guide](../../docs/PRISM-EMBEDDING.md) includes the manifest,
 archive check and packaging steps.
 
 ```powershell
 $env:PULSAR_BUNDLE_SKIP_POSTINSTALL = '1'
-npm install --save-exact ./vendor/clodocapeo-pulsar-client-5.0.0.tgz ./vendor/clodocapeo-pulsar-bundle-full-5.0.0.tgz
+npm install --save-exact ./vendor/clodocapeo-pulsar-client-5.0.1.tgz ./vendor/clodocapeo-pulsar-bundle-full-5.0.1.tgz
 ```
 
 Set `binariesPath` to the directory containing `bin/64bit/pulsar.exe`.
@@ -31,7 +30,7 @@ even if npm reports success.
 import { spawn } from "@clodocapeo/pulsar-bundle-full"
 
 const runtime = await spawn({
-  binariesPath: "C:/Broadcast/Pulsar/5.0.0/full",
+  binariesPath: "C:/Broadcast/Pulsar/5.0.1/full",
   readyTimeoutMs: 60_000,
   env: { PULSAR_LEGACY_ALIAS: "dedicated" }
 })

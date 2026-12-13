@@ -75,7 +75,7 @@ python scripts/check-source-telemetry-bundle.py --bundle dist/pulsar-windows-x64
 
 ## Maintain the release
 
-- Keep [VERSION](../VERSION), client and launcher versions, exact client dependencies and lockfile aligned. Update the [distribution guide](DISTRIBUTION.md) and [checksums](SHA256SUMS) from the actual release files.
+- Keep [VERSION](../VERSION), client and launcher versions, exact client dependencies and lockfile aligned. Keep [RELEASE_VERSION](RELEASE_VERSION) at the verified download version during a patch build. After verifying all six GitHub assets, update it together with the [distribution guide](DISTRIBUTION.md), [checksums](SHA256SUMS) and Full digests. The handbook rejects a gap larger than one patch.
 - Keep native patches in the correct upstream repository and record them in the [inventory](LIBOBS-CHANGES.md). A clean patch replay only verifies application. Run native lifecycle checks for ABI changes.
 - For a wire change, update the [schema and contract](contracts/README.md), handler, client, examples and rejection tests together.
-- Read [the pipeline](../.github/workflows/pipeline.yml) before creating a tag. A version tag can attach GitHub assets and trigger public npm publication. The 5.0.0 distribution uses GitHub only. The external broadcast job is disabled. Neither a source merge nor packaging proves delivery to a host.
+- Read [the pipeline](../.github/workflows/pipeline.yml) before creating a tag. A version tag attaches the Windows archives, manifest and host tarballs to GitHub. Registry publication requires a separate manual tag dispatch with `enable_npm_publish`. Both Windows editions exercise the [Continuum replay contract](../trinity/continuum/tests/timeline.py) on the staged executable before compression. The external broadcast job is disabled. Neither a source merge nor packaging proves delivery to a host.

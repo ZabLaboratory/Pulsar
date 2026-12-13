@@ -18,7 +18,7 @@ def test_tag_release_no_longer_depends_on_live_proof():
     assert "startsWith(github.ref, 'refs/tags/v') &&" in job['if']
     assert 'pulsar-live-broadcast-proof' not in str(job['steps'])
 
-def test_tag_publishes_the_same_tested_archives_to_github_and_npm():
+def test_tag_attaches_tested_archives_and_npm_requires_manual_opt_in():
     packed = JOBS['npm-packages']['steps'][-1]['with']
     assert packed['if-no-files-found'] == 'error'
     attach = JOBS['release-attach']['steps']
@@ -28,8 +28,11 @@ def test_tag_publishes_the_same_tested_archives_to_github_and_npm():
         'artefacts/*.zip', 'artefacts/*.tgz', 'artefacts/prism-pulsar-runtime-manifest.json'}
     publish = JOBS['npm-publish']
     assert set(publish['needs']) == {'lint', 'release-attach'}
-    assert "github.event_name == 'push' && needs.release-attach.result == 'success'" in publish['if']
-    assert "github.event_name == 'workflow_dispatch' && inputs.enable_npm_publish" in publish['if']
+    condition = ' '.join(publish['if'].split())
+    assert "github.event_name == 'push'" not in condition
+    assert "github.event_name == 'workflow_dispatch' && inputs.enable_npm_publish &&" in condition
+    assert "needs.release-attach.result == 'success'" in condition
+    assert "!inputs.enable_release_attach && needs.release-attach.result == 'skipped'" in condition
     assert 'gh release download' in publish['steps'][-2]['run']
     assert 'npm publish "$archive"' in publish['steps'][-1]['run']
     assert 'dist.integrity' in publish['steps'][-1]['run']
