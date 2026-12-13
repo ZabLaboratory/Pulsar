@@ -20,6 +20,12 @@ The [5.0.1 workflow](https://github.com/ZabLaboratory/Pulsar/actions/runs/491124
 
 After download, the two ZIPs and three host tarballs matched the artifacts built by the tag workflow. The release manifest matched the Full ZIP. An isolated Node host started each edition with its matching launcher, authenticated over loopback, read the version and capabilities and shut down the process. These checks cover installation and interactive replay. They do not measure broadcast performance.
 
+For a connected LSML scene, [Vector Cup in Orion](https://github.com/ZabLaboratory/Orion/tree/main/cmd/vector-cup)
+is a separate integration example. It exercises edits during playback,
+alternative winners, save and import, and repeatable composite digests
+after a seek. The 60 Hz simulation uses its own clock. Output cadence
+and on-air delivery have their own qualification.
+
 ## Previous release
 
 The [5.0.0 release](https://github.com/ZabLaboratory/Pulsar/releases/tag/v5.0.0) is still available for rollback. Its [workflow](https://github.com/ZabLaboratory/Pulsar/actions/runs/49011637472) attached all six files to GitHub before registry publication failed. Its Continuum tool predates interactive input replay.

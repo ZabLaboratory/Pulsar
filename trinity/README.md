@@ -17,7 +17,7 @@ OBS build. Keep executables and plugins from the same build together.
 | [Scanlines](scanlines/README.md) | Lossless row packing for gateways, cells and renderer input |
 | [Concordia](concordia/README.md) | Encoded samples, SQLite, gaps and independent relay readers |
 | [Frame registry](concordia/frames/README.md) | Decoded samples, clock mapping, selection and eviction |
-| [Continuum](continuum/README.md) | Journal integrity, replay, salvage and the POSIX writer |
+| [Continuum](continuum/README.md) | Journal integrity, retained-input salvage, the POSIX writer and [interactive timelines](../docs/trinity/continuum-replay.md) driven by a host connector |
 | [Theseus](theseus/README.md) | Authenticated ingest, standby eligibility, timestamp handling and downstream publication |
 
 ## Rehearse on Windows

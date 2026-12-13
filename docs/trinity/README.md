@@ -1,11 +1,13 @@
 # Trinity in Pulsar
 
-Use Trinity to mix a show, track which sources and routes produced a
-frame, or keep a publication open while an encoder changes. Pulsar can
-run on its own. A local host can launch the tools directly without
-Prism, Orion or ZabAuth. The host owns process lifetimes, private storage
-and credentials. Pulsar still requires [authenticated WebSocket
-control](../PROTOCOL.md). Media travels separately.
+Trinity brings together Concordia for source distribution, Continuum for
+journals and replay, and Theseus for publication and encoder handoff.
+Studio, cells and Twin provide mixing and supervised execution. A local
+host can launch the tools directly and own their process lifetimes,
+private storage and credentials. A Pulsar renderer is controlled over
+[authenticated WebSocket](../PROTOCOL.md). The standalone tools also work
+outside Prism. See [the architecture](../ARCHITECTURE.md#trinity-media-paths)
+for the media paths and their process boundaries.
 
 ## Choose a path
 
@@ -13,7 +15,8 @@ control](../PROTOCOL.md). Media travels separately.
 | --- | --- | --- |
 | Share one encoded feed | [Concordia](../../trinity/concordia/README.md) records access units in SQLite and serves independent loopback MPEG-TS readers. | Match source ID, epoch, essence and sequence. Inspect gaps and each reader's drain status. |
 | Mix a show | [Studio](../../trinity/studio/README.md) feeds one [cell](../../trinity/cell/README.md) or a pair supervised by [Twin](../../trinity/twin/README.md). | Compare each receipt with the selected source cursors, tally, Program image and audio. |
-| Rehearse a different input | [Continuum interactive replay](continuum-replay.md) forks a sealed control track. | Match the controller profile and verify the parent, state and frame digests. |
+| Rehearse a different input | [Continuum interactive replay](continuum-replay.md) forks a sealed control track and requests simulation and rendering from a connector. | Match the profile and basis. Check the original and variant inputs, states and frames. |
+| Reconstruct a mix | [Continuum salvage and cell restore](../../trinity/continuum/README.md#recover-retained-inputs-after-an-interruption) rebuild a matching retained prefix. | Verify the retained packet and journal pairing, route and frame digest. |
 | Trace a scene change | The [Continuum module](../../plugins/pulsar-continuum/README.md) records engine events. The [journal tool](../../trinity/continuum/README.md) verifies closed chains. | Match the command and intent to the committed scene, frame and presentation time. Check dropped events. |
 | Replace an encoder | [Theseus](../../trinity/theseus/README.md) accepts local H.264/AAC contributions and publishes to one or two RTMP(S) destinations. | Check the promoted epoch and decode each receiver across the cut. |
 
@@ -22,6 +25,22 @@ serve different consumers. Studio accepts files or local gateways carrying
 BGRA and 48 kHz stereo PCM. A gateway must decode and clock an encoded feed
 before supplying it to Studio. Each cell mixes up to eight inputs with two
 keys, a Cut or dissolve, independent audio gains and optional multiview.
+
+## Change an input in replay
+
+Use the [interactive race exercise](continuum-replay.md#try-a-decision-at-eight-seconds)
+for a standalone controller. Open the original track, seek to a time, fork
+at an order, change its input and resimulate. A render-capable connector
+can draw the selected state. Compare the original with the variant and
+save the edits as a separate plan.
+
+For LSML scenes, the replay host can declare the `lsml-lsdp/1` profile.
+[Vector Cup in Orion](https://github.com/ZabLaboratory/Orion/tree/main/cmd/vector-cup)
+implements this connector with Blue 5 physics, a private native LSDP
+receiver and Solar/Vision rendering. The Pulsar tool owns the timeline.
+The Orion connector owns the simulation inputs, state projections and
+rendering requests. Consult the [architecture](../ARCHITECTURE.md#interactive-replay-and-connector-ownership)
+to see the receipts at each boundary.
 
 ## Run without a renderer
 
