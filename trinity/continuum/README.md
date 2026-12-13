@@ -5,6 +5,17 @@ records ordered events. A controller chooses intent. Pulsar observes what
 the engine executed. The journal stores metadata, including source names,
 and contains no recorded media. Protect the directory as show data.
 
+## Rehearse a different decision
+
+Use [interactive replay](../../docs/trinity/continuum-replay.md) to record
+an input track, branch before an order and inspect or replace the inputs.
+The [session](tools/timeline_session.cpp) asks a matching external
+controller to resimulate and render. The [track and branch
+store](tools/timeline.cpp) uses sealed v2 journals. The
+[example race](examples/race.py) runs without a broadcast engine.
+[Protocol tests](tests/timeline.py) cover refusal, persistence and
+recomputation of changed inputs.
+
 ## Read a closed journal
 
 ```sh
