@@ -2,6 +2,17 @@
 
 **Windows x64 · 13 December 2026** · [Signed tag](https://github.com/ZabLaboratory/Pulsar/releases/tag/v5.0.1) · [Source](https://github.com/ZabLaboratory/Pulsar/commit/516855ab58858eeba6f0c673ca6e65c336a6c4f2) · [Download verification](DISTRIBUTION.md)
 
+## Next patch under qualification
+
+Source version 5.0.2 adds the [host-owned animation layer](contracts/animation-layer.md)
+to the client package. Hosts may prewarm one silent browser input, route that
+same input to existing scenes and park it with disabled references between cues.
+The host retains animation timing and scene-switch admission. This SDK change
+does not change native composition or authorize a Take.
+
+The published archive inventory below remains 5.0.1 until the 5.0.2 tag workflow
+produces and verifies its Windows archives and matching host tarballs.
+
 ## Deployment decision
 
 | Environment | Current scope | Before use |

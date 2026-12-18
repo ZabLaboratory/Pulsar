@@ -1,6 +1,6 @@
 {
   "name": "@clodocapeo/pulsar-client",
-  "version": "5.0.1",
+  "version": "5.0.2",
   "description": "Typed client for the authenticated WebSocket API of the Pulsar broadcast engine.",
   "license": "MIT",
   "repository": {
@@ -12,6 +12,10 @@
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
+    "./animation-layer": {
+      "types": "./dist/animation-layer.d.ts",
+      "import": "./dist/animation-layer.js"
+    },
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
