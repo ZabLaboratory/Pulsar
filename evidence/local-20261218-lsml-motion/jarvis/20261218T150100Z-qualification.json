@@ -1,0 +1,13 @@
+{
+  "nativeRuntime": "not built by this contribution",
+  "layerTests": 20,
+  "handbook": "passed",
+  "version": "5.0.2",
+  "limitations": "SDK tests mock graph. Native qualification belongs to integration parent.",
+  "lint": "passed",
+  "clientTests": 98,
+  "state": "local candidate before GitHub publication",
+  "launcherTests": 28,
+  "packageContents": "animation-layer module and declaration verified",
+  "workspaceBuild": "passed"
+}

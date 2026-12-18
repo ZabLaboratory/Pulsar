@@ -1,6 +1,6 @@
 {
   "name": "@clodocapeo/pulsar-bundle-full",
-  "version": "5.0.1",
+  "version": "5.0.2",
   "description": "Node launcher and Windows Full runtime downloader for Pulsar with CEF, text and VLC support.",
   "license": "GPL-2.0-or-later",
   "repository": {
@@ -38,7 +38,7 @@
     "prepublishOnly": "npm run build"
   },
   "dependencies": {
-    "@clodocapeo/pulsar-client": "5.0.1"
+    "@clodocapeo/pulsar-client": "5.0.2"
   },
   "devDependencies": {
     "@msgpack/msgpack": "^3.0.0",

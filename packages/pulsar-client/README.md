@@ -6,6 +6,17 @@ and own a process, use the [Light](../pulsar-bundle/README.md) or
 [Full](../pulsar-bundle-full/README.md) launcher. Both expose a connected
 `runtime.client`.
 
+## Mount an animated LSML surface
+
+`mountAnimationLayer` attaches a host's Solar animation page to existing scenes.
+It is exported from this package and from `@clodocapeo/pulsar-client/animation-layer`.
+The host runs the LSML player and its clock. Pulsar's browser input renders it.
+Use `standby: true` to preload silently, then `layer.route({sceneNames, volume,
+muted})` to reuse the same input. An empty route parks it. `verify`, `route` and
+`dispose` are serialized. The host retires the retained input with its runtime.
+See the [animation layer contract](../../docs/contracts/animation-layer.md) for
+ownership, readiness, audio, failure and cleanup constraints.
+
 ## Connect to an existing runtime
 
 Download `clodocapeo-pulsar-client-5.0.1.tgz` from

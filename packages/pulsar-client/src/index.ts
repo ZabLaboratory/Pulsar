@@ -4,6 +4,8 @@
 // See README.md for a full example.
 
 export { PulsarClient } from "./client.js";
+export { mountAnimationLayer } from "./animation-layer.js";
+export type { AnimationLayer, AnimationLayerRoute, AnimationLayerOptions, AnimationLayerObs } from "./animation-layer.js";
 export type { StingerConfig, TransitionState, TransitionLane, SwitchLaneRequest, LaneSwitchResult } from "./transitions.js";
 export {
   PulsarVendorError,
